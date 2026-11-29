@@ -399,6 +399,13 @@ html:has(.gx) body {
 .gx-item-corpo .gx-botao {
   margin-top: 22px;
 }
+/* a seta ↓ em SVG, da altura das letras maiúsculas (a Montserrat não tem este símbolo) */
+.gx-seta-baixo {
+  display: inline-block;
+  width: 0.8em;
+  height: 1em;
+  vertical-align: -0.14em;
+}
 /* linha discreta no fim de cada prato: salta para a página da mesa (dentro do guia) */
 .gx-linha-mesa {
   display: block;
