@@ -43,6 +43,12 @@ export type TextosGuia = {
   mesaTxt: string;
   botaoSite: string;
   botaoWhats: string;
+  /** botão da capa: desce para os pratos, dentro do guia (não abre o site) */
+  botaoDescer: string;
+  /** linha discreta no fim de cada prato: salta para a página da mesa, dentro do guia */
+  linhaMesa: string;
+  /** abreviatura de «página» na linha da mesa */
+  pag: string;
   codigo: string;
   contraTxt: string;
   pagina: string;
@@ -65,6 +71,9 @@ export const TEXTOS_GUIA: Record<Lingua, TextosGuia> = {
     mesaTxt: "Diga-nos o restaurante, ou deixe-nos sugerir. Tratamos da reserva por si e, se quiser, o nosso motorista leva-o e traz-o de volta.",
     botaoSite: "Abrir «Lisboa à sua mesa»",
     botaoWhats: "Pedir a minha mesa pelo WhatsApp",
+    botaoDescer: "Comece pelos pratos ↓",
+    linhaMesa: "Reservamos a sua mesa sem custo",
+    pag: "pág.",
     codigo: "Ao escrever-nos, a mensagem já leva o código",
     contraTxt: "Transfers, passeios e a sua mesa em Lisboa.",
     pagina: "Página",
@@ -85,6 +94,9 @@ export const TEXTOS_GUIA: Record<Lingua, TextosGuia> = {
     mesaTxt: "Tell us the restaurant, or let us suggest one. We handle the booking for you and, if you like, our driver takes you there and brings you back.",
     botaoSite: "Open «Lisbon at your table»",
     botaoWhats: "Book my table on WhatsApp",
+    botaoDescer: "Start with the dishes ↓",
+    linhaMesa: "We book your table free of charge",
+    pag: "p.",
     codigo: "When you write to us, the message already carries the code",
     contraTxt: "Transfers, tours and your table in Lisbon.",
     pagina: "Page",
@@ -105,6 +117,9 @@ export const TEXTOS_GUIA: Record<Lingua, TextosGuia> = {
     mesaTxt: "Díganos el restaurante, o deje que le sugiramos uno. Nos encargamos de la reserva y, si quiere, nuestro conductor le lleva y le trae de vuelta.",
     botaoSite: "Abrir «Lisboa en su mesa»",
     botaoWhats: "Pedir mi mesa por WhatsApp",
+    botaoDescer: "Empiece por los platos ↓",
+    linhaMesa: "Le reservamos la mesa sin coste",
+    pag: "pág.",
     codigo: "Al escribirnos, el mensaje ya lleva el código",
     contraTxt: "Traslados, paseos y su mesa en Lisboa.",
     pagina: "Página",
@@ -126,6 +141,9 @@ export const TEXTOS_GUIA: Record<Lingua, TextosGuia> = {
     mesaTxt: "Dites-nous le restaurant, ou laissez-nous vous en suggérer un. Nous nous occupons de la réservation et, si vous le souhaitez, notre chauffeur vous y emmène et vous ramène.",
     botaoSite: "Ouvrir « Lisbonne à votre table »",
     botaoWhats: "Réserver ma table sur WhatsApp",
+    botaoDescer: "Commencez par les plats ↓",
+    linhaMesa: "Nous réservons votre table sans frais",
+    pag: "p.",
     codigo: "Quand vous nous écrivez, le message contient déjà le code",
     contraTxt: "Transferts, visites et votre table à Lisbonne.",
     pagina: "Page",
@@ -147,6 +165,9 @@ export const TEXTOS_GUIA: Record<Lingua, TextosGuia> = {
     mesaTxt: "Ci dica il ristorante, oppure lasci che gliene suggeriamo uno. Ci occupiamo noi della prenotazione e, se vuole, il nostro autista la accompagna e la riporta indietro.",
     botaoSite: "Apri «Lisbona a tavola»",
     botaoWhats: "Prenota il mio tavolo su WhatsApp",
+    botaoDescer: "Inizi dai piatti ↓",
+    linhaMesa: "Le prenotiamo il tavolo senza costi",
+    pag: "pag.",
     codigo: "Quando ci scrive, il messaggio contiene già il codice",
     contraTxt: "Transfer, escursioni e il suo tavolo a Lisbona.",
     pagina: "Pagina",

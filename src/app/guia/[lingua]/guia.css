@@ -59,6 +59,15 @@ html:has(.gx) body {
   page-break-after: auto;
 }
 @media screen {
+  /* na web, o botão da capa desce com scroll suave (salto direto se o telemóvel pedir menos movimento) */
+  html:has(.gx) {
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html:has(.gx) {
+      scroll-behavior: auto;
+    }
+  }
   .gx {
     padding: 24px 0;
   }
@@ -389,6 +398,23 @@ html:has(.gx) body {
 }
 .gx-item-corpo .gx-botao {
   margin-top: 22px;
+}
+/* a seta ↓ em SVG, da altura das letras maiúsculas (a Montserrat não tem este símbolo) */
+.gx-seta-baixo {
+  display: inline-block;
+  width: 0.8em;
+  height: 1em;
+  vertical-align: -0.14em;
+}
+/* linha discreta no fim de cada prato: salta para a página da mesa (dentro do guia) */
+.gx-linha-mesa {
+  display: block;
+  margin-top: 12px;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--gx-mut) !important;
 }
 .gx-zona {
   margin: 0 0 6px;
