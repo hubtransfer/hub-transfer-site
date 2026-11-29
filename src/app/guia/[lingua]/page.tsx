@@ -18,7 +18,8 @@ import "./guia.css";
    um lugar por página · o jantar · a mesa · contracapa.
    Fotografias: public/guia/fotos/, feitas por «npm run fotos-guia» (corte pelo ponto de foco de
    src/lib/lisboa/enquadramentos-guia.json e só depois a marca de água). Pratos e lugares: todas em 6:5.
-   Sem preços. Cada número, fotografia e botão abre o site na língua do guia, com os UTM da campanha;
+   Sem preços. Cada número, fotografia e botão abre o site na língua do guia, com os UTM da campanha (menos a capa:
+   o botão desce para os pratos e a foto e o logo não têm ligação — pedido de 29/11/2026);
    o índice, as páginas de entrada e o «↑» de cada rodapé saltam dentro do próprio PDF.
    Não aparece nos motores de busca nem no sitemap. */
 
@@ -90,22 +91,24 @@ export default async function Guia({ params }: Props) {
     <div lang={lingua} className={`gx ${montserrat.variable}`}>
       {/* 1. Capa */}
       <section className="gx-folha gx-escura gx-capa">
+        {/* A capa não leva ao site: a foto e o logo não têm ligação e o botão desce para os pratos, dentro do guia
+            (no PDF é um salto interno; na web, scroll suave). O convite para a mesa fica no fim (página «mesa»). */}
         {temCapa && (
-          <a href={ir.pagina} className="gx-capa-foto" aria-label={t.pVoltar}>
+          <div className="gx-capa-foto">
             <Img nome="capa" />
-          </a>
+          </div>
         )}
         <div className="gx-capa-veu" />
-        <a href={ir.pagina} className="gx-logo-capa">
+        <div className="gx-logo-capa">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/images/logo.png" alt="HUB Transfer" />
-        </a>
+        </div>
         <div className="gx-capa-texto">
           <p className="gx-sobretitulo">HUB Transfer</p>
           <h1 className="gx-titulo">{t.pVoltar}</h1>
           <p className="gx-boas-vindas">{g.boasVindas}</p>
-          <a className="gx-botao" href={ir.pagina}>
-            {g.botaoSite}
+          <a className="gx-botao" href="#pratos">
+            {g.botaoDescer}
           </a>
         </div>
       </section>
@@ -188,6 +191,10 @@ export default async function Guia({ params }: Props) {
               <p className="gx-item-txt">{frase}</p>
               <a className="gx-botao gx-botao--tinta" href={ir.prato(p.slug)}>
                 <span>{g.ondeProvar} {seta}</span>
+              </a>
+              {/* linha discreta: salta para a página da mesa, dentro do guia */}
+              <a className="gx-linha-mesa" href="#mesa">
+                {g.linhaMesa} ↓ {g.pag}{"\u00a0"}{P_MESA}
               </a>
             </div>
             {rodape(P_PRATOS + 1 + i)}
