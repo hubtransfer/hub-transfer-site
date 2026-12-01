@@ -53,3 +53,6 @@ export const botao =
 export const vantagem = "flex items-center gap-2.5";
 export const vantagemIcone = "text-[var(--hub-gold-texto)] flex-shrink-0";
 export const vantagemTexto = "text-[var(--hub-white)] text-sm font-semibold";
+
+/** Erro junto ao campo (token --hub-erro, 4,5:1 ou mais nas duas versões). */
+export const erro = "text-[var(--hub-erro)] text-sm font-medium mt-1.5";

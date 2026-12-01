@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { ArrowRight, Car, Check, Clock, Lock, ShieldCheck, CalendarCheck, Radar, Hourglass, Plane, MapPin } from "lucide-react";
+import { ArrowRight, Car, Check, Clock, Radar, Hourglass, Plane, MapPin } from "lucide-react";
 import * as E from "./estilos";
-import { CONFIG_RESERVA } from "@/lib/reserva/config";
+import { Confianca } from "./Pecas";
+import { PT } from "@/lib/reserva/textos";
 
 /* Protótipo visual da /reserva, só para as capturas: dados de exemplo, nada é pedido ao servidor.
    Peças e classes da página inicial (estilos.ts). */
@@ -233,40 +234,6 @@ function Stripe() {
   );
 }
 
-function Confianca() {
-  const linhas = [
-    { icone: <ShieldCheck className="w-5 h-5" strokeWidth={1.5} />, t: "Agência de viagens registada · RNAVT 12529" },
-    { icone: <CalendarCheck className="w-5 h-5" strokeWidth={1.5} />, t: "Cancelamento grátis até 3 horas antes" },
-    { icone: <IconeWhats />, t: "Dúvidas? Responda no WhatsApp desta conversa" },
-  ];
-  return (
-    <div className="px-1">
-      <div className="flex items-center gap-2.5 mb-3">
-        <span className={E.vantagemIcone}>
-          <Lock className="w-5 h-5" strokeWidth={1.5} />
-        </span>
-        <span className={E.vantagemTexto}>Pagamento processado pela Stripe</span>
-      </div>
-      <div className="flex flex-wrap gap-1.5 mb-5 pl-[30px]">
-        {CONFIG_RESERVA.meiosPagamento.map((m) => (
-          <span key={m} className="h-7 px-2.5 grid place-items-center rounded-md border border-[var(--hub-line)] bg-[var(--hub-graphite)] text-[var(--hub-muted)] text-[11px] font-semibold">
-            {m}
-          </span>
-        ))}
-      </div>
-      <div className="flex flex-col gap-3">
-        {linhas.map((x) => (
-          <div key={x.t} className={E.vantagem}>
-            <span className={E.vantagemIcone}>{x.icone}</span>
-            <span className={E.vantagemTexto}>{x.t}</span>
-          </div>
-        ))}
-      </div>
-      {/* nota do Google e foto da viatura: desligadas em CONFIG_RESERVA até haver dados verdadeiros */}
-    </div>
-  );
-}
-
 function Valor() {
   return (
     <div className="max-w-[480px] lg:max-w-5xl mx-auto">
@@ -281,7 +248,7 @@ function Valor() {
         </div>
         <div className="lg:sticky lg:top-6 flex flex-col gap-5">
           <Stripe />
-          <Confianca />
+          <Confianca t={PT} whatsapp />
         </div>
       </div>
     </div>
