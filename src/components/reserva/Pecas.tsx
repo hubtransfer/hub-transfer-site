@@ -6,7 +6,7 @@ import { CONFIG_RESERVA, type MeioPagamento } from "@/lib/reserva/config";
 import { fmt, LOCALE, type Textos } from "@/lib/reserva/textos";
 import type { Lingua } from "@/lib/reserva/contrato";
 
-/* Peças partilhadas pelos ecrãs da /reserva (e pelo protótipo). Classes da página inicial (estilos.ts), versão clara. */
+/* Peças partilhadas pelos ecrãs da /reserva. Classes da página inicial (estilos.ts), versão clara. */
 
 export function Topo() {
   return (
