@@ -81,6 +81,34 @@
   --hub-white: #EDEDED;    /* texto principal */
   --hub-muted: #9A9A9A;    /* texto secundário */
   --hub-dim: #7A7A7A;      /* notas/rodapés */
+  /* tokens novos (01/12/2026), com o mesmo papel no escuro e no claro */
+  --hub-line-campo: rgba(255, 255, 255, 0.12); /* contorno de campos e escolhas */
+  --hub-gold-texto: #F0D030;                   /* dourado em texto, ícones e traços */
+  --hub-gold-fundo: rgba(240, 208, 48, 0.1);   /* fundo da pastilha escolhida */
+  --hub-sobre-gold: #0A0A0A;                   /* texto em cima do amarelo */
+  --hub-erro: #F08A80;                         /* mensagens de erro junto ao campo */
+}
+
+/* ─── HUB 2.0 — versão clara (aprovada 01/12/2026). Usada já na /reserva; a página inicial mais tarde.
+   Contraste do texto (sobre #FFFFFF / #F7F7F4): --hub-white 18,9/17,6 · --hub-muted 6,7/6,2 · --hub-dim 5,3/5,0 ·
+   --hub-gold-texto 5,9/5,5. O amarelo (#F0D030) sobre branco só tem 1,5:1: aqui é SÓ fundo (botão, escolha activa),
+   com texto --hub-sobre-gold (13:1) e contorno --hub-gold-texto. Contorno de campos --hub-line-campo: 3,5/3,2. ─── */
+.claro {
+  color-scheme: light;
+  --hub-black: #F7F7F4;    /* fundo da página */
+  --hub-graphite: #FFFFFF; /* cartões */
+  --hub-line: #E3E3DF;     /* divisórias (decorativas) */
+  --hub-gold: #F0D030;     /* só fundos */
+  --hub-white: #111111;    /* texto principal */
+  --hub-muted: #5C5C5C;    /* texto secundário */
+  --hub-dim: #6B6B6B;      /* notas */
+  --hub-line-campo: #8A8A84;
+  --hub-gold-texto: #7A6100;
+  --hub-gold-fundo: #FCF7DA;
+  --hub-sobre-gold: #0A0A0A;
+  --hub-erro: #B42318;     /* 6,6:1 sobre branco */
+  --background: #F7F7F4;
+  --foreground: #111111;
 }
 
 /* ─── Keyframes ─── */
