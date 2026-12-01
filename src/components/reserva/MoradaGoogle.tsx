@@ -8,7 +8,11 @@ import type { Textos } from "@/lib/reserva/textos";
 import * as E from "./estilos";
 
 /* Morada com a pesquisa do Google: guarda o texto, o placeId e as coordenadas (o servidor só aceita lugares do Google).
-   Previsões com o AutocompleteService e um token de sessão (uma sessão por escolha); as coordenadas vêm do getDetails. */
+   Previsões com o AutocompleteService e um token de sessão (uma sessão por escolha); as coordenadas vêm do getDetails.
+   IMPORTANTE (erro de 01/12/2026 em produção): o PlacesService escreve as atribuições do Google DENTRO do elemento que recebe.
+   Nunca lhe dar um elemento do React: o React deixa de reconhecer os filhos e a página vai abaixo (removeChild). Usa-se um
+   <div> solto, fora da página. Qualquer falha do Google (exceção, estado ≠ OK, sem resposta em 10 s) mostra
+   «Não conseguimos confirmar esta morada, tente outra vez» e deixa continuar. */
 
 interface Previsao {
   place_id: string;
@@ -57,8 +61,10 @@ export default function MoradaGoogle({
   const [aProcurar, setAProcurar] = useState(false);
   const [semNada, setSemNada] = useState(false);
   const [indisponivel, setIndisponivel] = useState(false);
+  const [naoConfirmada, setNaoConfirmada] = useState(false);
+  const [aConfirmar, setAConfirmar] = useState(false);
   const sessao = useRef<unknown>(null);
-  const caixa = useRef<HTMLDivElement>(null);
+  const atribuicoes = useRef<HTMLDivElement | null>(null); // fora da árvore do React
   const idLista = useId();
 
   // o mapa não carregou ao fim de 8 s: aviso simples
@@ -79,53 +85,87 @@ export default function MoradaGoogle({
     }
     setAProcurar(true);
     const x = setTimeout(() => {
-      if (!sessao.current) sessao.current = new P.AutocompleteSessionToken();
-      new P.AutocompleteService().getPlacePredictions(
-        { input: q, sessionToken: sessao.current, componentRestrictions: { country: ["pt", "es"] } },
-        (p, estado) => {
-          setAProcurar(false);
-          const ok = estado === "OK" && p ? p.slice(0, 5) : [];
-          setLista(ok);
-          setSemNada(ok.length === 0);
-        },
-      );
+      try {
+        if (!sessao.current) sessao.current = new P.AutocompleteSessionToken();
+        new P.AutocompleteService().getPlacePredictions(
+          { input: q, sessionToken: sessao.current, componentRestrictions: { country: "pt" } },
+          (p, estado) => {
+            setAProcurar(false);
+            const ok = estado === "OK" && Array.isArray(p) ? p.filter((x) => x && typeof x.place_id === "string").slice(0, 5) : [];
+            setLista(ok);
+            setSemNada(ok.length === 0);
+          },
+        );
+      } catch {
+        setAProcurar(false);
+        setSemNada(true);
+      }
     }, 250);
     return () => clearTimeout(x);
   }, [texto, pronto, valor]);
 
   function escolher(p: Previsao) {
     const P = places();
-    if (!P || !caixa.current) return;
-    new P.PlacesService(caixa.current).getDetails(
-      { placeId: p.place_id, fields: ["geometry"], sessionToken: sessao.current ?? undefined },
-      (d, estado) => {
-        sessao.current = null; // a sessão do Google acaba com a escolha
-        const loc = d?.geometry?.location;
-        if (estado !== "OK" || !loc) {
-          setSemNada(true);
-          return;
-        }
-        setLista([]);
-        setTexto("");
-        onChange({ texto: p.description, placeId: p.place_id, lat: loc.lat(), lng: loc.lng() });
-      },
-    );
+    setNaoConfirmada(false);
+    if (!P) return setNaoConfirmada(true);
+    if (!atribuicoes.current) atribuicoes.current = document.createElement("div");
+    setAConfirmar(true);
+    let respondeu = false;
+    const falhou = () => {
+      respondeu = true;
+      sessao.current = null;
+      setAConfirmar(false);
+      setNaoConfirmada(true);
+    };
+    const limite = setTimeout(() => {
+      if (!respondeu) falhou();
+    }, 10_000);
+    try {
+      new P.PlacesService(atribuicoes.current).getDetails(
+        { placeId: p.place_id, fields: ["geometry"], sessionToken: sessao.current ?? undefined },
+        (d, estado) => {
+          if (respondeu) return; // já passou o limite
+          respondeu = true;
+          clearTimeout(limite);
+          sessao.current = null; // a sessão do Google acaba com a escolha
+          try {
+            const loc = d?.geometry?.location;
+            const lat = loc ? Number(loc.lat()) : NaN;
+            const lng = loc ? Number(loc.lng()) : NaN;
+            if (estado !== "OK" || !isFinite(lat) || !isFinite(lng)) return falhou();
+            setAConfirmar(false);
+            setLista([]);
+            setTexto("");
+            onChange({ texto: p.description, placeId: p.place_id, lat, lng });
+          } catch {
+            falhou();
+          }
+        },
+      );
+    } catch {
+      clearTimeout(limite);
+      falhou();
+    }
   }
 
   function atalhoAeroporto() {
     const P = places();
     if (!P) return;
-    if (!sessao.current) sessao.current = new P.AutocompleteSessionToken();
-    new P.AutocompleteService().getPlacePredictions({ input: PROCURA_AEROPORTO, sessionToken: sessao.current }, (p, estado) => {
-      if (estado === "OK" && p?.[0]) escolher({ ...p[0], description: t.aeroportoLisboa });
-      else setTexto(PROCURA_AEROPORTO);
-    });
+    try {
+      if (!sessao.current) sessao.current = new P.AutocompleteSessionToken();
+      new P.AutocompleteService().getPlacePredictions({ input: PROCURA_AEROPORTO, sessionToken: sessao.current }, (p, estado) => {
+        if (estado === "OK" && p?.[0]?.place_id) escolher({ ...p[0], description: t.aeroportoLisboa });
+        else setTexto(PROCURA_AEROPORTO);
+      });
+    } catch {
+      setTexto(PROCURA_AEROPORTO);
+    }
   }
 
   const idErro = erro ? `${id}-erro` : undefined;
 
   return (
-    <div ref={caixa}>
+    <div>
       <label htmlFor={id} className={E.rotuloCampo}>
         {rotulo}
       </label>
@@ -142,6 +182,7 @@ export default function MoradaGoogle({
           <button
             type="button"
             id={id}
+            aria-label={`${t.mudar}: ${rotulo}`}
             onClick={() => onChange(null)}
             className="text-[var(--hub-gold-texto)] text-sm font-semibold underline underline-offset-2 cursor-pointer flex-shrink-0 py-0.5"
           >
@@ -194,6 +235,12 @@ export default function MoradaGoogle({
           {aProcurar && texto.trim().length >= 3 && <p className="text-[var(--hub-dim)] text-xs mt-1">{t.aProcurar}</p>}
           {!aProcurar && semNada && <p className="text-[var(--hub-muted)] text-xs mt-1">{t.semResultados}</p>}
           {!pronto && indisponivel && <p className="text-[var(--hub-muted)] text-xs mt-1">{t.mapaIndisponivel}</p>}
+          {aConfirmar && <p className="text-[var(--hub-dim)] text-xs mt-1">{t.aProcurar}</p>}
+          {naoConfirmada && (
+            <p role="alert" className={E.erro}>
+              {t.moradaNaoConfirmada}
+            </p>
+          )}
         </>
       )}
       {erro && (

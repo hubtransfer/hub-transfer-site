@@ -61,6 +61,7 @@ export const PT = {
   semResultados: "Não encontrámos esta morada. Tente escrever de outra forma.",
   mapaIndisponivel: "A pesquisa de moradas não está disponível agora. Tente daqui a pouco.",
   mudar: "Mudar",
+  moradaNaoConfirmada: "Não conseguimos confirmar esta morada, tente outra vez.",
 
   // pessoas e malas
   pPessoas: "Quantas pessoas e quantas malas?",

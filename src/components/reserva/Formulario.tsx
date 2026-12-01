@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Car, Map as IconeMapa, Plane, PlaneTakeoff, Route } from "lucide-react";
 import * as E from "./estilos";
 import MoradaGoogle from "./MoradaGoogle";
+import Protecao from "./Protecao";
 import { Percurso, type DadosPercurso } from "./Pecas";
 import { TOURS_DATA } from "@/lib/transfers";
 import {
@@ -521,24 +522,54 @@ export default function Formulario({
 
           {passo === "moradas" && (
             <div className="space-y-4">
-              <MoradaGoogle
-                id="res-origem"
-                rotulo={f.sentido === "passeio" ? t.pMoradasPasseio : t.origem}
-                valor={f.origem}
-                onChange={(l) => mudar({ origem: l })}
-                t={t}
-                aeroporto={f.sentido === "chegada"}
-                erro={erroDe("origem")}
-              />
-              <MoradaGoogle
-                id="res-destino"
-                rotulo={f.sentido === "passeio" ? t.destinoPasseio : t.destino}
-                valor={f.destino}
-                onChange={(l) => mudar({ destino: l })}
-                t={t}
-                aeroporto={f.sentido === "partida"}
-                erro={erroDe("destino")}
-              />
+              <Protecao
+                onErro={() => mudar({ origem: null })}
+                planoB={(tentar) => (
+                  <div>
+                    <p className={E.rotuloCampo}>{f.sentido === "passeio" ? t.pMoradasPasseio : t.origem}</p>
+                    <p role="alert" className={E.erro}>
+                      {t.moradaNaoConfirmada}
+                    </p>
+                    <button type="button" onClick={tentar} className={`${E.pastilha(false)} cursor-pointer mt-2`}>
+                      {t.tentarDeNovo}
+                    </button>
+                  </div>
+                )}
+              >
+                <MoradaGoogle
+                  id="res-origem"
+                  rotulo={f.sentido === "passeio" ? t.pMoradasPasseio : t.origem}
+                  valor={f.origem}
+                  onChange={(l) => mudar({ origem: l })}
+                  t={t}
+                  aeroporto={f.sentido === "chegada"}
+                  erro={erroDe("origem")}
+                />
+              </Protecao>
+              <Protecao
+                onErro={() => mudar({ destino: null })}
+                planoB={(tentar) => (
+                  <div>
+                    <p className={E.rotuloCampo}>{f.sentido === "passeio" ? t.destinoPasseio : t.destino}</p>
+                    <p role="alert" className={E.erro}>
+                      {t.moradaNaoConfirmada}
+                    </p>
+                    <button type="button" onClick={tentar} className={`${E.pastilha(false)} cursor-pointer mt-2`}>
+                      {t.tentarDeNovo}
+                    </button>
+                  </div>
+                )}
+              >
+                <MoradaGoogle
+                  id="res-destino"
+                  rotulo={f.sentido === "passeio" ? t.destinoPasseio : t.destino}
+                  valor={f.destino}
+                  onChange={(l) => mudar({ destino: l })}
+                  t={t}
+                  aeroporto={f.sentido === "partida"}
+                  erro={erroDe("destino")}
+                />
+              </Protecao>
             </div>
           )}
 
