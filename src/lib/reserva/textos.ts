@@ -1,213 +1,341 @@
 import type { Lingua } from "./contrato";
 
-/* Os textos da /reserva. PT completo; EN, ES, FR e IT entregues pelo Junior depois: enquanto uma chave faltar, sai em PT.
-   Regras: nunca números de minutos de espera; nada de dados pessoais; o tom é «o senhor/a senhora» implícito (você). */
+/* Os textos da /reserva nas 5 línguas (aprovados pelo Junior a 01/12/2026). ES com «usted», IT com «lei».
+   Regras: nunca números de minutos de espera; nada de dados pessoais; o botão chama-se como nas mensagens do WhatsApp. */
 
-export const PT = {
-  // geral
-  marca: "Reserva de transfer",
-  continuar: "Continuar",
-  voltar: "Voltar",
-  alterarQuando: "Alterar data e hora",
-  alterarMoradas: "Alterar moradas",
-  alterarPessoas: "Alterar pessoas e malas",
-  alterarNome: "Alterar nome",
-  passo: "Passo {n} de {total}",
+export interface Textos {
+  aCarregar: string;
+  oSeuPedido: string;
+  verificar: string;
+  planeada: string;
+  consultora: string;
+  pronto: string;
+  noite: string;
+  recusado: string;
+  expirado: string;
+  novoPedido: string;
+  revelar: string;
+  zonaBloqueada: string;
+  oSeuValor: string;
+  notaValor: string;
+  presente: string;
+  valorReservado: string;
+  prazoAcabou: string;
+  aViagem: string;
+  aterraAs: string;
+  recolhaAs: string;
+  vooN: string;
+  kmMin: string;
+  umaPessoa: string;
+  nPessoas: string;
+  umaMalaGrande: string;
+  nMalasGrandes: string;
+  viaturaAConfirmar: string;
+  incluido: string;
+  incAcompanhamento: string;
+  incEsperamos: string;
+  incPlaca: string;
+  incIva: string;
+  pagamento: string;
+  aPreparar: string;
+  ensaio: string;
+  ensaioNota: string;
+  pagIndisponivel: string;
+  tentarDeNovo: string;
+  stripe: string;
+  rnavt: string;
+  cancelamento: string;
+  duvidas: string;
+  avaliacoesGoogle: string;
+  aConfirmarPagamento: string;
+  pagamentoDemora: string;
+  confirmada: string;
+  confirmadaNota: string;
+  confirmadaNotaSemNome: string;
+  regresso: string;
+  linkInvalido: string;
+  falha: string;
+}
+
+const PT: Textos = {
+  aCarregar: "A carregar…",
   oSeuPedido: "O seu pedido",
-
-  // 1. sentido
-  pSentido: "Que viagem quer fazer?",
-  sentido_chegada: "Chegada",
-  sentido_chegada_nota: "Do aeroporto para a sua morada",
-  sentido_partida: "Partida",
-  sentido_partida_nota: "Da sua morada para o aeroporto",
-  sentido_entre_moradas: "Entre moradas",
-  sentido_entre_moradas_nota: "De uma morada para outra",
-  sentido_passeio: "Passeio",
-  sentido_passeio_nota: "Um dia de passeio com motorista",
-
-  // tour
-  pTour: "Que passeio quer fazer?",
-  toursRegulares: "Passeios",
-  toursPrivados: "Passeios privados",
-
-  // quando
-  pQuandoChegada: "Quando chega?",
-  pQuandoPartida: "Quando parte o seu voo?",
-  pQuandoRecolha: "Quando o vamos buscar?",
-  voo: "Número do voo",
-  vooOpcional: "Número do voo (opcional)",
-  vooExemplo: "Ex.: TP1234",
-  dataChegada: "Data de chegada",
-  horaAterragem: "Hora de aterragem",
-  dataVoo: "Data do voo",
-  horaVoo: "Hora do voo",
-  dataRecolha: "Data",
-  horaRecolha: "Hora de recolha",
-  recolhaProposta: "Propomos a recolha 3 horas antes do voo. Pode mudar.",
-  recolhaDiaAnterior: "A recolha fica no dia anterior ao voo.",
-  hora: "Hora",
-  minutos: "Minutos",
-
-  // moradas
-  pMoradas: "De onde e para onde?",
-  pMoradasPasseio: "Onde o vamos buscar?",
-  origem: "De",
-  destino: "Para",
-  destinoPasseio: "Onde termina (se não for no mesmo sítio)",
-  pesquisarMorada: "Escreva a morada ou o hotel…",
-  aeroportoLisboa: "Aeroporto de Lisboa",
-  aProcurar: "A procurar…",
-  semResultados: "Não encontrámos esta morada. Tente escrever de outra forma.",
-  mapaIndisponivel: "A pesquisa de moradas não está disponível agora. Tente daqui a pouco.",
-  mudar: "Mudar",
-  moradaNaoConfirmada: "Não conseguimos confirmar esta morada, tente outra vez.",
-
-  // pessoas e malas
-  pPessoas: "Quantas pessoas e quantas malas?",
-  pessoas: "Pessoas",
-  malasGrandes: "Malas grandes",
-  malasGrandesNota: "de porão",
-  malasCabine: "Malas de cabine",
-  malasCabineNota: "de mão",
-  outroNumero: "Outro número",
-  viaturaMpv: "A sua viatura: MPV",
-  viaturaMpvNota: "Até 4 pessoas e 4 malas grandes.",
-  viaturaConfirmar: "Viatura a confirmar pela equipa",
-  viaturaConfirmarNota: "Para mais de 4 pessoas ou 4 malas grandes, a equipa escolhe a viatura certa.",
-
-  // crianças
-  pCriancas: "Viajam crianças?",
-  nao: "Não",
-  sim: "Sim",
-  quantasCriancas: "Quantas crianças?",
-  idadeCrianca: "Idade da criança {n}",
-  escolherIdade: "Escolha a idade",
-  menosDeUmAno: "Menos de 1 ano",
-  anos: "{n} anos",
-  umAno: "1 ano",
-
-  // nome
-  pNome: "Em que nome fica a reserva?",
-  nome: "Nome",
-
-  // resumo
-  pResumo: "Confirme a sua viagem",
-  pedirValor: "Pedir o meu valor",
-  aEnviar: "A enviar…",
-
-  // percurso (resumo e valor)
+  verificar: "A verificar a sua viagem…",
+  planeada: "A sua viagem está planeada.",
+  consultora: "A nossa equipa está a confirmar o valor. Vamos contactá-lo pelo WhatsApp.",
+  pronto: "O seu valor está pronto.",
+  noite: "Confirmamos o valor a partir das 8h. Avisamos por WhatsApp quando estiver pronto.",
+  recusado: "Para este pedido a nossa equipa vai contactá-lo por WhatsApp.",
+  expirado: "Este pedido já expirou. Pode fazer um novo pedido.",
+  novoPedido: "Fazer um novo pedido",
+  revelar: "Revelar o meu valor",
+  zonaBloqueada: "Pagamento seguro. Abre depois de revelar o valor.",
+  oSeuValor: "O seu valor",
+  notaValor: "Valor total, por carro e não por pessoa.",
+  presente: "Guia de Lisboa: 8 pratos e 21 lugares, incluído na sua reserva",
+  valorReservado: "Valor reservado por",
+  prazoAcabou: "O tempo para pagar terminou. A nossa equipa vai confirmar o valor de novo.",
   aViagem: "A sua viagem",
   aterraAs: "aterra às {h}",
   recolhaAs: "recolha às {h}",
   vooN: "Voo {v}",
-  regressoOrigem: "Regresso ao ponto de partida",
-  nPessoas: "{n} pessoas",
+  kmMin: "{km} km · {min} min",
   umaPessoa: "1 pessoa",
-  nMalasGrandes: "{n} malas grandes",
+  nPessoas: "{n} pessoas",
   umaMalaGrande: "1 mala grande",
-  nMalasCabine: "{n} de cabine",
-  nCriancas: "{n} crianças",
-  umaCrianca: "1 criança",
+  nMalasGrandes: "{n} malas grandes",
   viaturaAConfirmar: "Viatura a confirmar",
-
-  // espera
-  pEspera: "Estamos a planear a sua viagem.",
-  vVoo: "Voo {v}, aterra às {h}",
-  vVooPartida: "Voo {v} registado",
-  vMoradas: "Moradas confirmadas no mapa",
-  vPercurso: "Percurso calculado: {km} km · {min} min",
-  vViaturaMpv: "MPV para {p} e {m}",
-  vViaturaConfirmar: "Viatura a confirmar pela equipa",
-  vEquipa: "A equipa está a confirmar o valor",
-  podeFechar: "Pode fechar esta página. Enviamos-lhe o valor por WhatsApp.",
-  noite: "Confirmamos o valor a partir das 8h e enviamos-lhe por WhatsApp.",
-  recusado: "Para este pedido a nossa equipa vai contactá-lo por WhatsApp.",
-  expirado: "Este pedido já expirou. Pode fazer um novo pedido.",
-  novoPedido: "Fazer um novo pedido",
-
-  // revelação
-  revelar: "Obrigado por esperar, {nome}. A sua viagem está planeada.",
-  revelarSemNome: "Obrigado por esperar. A sua viagem está planeada.",
-  verValor: "Ver o meu valor",
-
-  // valor
-  fraseChegada: "O seu motorista vai saber a que horas o seu avião aterra.",
-  fraseOutros: "O seu motorista vai estar à sua espera à hora marcada.",
-  oSeuValor: "O seu valor",
-  valorReservado: "Valor reservado por",
-  precoNormal: "Preço normal {v}",
-  descontoPrimeira: "Desconto de primeira reserva",
   incluido: "Incluído no valor",
   incAcompanhamento: "Acompanhamento do voo",
   incEsperamos: "Esperamos por si, mesmo que o voo atrase",
   incPlaca: "Motorista com placa com o seu nome",
-  incCadeira: "Cadeira de criança",
   incIva: "IVA incluído",
   pagamento: "Pagamento",
   aPreparar: "A preparar o pagamento seguro…",
   ensaio: "Pagamento em teste",
   ensaioNota: "Esta página está em ensaio: não é feito nenhum pagamento.",
-  tempoAcabou: "O tempo para pagar terminou.",
-  tempoAcabouNota: "Confirme de novo para garantir o seu valor.",
-  confirmarDeNovo: "Confirmar de novo",
   pagIndisponivel: "O pagamento não está disponível neste momento. Tente daqui a pouco.",
   tentarDeNovo: "Tentar de novo",
-
-  // confiança
   stripe: "Pagamento processado pela Stripe",
   rnavt: "Agência de viagens registada · RNAVT {n}",
   cancelamento: "Cancelamento grátis até 3 horas antes",
   duvidas: "Dúvidas? Responda no WhatsApp desta conversa",
   avaliacoesGoogle: "{e} no Google · {n} avaliações",
-
-  // depois de pagar
   aConfirmarPagamento: "A confirmar o seu pagamento…",
   pagamentoDemora: "O pagamento está a ser confirmado. Pode fechar esta página.",
   confirmada: "Reserva confirmada",
   confirmadaNota: "Obrigado, {nome}. Está tudo tratado.",
   confirmadaNotaSemNome: "Obrigado. Está tudo tratado.",
-
-  // falhas (nunca o detalhe técnico)
-  aCarregar: "A carregar…",
+  regresso: "Reservar já o regresso",
   linkInvalido: "Este link já não é válido. Peça um novo link no WhatsApp.",
   falha: "Algo correu mal do nosso lado. Tente de novo daqui a pouco.",
-  ocupado: "Estamos com muitos pedidos. A tentar de novo…",
-
-  // erros por campo (motivos do servidor)
-  e_sentido: "Escolha o tipo de viagem.",
-  e_tour: "Escolha o passeio.",
-  e_voo_falta: "Escreva o número do voo.",
-  e_voo_formato: "O número do voo tem duas letras ou algarismos e até quatro números, como TP1234.",
-  e_data_formato: "Escolha a data e a hora.",
-  e_data_passado: "Esta data e hora já passaram.",
-  e_data_longe: "Só aceitamos reservas até um ano.",
-  e_origem: "Escolha a morada de partida na lista.",
-  e_destino: "Escolha a morada de chegada na lista.",
-  e_pessoas: "Escolha o número de pessoas.",
-  e_malas: "Escolha o número de malas.",
-  e_criancas_idade: "Escolha a idade de cada criança.",
-  e_criancas_mais_que_pessoas: "Há mais crianças do que pessoas. Reveja o número de pessoas.",
-  e_criancas: "Reveja as crianças.",
-  e_nome: "Escreva o seu nome, como aparece no documento.",
 };
 
-export type Textos = typeof PT;
-export type Chave = keyof Textos;
+const EN: Textos = {
+  aCarregar: "Loading…",
+  oSeuPedido: "Your request",
+  verificar: "Checking your trip…",
+  planeada: "Your trip is planned.",
+  consultora: "Our team is confirming your price. We will contact you on WhatsApp.",
+  pronto: "Your price is ready.",
+  noite: "We will confirm your price from 8 am and let you know on WhatsApp when it is ready.",
+  recusado: "For this request our team will contact you on WhatsApp.",
+  expirado: "This request has expired. You can make a new request.",
+  novoPedido: "Make a new request",
+  revelar: "Reveal my price",
+  zonaBloqueada: "Secure payment. Opens after you reveal your price.",
+  oSeuValor: "Your price",
+  notaValor: "Total price, per car, not per person.",
+  presente: "Lisbon guide: 8 dishes and 21 places, included in your booking",
+  valorReservado: "Price held for",
+  prazoAcabou: "The time to pay has run out. Our team will confirm your price again.",
+  aViagem: "Your trip",
+  aterraAs: "lands at {h}",
+  recolhaAs: "pick-up at {h}",
+  vooN: "Flight {v}",
+  kmMin: "{km} km · {min} min",
+  umaPessoa: "1 person",
+  nPessoas: "{n} people",
+  umaMalaGrande: "1 large bag",
+  nMalasGrandes: "{n} large bags",
+  viaturaAConfirmar: "Vehicle to be confirmed",
+  incluido: "Included in the price",
+  incAcompanhamento: "Flight tracking",
+  incEsperamos: "We wait for you, even if your flight is late",
+  incPlaca: "Driver with a name sign",
+  incIva: "VAT included",
+  pagamento: "Payment",
+  aPreparar: "Preparing secure payment…",
+  ensaio: "Test payment",
+  ensaioNota: "This page is in test mode: no payment is taken.",
+  pagIndisponivel: "Payment is not available right now. Please try again shortly.",
+  tentarDeNovo: "Try again",
+  stripe: "Payment processed by Stripe",
+  rnavt: "Registered travel agency · RNAVT {n}",
+  cancelamento: "Free cancellation up to 3 hours before",
+  duvidas: "Questions? Reply in this WhatsApp chat",
+  avaliacoesGoogle: "{e} on Google · {n} reviews",
+  aConfirmarPagamento: "Confirming your payment…",
+  pagamentoDemora: "Your payment is being confirmed. You can close this page.",
+  confirmada: "Booking confirmed",
+  confirmadaNota: "Thank you, {nome}. Everything is taken care of.",
+  confirmadaNotaSemNome: "Thank you. Everything is taken care of.",
+  regresso: "Book your return now",
+  linkInvalido: "This link is no longer valid. Ask for a new link on WhatsApp.",
+  falha: "Something went wrong on our side. Please try again shortly.",
+};
 
-/** As outras línguas: chaves prontas, textos do Junior a chegar. */
-const OUTRAS: Record<Exclude<Lingua, "PT">, Partial<Textos>> = { EN: {}, ES: {}, FR: {}, IT: {} };
+const ES: Textos = {
+  aCarregar: "Cargando…",
+  oSeuPedido: "Su solicitud",
+  verificar: "Verificando su viaje…",
+  planeada: "Su viaje está planificado.",
+  consultora: "Nuestro equipo está confirmando su precio. Le contactaremos por WhatsApp.",
+  pronto: "Su precio está listo.",
+  noite: "Confirmaremos su precio a partir de las 8 h y le avisaremos por WhatsApp cuando esté listo.",
+  recusado: "Para esta solicitud, nuestro equipo se pondrá en contacto con usted por WhatsApp.",
+  expirado: "Esta solicitud ha caducado. Puede hacer una nueva solicitud.",
+  novoPedido: "Hacer una nueva solicitud",
+  revelar: "Revelar mi precio",
+  zonaBloqueada: "Pago seguro. Se abre después de revelar su precio.",
+  oSeuValor: "Su precio",
+  notaValor: "Precio total, por vehículo y no por persona.",
+  presente: "Guía de Lisboa: 8 platos y 21 lugares, incluida en su reserva",
+  valorReservado: "Precio reservado durante",
+  prazoAcabou: "El plazo para pagar ha terminado. Nuestro equipo confirmará de nuevo su precio.",
+  aViagem: "Su viaje",
+  aterraAs: "aterriza a las {h}",
+  recolhaAs: "recogida a las {h}",
+  vooN: "Vuelo {v}",
+  kmMin: "{km} km · {min} min",
+  umaPessoa: "1 persona",
+  nPessoas: "{n} personas",
+  umaMalaGrande: "1 maleta grande",
+  nMalasGrandes: "{n} maletas grandes",
+  viaturaAConfirmar: "Vehículo por confirmar",
+  incluido: "Incluido en el precio",
+  incAcompanhamento: "Seguimiento del vuelo",
+  incEsperamos: "Le esperamos, aunque su vuelo se retrase",
+  incPlaca: "Conductor con cartel con su nombre",
+  incIva: "IVA incluido",
+  pagamento: "Pago",
+  aPreparar: "Preparando el pago seguro…",
+  ensaio: "Pago de prueba",
+  ensaioNota: "Esta página está en modo de prueba: no se realiza ningún pago.",
+  pagIndisponivel: "El pago no está disponible en este momento. Inténtelo de nuevo en unos instantes.",
+  tentarDeNovo: "Intentar de nuevo",
+  stripe: "Pago procesado por Stripe",
+  rnavt: "Agencia de viajes registrada · RNAVT {n}",
+  cancelamento: "Cancelación gratuita hasta 3 horas antes",
+  duvidas: "¿Dudas? Responda en esta conversación de WhatsApp",
+  avaliacoesGoogle: "{e} en Google · {n} opiniones",
+  aConfirmarPagamento: "Confirmando su pago…",
+  pagamentoDemora: "Su pago se está confirmando. Puede cerrar esta página.",
+  confirmada: "Reserva confirmada",
+  confirmadaNota: "Gracias, {nome}. Todo está listo.",
+  confirmadaNotaSemNome: "Gracias. Todo está listo.",
+  regresso: "Reservar ya la vuelta",
+  linkInvalido: "Este enlace ya no es válido. Pida un nuevo enlace por WhatsApp.",
+  falha: "Algo ha fallado por nuestra parte. Inténtelo de nuevo en unos instantes.",
+};
 
-export function textos(l: Lingua): Textos {
-  return l === "PT" ? PT : { ...PT, ...OUTRAS[l] };
-}
+const FR: Textos = {
+  aCarregar: "Chargement…",
+  oSeuPedido: "Votre demande",
+  verificar: "Vérification de votre trajet…",
+  planeada: "Votre trajet est prêt.",
+  consultora: "Notre équipe confirme votre tarif. Nous vous contacterons sur WhatsApp.",
+  pronto: "Votre tarif est prêt.",
+  noite: "Nous confirmerons votre tarif à partir de 8 h et vous préviendrons sur WhatsApp dès qu'il sera prêt.",
+  recusado: "Pour cette demande, notre équipe vous contactera sur WhatsApp.",
+  expirado: "Cette demande a expiré. Vous pouvez faire une nouvelle demande.",
+  novoPedido: "Faire une nouvelle demande",
+  revelar: "Révéler mon tarif",
+  zonaBloqueada: "Paiement sécurisé. Il s'ouvre après avoir révélé votre tarif.",
+  oSeuValor: "Votre tarif",
+  notaValor: "Tarif total, par véhicule et non par personne.",
+  presente: "Guide de Lisbonne : 8 plats et 21 lieux, inclus dans votre réservation",
+  valorReservado: "Tarif réservé pendant",
+  prazoAcabou: "Le délai de paiement est écoulé. Notre équipe va confirmer à nouveau votre tarif.",
+  aViagem: "Votre trajet",
+  aterraAs: "atterrit à {h}",
+  recolhaAs: "prise en charge à {h}",
+  vooN: "Vol {v}",
+  kmMin: "{km} km · {min} min",
+  umaPessoa: "1 personne",
+  nPessoas: "{n} personnes",
+  umaMalaGrande: "1 grande valise",
+  nMalasGrandes: "{n} grandes valises",
+  viaturaAConfirmar: "Véhicule à confirmer",
+  incluido: "Inclus dans le tarif",
+  incAcompanhamento: "Suivi du vol",
+  incEsperamos: "Nous vous attendons, même si votre vol a du retard",
+  incPlaca: "Chauffeur avec une pancarte à votre nom",
+  incIva: "TVA incluse",
+  pagamento: "Paiement",
+  aPreparar: "Préparation du paiement sécurisé…",
+  ensaio: "Paiement de test",
+  ensaioNota: "Cette page est en mode test : aucun paiement n'est effectué.",
+  pagIndisponivel: "Le paiement n'est pas disponible pour le moment. Veuillez réessayer dans quelques instants.",
+  tentarDeNovo: "Réessayer",
+  stripe: "Paiement traité par Stripe",
+  rnavt: "Agence de voyages enregistrée · RNAVT {n}",
+  cancelamento: "Annulation gratuite jusqu'à 3 heures avant",
+  duvidas: "Des questions ? Répondez dans cette conversation WhatsApp",
+  avaliacoesGoogle: "{e} sur Google · {n} avis",
+  aConfirmarPagamento: "Confirmation de votre paiement…",
+  pagamentoDemora: "Votre paiement est en cours de confirmation. Vous pouvez fermer cette page.",
+  confirmada: "Réservation confirmée",
+  confirmadaNota: "Merci, {nome}. Tout est réglé.",
+  confirmadaNotaSemNome: "Merci. Tout est réglé.",
+  regresso: "Réserver le retour maintenant",
+  linkInvalido: "Ce lien n'est plus valable. Demandez un nouveau lien sur WhatsApp.",
+  falha: "Un problème est survenu de notre côté. Veuillez réessayer dans quelques instants.",
+};
+
+const IT: Textos = {
+  aCarregar: "Caricamento…",
+  oSeuPedido: "La sua richiesta",
+  verificar: "Stiamo verificando il suo viaggio…",
+  planeada: "Il suo viaggio è pronto.",
+  consultora: "Il nostro team sta confermando il prezzo. La contatteremo su WhatsApp.",
+  pronto: "Il suo prezzo è pronto.",
+  noite: "Confermeremo il prezzo dalle 8 e la avviseremo su WhatsApp quando sarà pronto.",
+  recusado: "Per questa richiesta il nostro team la contatterà su WhatsApp.",
+  expirado: "Questa richiesta è scaduta. Può fare una nuova richiesta.",
+  novoPedido: "Fare una nuova richiesta",
+  revelar: "Rivela il mio prezzo",
+  zonaBloqueada: "Pagamento sicuro. Si apre dopo aver rivelato il prezzo.",
+  oSeuValor: "Il suo prezzo",
+  notaValor: "Prezzo totale, per veicolo e non per persona.",
+  presente: "Guida di Lisbona: 8 piatti e 21 luoghi, inclusa nella sua prenotazione",
+  valorReservado: "Prezzo riservato per",
+  prazoAcabou: "Il tempo per pagare è scaduto. Il nostro team confermerà di nuovo il prezzo.",
+  aViagem: "Il suo viaggio",
+  aterraAs: "atterra alle {h}",
+  recolhaAs: "prelievo alle {h}",
+  vooN: "Volo {v}",
+  kmMin: "{km} km · {min} min",
+  umaPessoa: "1 persona",
+  nPessoas: "{n} persone",
+  umaMalaGrande: "1 valigia grande",
+  nMalasGrandes: "{n} valigie grandi",
+  viaturaAConfirmar: "Veicolo da confermare",
+  incluido: "Incluso nel prezzo",
+  incAcompanhamento: "Monitoraggio del volo",
+  incEsperamos: "La aspettiamo, anche se il volo è in ritardo",
+  incPlaca: "Autista con cartello con il suo nome",
+  incIva: "IVA inclusa",
+  pagamento: "Pagamento",
+  aPreparar: "Preparazione del pagamento sicuro…",
+  ensaio: "Pagamento di prova",
+  ensaioNota: "Questa pagina è in modalità di prova: non viene effettuato alcun pagamento.",
+  pagIndisponivel: "Il pagamento non è disponibile in questo momento. Riprovi tra poco.",
+  tentarDeNovo: "Riprova",
+  stripe: "Pagamento gestito da Stripe",
+  rnavt: "Agenzia di viaggi registrata · RNAVT {n}",
+  cancelamento: "Cancellazione gratuita fino a 3 ore prima",
+  duvidas: "Domande? Risponda in questa chat WhatsApp",
+  avaliacoesGoogle: "{e} su Google · {n} recensioni",
+  aConfirmarPagamento: "Conferma del pagamento in corso…",
+  pagamentoDemora: "Il pagamento è in fase di conferma. Può chiudere questa pagina.",
+  confirmada: "Prenotazione confermata",
+  confirmadaNota: "Grazie, {nome}. È tutto a posto.",
+  confirmadaNotaSemNome: "Grazie. È tutto a posto.",
+  regresso: "Prenoti subito il ritorno",
+  linkInvalido: "Questo link non è più valido. Chieda un nuovo link su WhatsApp.",
+  falha: "Qualcosa è andato storto da parte nostra. Riprovi tra poco.",
+};
+
+export const TEXTOS: Record<Lingua, Textos> = { PT, EN, ES, FR, IT };
+export const textos = (l: Lingua): Textos => TEXTOS[l] || EN;
 
 /** «Voo {v}» + {v: "TP1234"} → «Voo TP1234». */
 export function fmt(s: string, v: Record<string, string | number>): string {
   return s.replace(/\{(\w+)\}/g, (_, k) => (k in v ? String(v[k]) : `{${k}}`));
 }
 
-/** A língua do browser (vai no pedido). Fora das cinco, EN. */
+/** A língua do browser (quando o pedido não diz qual). Fora das cinco, EN. */
 export function linguaDoBrowser(): Lingua {
   if (typeof navigator === "undefined") return "PT";
   for (const l of navigator.languages?.length ? navigator.languages : [navigator.language]) {

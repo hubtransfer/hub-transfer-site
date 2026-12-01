@@ -5,7 +5,8 @@ import { COD_RE, TOKEN_RE, corpoPedido, respostaLimpa, type Resposta } from "@/l
 /* A ponte da /reserva para o HUB-Central (Frente A). Quem chama o Apps Script é este servidor, nunca o browser.
    POST { acao: "pedido", pedido }         → reservaAPedido
    POST { acao: "estado", token | codigo } → reservaAEstado
-   POST { acao: "pagar",  token | codigo } → reservaAPagar
+   POST { acao: "revelar", token | codigo } → reservaARevelar (o cliente carregou em «Revelar o meu valor»)
+   POST { acao: "pagar",  token | codigo } → reservaAPagar (pedidos repetidos, depois de revelar)
    Variáveis: HIBRIDO_PAGAR_SEGREDO (o mesmo do pagamentoConfirmado) e GAS_WEBAPP_URL (opcional).
    O browser só recebe os campos de respostaLimpa(). Registos: a acção, o estado e os 6 primeiros caracteres do id; nunca o segredo,
    o token nem dados pessoais. */
@@ -14,7 +15,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const ACOES = { pedido: "reservaAPedido", estado: "reservaAEstado", pagar: "reservaAPagar" } as const;
+const ACOES = { pedido: "reservaAPedido", estado: "reservaAEstado", revelar: "reservaARevelar", pagar: "reservaAPagar" } as const;
 type Acao = keyof typeof ACOES;
 
 const responder = (r: Resposta) => NextResponse.json(r, { headers: { "Cache-Control": "no-store" } });
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
   if (acao === "pedido") {
     const p = corpoPedido(b.pedido);
     if (!p) return responder({ ok: false, estado: "erro" });
-    corpo = { ...p };
+    corpo = p;
   } else {
     const token = String(b.token || "");
     const codigo = String(b.codigo || "");

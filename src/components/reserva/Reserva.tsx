@@ -1,217 +1,245 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Hourglass } from "lucide-react";
+import { Check, Clock, Gift, Lock, Radar, Receipt, Signpost } from "lucide-react";
 import * as E from "./estilos";
-import Formulario, { FORM_VAZIO, type EstadoForm } from "./Formulario";
-import EcraValor from "./EcraValor";
-import { Aviso, IconeWhats, LinhaPercurso, Topo } from "./Pecas";
-import { esperar, pedirEstado, pedirValor, type Credencial } from "./api";
-import { fmt, linguaDoBrowser, textos, type Textos } from "@/lib/reserva/textos";
-import type { ErroCampo, Lingua, PedidoReserva, Resposta } from "@/lib/reserva/contrato";
+import { Aviso, Confianca, LinhaPercurso, Percurso, Topo } from "./Pecas";
+import Protecao from "./Protecao";
+import StripeEmbutida, { temChaveStripe } from "./StripeEmbutida";
+import { esperar, pedirEstado, pedirPagamento, pedirRevelar, type Credencial } from "./api";
+import { CONFIG_RESERVA } from "@/lib/reserva/config";
+import { atualizarPedido, guardarPedido, guardarRegresso, lerPedido, type Guardado } from "@/lib/reserva/guarda";
+import { LOCALE, fmt, linguaDoBrowser, textos, type Textos } from "@/lib/reserva/textos";
+import type { Lingua, Resposta, Resumo, Via } from "@/lib/reserva/contrato";
 
-/* A /reserva (Frente A): formulário → espera → revelação → valor e pagamento → reserva confirmada.
-   - Entrada pelo WhatsApp: ?w=<código> (vai no pedido como «entrada»). Volta: ?p=<código> (o estado pede-se com o código).
-   - O token do reservaAPedido fica em sessionStorage (só neste separador); nunca no endereço.
-   - Na espera pergunta o estado de 4 em 4 s no primeiro minuto e depois de 8 em 8 s; pára com o separador escondido
-     (assim, se o cliente sair, o servidor manda-lhe o valor por WhatsApp ao fim de 2 minutos).
-   - Ao voltar da Stripe (&pago=1) pergunta o estado até ver «pago» ou «confirmado».
-   - «invalido», «ocupado» e «erro»: mensagem simples, nunca o detalhe técnico. */
+/* A /reserva (Frente A, duas vias) — UMA só tela, do princípio ao fim:
+   em cima o estado do pedido, a meio o botão «Revelar o meu valor», em baixo a zona do pagamento (visível mas bloqueada até revelar).
+   - via rápida: verificação curta (o percurso a desenhar-se, 2,5 s) e o botão fica logo disponível. Sem relógio; quando a sessão
+     da Stripe expira, renova sozinha sem aviso.
+   - via consultora: a barra enche devagar (abranda perto do fim; só chega a 100 % com «pronto»), o texto da equipa e o botão
+     bloqueado até ao «pronto». Depois de revelar, o relógio até ao expiraEm; em zero, o pagamento fecha e volta-se à espera.
+   - Ao revelar (reservaARevelar): abre no mesmo sítio o valor, o presente, o resumo e a Stripe no lugar da zona bloqueada.
+   - Sem pedido neste separador (e sem ?p=), ou com ?w=: vai para a gaveta da página inicial.
+   O formulário é só a gaveta da página inicial (src/app/page.tsx). */
 
-const GUARDA = "hub_reserva_a";
-interface Guardado {
-  token: string;
-  id: string;
-  nome: string;
+type Fase =
+  | { f: "carregar" }
+  | { f: "esperar"; estado: string; km?: number; minutos?: number; viatura?: string }
+  | { f: "pronto" }
+  | { f: "revelado"; valor: number; moeda: string; resumo: Resumo | null; segredo: string; ensaio: boolean; expira: number | null; abrir: boolean; falhou?: boolean }
+  | { f: "recusado" }
+  | { f: "expirado" }
+  | { f: "aConfirmar" }
+  | { f: "confirmada" }
+  | { f: "invalido" }
+  | { f: "erro" };
+
+const ESPERA = ["espera", "confirmar_8h"];
+
+export function formatarValor(v: number, moeda: string | undefined, lingua: Lingua) {
+  return new Intl.NumberFormat(LOCALE[lingua], {
+    style: "currency",
+    currency: moeda || "EUR",
+    minimumFractionDigits: Number.isInteger(v) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(v);
 }
-const ler = (): Guardado | null => {
-  try {
-    const g = JSON.parse(sessionStorage.getItem(GUARDA) || "null");
-    return g && typeof g.token === "string" ? g : null;
-  } catch {
-    return null;
-  }
-};
-const guardar = (g: Guardado | null) => {
-  try {
-    if (g) sessionStorage.setItem(GUARDA, JSON.stringify(g));
-    else sessionStorage.removeItem(GUARDA);
-  } catch {
-    /* sem sessionStorage: a página funciona na mesma até fechar */
-  }
-};
 
-type Ecra =
-  | { tipo: "carregar" }
-  | { tipo: "form" }
-  | { tipo: "espera"; r: Resposta }
-  | { tipo: "noite" }
-  | { tipo: "recusado" }
-  | { tipo: "expirado" }
-  | { tipo: "revelar"; r: Resposta }
-  | { tipo: "valor"; r: Resposta }
-  | { tipo: "aConfirmar" }
-  | { tipo: "confirmada" }
-  | { tipo: "invalido" }
-  | { tipo: "erro" };
+/** A barra da via consultora: começa nos 8 %, enche depressa e abranda (≈30 % aos 30 s, ≈60 % aos 2 min), sem passar dos 90 %
+    até ao «pronto». Conta a partir da hora do pedido, por isso não volta ao início se a página recarregar. */
+const progresso = (ms: number) => 8 + 82 * (1 - Math.exp(-Math.max(0, ms) / 90_000));
 
-function Espera({ r, pedido, t }: { r: Resposta; pedido: PedidoReserva | null; t: Textos }) {
-  // só o que a página sabe (o que o cliente escreveu) e o que o servidor mandar (km, minutos, viatura)
-  const feitos: string[] = [];
-  if (pedido?.voo) feitos.push(pedido.sentido === "chegada" ? fmt(t.vVoo, { v: pedido.voo, h: pedido.hora }) : fmt(t.vVooPartida, { v: pedido.voo }));
-  if (typeof r.km === "number" && typeof r.minutos === "number")
-    feitos.push(fmt(t.vPercurso, { km: r.km.toLocaleString("pt-PT"), min: Math.round(r.minutos) }));
-  else if (pedido) feitos.push(t.vMoradas);
-  const viatura = r.viatura || (pedido ? (pedido.pessoas <= 4 && pedido.malasGrandes <= 4 ? "MPV" : "a confirmar") : "");
-  if (viatura === "MPV" && pedido)
-    feitos.push(
-      fmt(t.vViaturaMpv, {
-        p: pedido.pessoas === 1 ? t.umaPessoa : fmt(t.nPessoas, { n: pedido.pessoas }),
-        m: pedido.malasGrandes === 1 ? t.umaMalaGrande : fmt(t.nMalasGrandes, { n: pedido.malasGrandes }),
-      }),
-    );
-  else if (viatura === "MPV") feitos.push("MPV");
-  else if (viatura) feitos.push(t.vViaturaConfirmar);
+function Relogio({ ate, t, onFim, visivel }: { ate: number; t: Textos; onFim: () => void; visivel: boolean }) {
+  const [agora, setAgora] = useState(() => Date.now());
+  const fim = useRef(onFim);
+  useEffect(() => {
+    fim.current = onFim;
+  }, [onFim]);
+  useEffect(() => {
+    const id = setInterval(() => {
+      const n = Date.now();
+      setAgora(n);
+      if (n >= ate) {
+        clearInterval(id);
+        fim.current();
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [ate]);
+  if (!visivel) return null;
+  const resta = Math.max(0, Math.round((ate - agora) / 1000));
+  const h = Math.floor(resta / 3600);
+  const mm = String(Math.floor((resta % 3600) / 60)).padStart(2, "0");
+  const ss = String(resta % 60).padStart(2, "0");
   return (
-    <div className="max-w-[480px] mx-auto">
-      <p className={`${E.rotuloMono} mb-5`}>
-        {t.oSeuPedido}
-        {r.id ? ` · ${r.id}` : ""}
-      </p>
-      <div className={E.cartao}>
-        <h1 className="text-xl font-bold text-[var(--hub-white)] mb-6">{t.pEspera}</h1>
-        <LinhaPercurso />
-        {pedido && (
-          <div className="flex justify-between gap-4 mt-3 mb-7 text-xs">
-            <span className="min-w-0">
-              <b className="block text-[var(--hub-white)] text-sm font-semibold">{pedido.origem.texto}</b>
-              <span className="text-[var(--hub-dim)] font-mono">{pedido.hora}</span>
-            </span>
-            {pedido.destino && (
-              <span className="text-right min-w-0">
-                <b className="block text-[var(--hub-white)] text-sm font-semibold">{pedido.destino.texto}</b>
-              </span>
-            )}
-          </div>
-        )}
-        <ul className={`space-y-4 ${pedido ? "" : "mt-7"}`} aria-live="polite">
-          {feitos.map((x) => (
-            <li key={x} className="flex items-start gap-3">
-              <Check className="w-6 h-6 text-[var(--hub-gold-texto)] flex-shrink-0" strokeWidth={2} aria-hidden="true" />
-              <span className="text-[var(--hub-white)] text-base font-semibold">{x}</span>
-            </li>
-          ))}
-          <li className="flex items-start gap-3">
-            <Hourglass className="w-6 h-6 text-[var(--hub-dim)] flex-shrink-0" strokeWidth={1.5} aria-hidden="true" />
-            <span className="text-[var(--hub-muted)] text-base font-semibold">{t.vEquipa}</span>
-          </li>
-        </ul>
-      </div>
-    </div>
+    <p className="flex items-center gap-2 text-sm text-[var(--hub-muted)] mt-4">
+      <Clock className="w-4 h-4 text-[var(--hub-gold-texto)]" strokeWidth={1.5} aria-hidden="true" />
+      {t.valorReservado}{" "}
+      <span className="font-mono text-[var(--hub-gold-texto)] tabular-nums" role="timer" aria-live="off">
+        {h > 0 ? `${h}:` : ""}
+        {mm}:{ss}
+      </span>
+    </p>
   );
 }
 
 export default function Reserva({ entrada, codigo, pago }: { entrada: string; codigo: string; pago: boolean }) {
   const [lingua, setLingua] = useState<Lingua>("PT");
   const t = textos(lingua);
-  const [ecra, setEcra] = useState<Ecra>({ tipo: "carregar" });
+  const [fase, setFase] = useState<Fase>({ f: "carregar" });
+  const [via, setVia] = useState<Via>("consultora");
   const [cred, setCred] = useState<Credencial | null>(codigo ? { codigo } : null);
+  const [guardado, setGuardado] = useState<Guardado | null>(null);
   const [nome, setNome] = useState("");
-  const [f, setF] = useState<EstadoForm>(FORM_VAZIO);
-  const [pedido, setPedido] = useState<PedidoReserva | null>(null);
-  const [errosServidor, setErrosServidor] = useState<ErroCampo[]>([]);
-  const [aEnviar, setAEnviar] = useState(false);
-  const [avisoForm, setAvisoForm] = useState("");
-  const daWhatsApp = !!(entrada || codigo);
-  const topo = useRef<HTMLDivElement>(null);
+  const [id, setId] = useState("");
+  const [verificado, setVerificado] = useState(false); // via rápida: a verificação curta acabou
+  const [prazoAcabou, setPrazoAcabou] = useState(false);
+  const [aRevelar, setARevelar] = useState(false);
+  const [avisoRevelar, setAvisoRevelar] = useState("");
+  const [agora, setAgora] = useState(() => Date.now());
+  const inicio = useRef(Date.now());
+  const resumoVisto = useRef<Resumo | null>(null);
 
-  useEffect(() => setLingua(linguaDoBrowser()), []);
-
-  /** Decide o ecrã a partir de uma resposta do estado. */
-  const encaminhar = useCallback((r: Resposta, deGuardado = false) => {
-    if (r.resumo?.nome) setNome(r.resumo.nome);
-    if (!r.ok) {
-      if (r.estado === "invalido") {
-        guardar(null);
-        setEcra(deGuardado ? { tipo: "form" } : { tipo: "invalido" });
-      } else if (r.estado === "pago" || r.estado === "confirmado") setEcra({ tipo: "confirmada" });
-      else setEcra({ tipo: "erro" });
-      return;
-    }
-    switch (r.estado) {
-      case "espera":
-        return setEcra({ tipo: "espera", r });
-      case "confirmar_8h":
-        return setEcra({ tipo: "noite" });
-      case "recusado":
-        return setEcra({ tipo: "recusado" });
-      case "expirado":
-        guardar(null);
-        return setEcra({ tipo: "expirado" });
-      case "valor":
-      case "a_pagar":
-        return setEcra((e) => (e.tipo === "valor" ? e : { tipo: "revelar", r }));
-      case "pago":
-      case "confirmado":
-        return setEcra({ tipo: "confirmada" });
-      default:
-        return setEcra({ tipo: "erro" });
-    }
-  }, []);
-
-  /** Pede o estado, com até 3 novas tentativas se o servidor estiver ocupado. */
-  const estado = useCallback(async (c: Credencial): Promise<Resposta> => {
+  /** Pede ao servidor com até 3 novas tentativas se estiver ocupado. */
+  const comTentativas = useCallback(async (pedir: () => Promise<Resposta>) => {
     let r: Resposta = { ok: false, estado: "ocupado" };
     for (let k = 0; k < 4; k++) {
-      r = await pedirEstado(c);
+      r = await pedir();
       if (r.estado !== "ocupado") break;
       await esperar(3000);
     }
     return r;
   }, []);
 
-  // arranque: volta da Stripe, volta pelo link do valor, separador com pedido guardado, ou formulário novo
-  useEffect(() => {
-    (async () => {
-      if (codigo) {
-        const c = { codigo };
-        if (pago) {
-          setEcra({ tipo: "aConfirmar" });
-          return;
-        }
-        encaminhar(await estado(c));
-        return;
-      }
-      const g = ler();
-      if (g) {
-        setNome(g.nome);
-        setCred({ token: g.token });
-        encaminhar(await estado({ token: g.token }), true);
-        return;
-      }
-      setEcra({ tipo: "form" });
-    })();
-  }, [codigo, pago, encaminhar, estado]);
+  const lembrarVia = useCallback((v?: Via) => {
+    if (!v) return;
+    setVia(v);
+    atualizarPedido({ via: v });
+  }, []);
 
-  // espera: pergunta o estado de poucos em poucos segundos (só com o separador à vista)
+  /** Já revelado (a_pagar ao voltar à página): a mesma sessão pelo reservaAPagar. */
+  const retomarPagamento = useCallback(
+    async (c: Credencial, r: Resposta) => {
+      const p = await comTentativas(() => pedirPagamento(c));
+      if (p.ok && p.estado === "a_pagar") {
+        setFase({
+          f: "revelado",
+          valor: p.valor ?? r.valor ?? 0,
+          moeda: r.moeda || "EUR",
+          resumo: r.resumo || resumoVisto.current,
+          segredo: p.clientSecret || "",
+          ensaio: !!p.ensaio,
+          expira: p.expiraEm ? Date.parse(p.expiraEm) : null,
+          abrir: false,
+        });
+        return;
+      }
+      if (ESPERA.includes(p.estado)) return setFase({ f: "esperar", estado: p.estado });
+      if (p.estado === "pronto") return setFase({ f: "pronto" });
+      if (p.estado === "pago" || p.estado === "confirmado") return setFase({ f: "confirmada" });
+      setFase({ f: "erro" });
+    },
+    [comTentativas],
+  );
+
+  /** Decide a fase a partir de uma resposta do reservaAEstado. */
+  const encaminhar = useCallback(
+    (c: Credencial, r: Resposta) => {
+      if (r.resumo) {
+        resumoVisto.current = r.resumo;
+        if (r.resumo.nome) setNome(r.resumo.nome);
+        if (r.resumo.id) setId(r.resumo.id);
+      }
+      if (!r.ok) {
+        if (r.estado === "invalido") {
+          if ("token" in c) {
+            guardarPedido(null);
+            window.location.replace("/?reservar=1");
+            return;
+          }
+          return setFase({ f: "invalido" });
+        }
+        return setFase({ f: "erro" });
+      }
+      lembrarVia(r.via);
+      if (ESPERA.includes(r.estado)) return setFase({ f: "esperar", estado: r.estado, km: r.km, minutos: r.minutos, viatura: r.viatura });
+      switch (r.estado) {
+        case "pronto":
+          return setFase((x) => (x.f === "revelado" ? x : { f: "pronto" }));
+        case "a_pagar":
+          return void retomarPagamento(c, r);
+        case "pago":
+        case "confirmado":
+          return setFase({ f: "confirmada" });
+        case "recusado":
+          return setFase({ f: "recusado" });
+        case "expirado":
+          guardarPedido(null);
+          return setFase({ f: "expirado" });
+        default:
+          return setFase({ f: "erro" });
+      }
+    },
+    [lembrarVia, retomarPagamento],
+  );
+
+  // arranque
   useEffect(() => {
-    if (ecra.tipo !== "espera" || !cred) return;
+    if (entrada) {
+      window.location.replace(`/?reservar=1&w=${encodeURIComponent(entrada)}`);
+      return;
+    }
+    const g = lerPedido();
+    setLingua(g?.lingua || linguaDoBrowser());
+    if (g) setGuardado(g); // também na volta por ?p= (o mesmo separador): o regresso usa os dados da gaveta
+    if (codigo) {
+      if (pago) return setFase({ f: "aConfirmar" });
+      (async () => encaminhar({ codigo }, await comTentativas(() => pedirEstado({ codigo }))))();
+      return;
+    }
+    if (!g) {
+      window.location.replace("/?reservar=1");
+      return;
+    }
+    setNome(g.nome);
+    setId(g.id);
+    if (g.via) setVia(g.via);
+    if (g.criadoEm) inicio.current = g.criadoEm;
+    const c = { token: g.token };
+    setCred(c);
+    (async () => encaminhar(c, await comTentativas(() => pedirEstado(c))))();
+  }, [entrada, codigo, pago, encaminhar, comTentativas]);
+
+  // via rápida: a verificação curta (o percurso a desenhar-se) antes de mostrar o botão
+  useEffect(() => {
+    if (via !== "rapida" || verificado || fase.f === "carregar") return;
+    const x = setTimeout(() => setVerificado(true), 2500);
+    return () => clearTimeout(x);
+  }, [via, verificado, fase.f]);
+
+  // espera: pergunta o estado de 4 em 4 s no 1.º minuto e depois de 8 em 8 s, só com o separador à vista
+  useEffect(() => {
+    if (fase.f !== "esperar" || !cred) return;
     let vivo = true;
     let x: ReturnType<typeof setTimeout>;
-    const inicio = Date.now();
+    const comeco = Date.now();
     const proximo = () => {
-      x = setTimeout(perguntar, Date.now() - inicio < 60_000 ? 4000 : 8000);
+      x = setTimeout(perguntar, Date.now() - comeco < 60_000 ? 4000 : 8000);
     };
     async function perguntar() {
-      if (!vivo) return;
-      if (document.hidden) return; // retoma no visibilitychange
+      if (!vivo || document.hidden) return; // retoma no visibilitychange
       const r = await pedirEstado(cred as Credencial);
       if (!vivo) return;
-      if (r.estado === "ocupado" || (r.ok && r.estado === "espera")) {
-        if (r.ok) setEcra((e) => (e.tipo === "espera" && JSON.stringify(e.r) !== JSON.stringify(r) ? { tipo: "espera", r } : e));
+      if (r.estado === "ocupado") return proximo();
+      if (r.ok && ESPERA.includes(r.estado)) {
+        setFase((e) =>
+          e.f === "esperar" && (e.estado !== r.estado || e.km !== r.km || e.minutos !== r.minutos || e.viatura !== r.viatura)
+            ? { f: "esperar", estado: r.estado, km: r.km, minutos: r.minutos, viatura: r.viatura }
+            : e,
+        );
         return proximo();
       }
-      encaminhar(r);
+      encaminhar(cred as Credencial, r);
     }
     const aoVoltar = () => {
       if (!document.hidden && vivo) {
@@ -226,144 +254,317 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
       clearTimeout(x);
       document.removeEventListener("visibilitychange", aoVoltar);
     };
-  }, [ecra.tipo, cred, encaminhar]);
+  }, [fase.f, cred, encaminhar]);
 
-  // volta da Stripe: pergunta até ver pago/confirmado (no máximo 2 minutos)
+  // a barra da via consultora anda de segundo a segundo
   useEffect(() => {
-    if (ecra.tipo !== "aConfirmar" || !codigo) return;
+    if (via !== "consultora" || fase.f !== "esperar") return;
+    const x = setInterval(() => setAgora(Date.now()), 1000);
+    return () => clearInterval(x);
+  }, [via, fase.f]);
+
+  // volta da Stripe (&pago=1): pergunta até ver pago/confirmado (no máximo 2 minutos)
+  const [demora, setDemora] = useState(false);
+  useEffect(() => {
+    if (fase.f !== "aConfirmar" || !codigo) return;
     let vivo = true;
     (async () => {
       for (let k = 0; k < 40 && vivo; k++) {
         const r = await pedirEstado({ codigo });
         if (!vivo) return;
-        if (r.resumo?.nome) setNome(r.resumo.nome);
-        if (r.estado === "pago" || r.estado === "confirmado") return setEcra({ tipo: "confirmada" });
-        if (r.estado === "invalido") return setEcra({ tipo: "invalido" });
+        if (r.resumo) {
+          resumoVisto.current = r.resumo;
+          if (r.resumo.nome) setNome(r.resumo.nome);
+        }
+        if (r.estado === "pago" || r.estado === "confirmado") return setFase({ f: "confirmada" });
+        if (r.estado === "invalido") return setFase({ f: "invalido" });
         await esperar(3000);
       }
-      if (vivo) setAvisoForm(t.pagamentoDemora);
+      if (vivo) setDemora(true);
     })();
     return () => {
       vivo = false;
     };
-  }, [ecra.tipo, codigo, t.pagamentoDemora]);
+  }, [fase.f, codigo]);
 
-  // cada ecrã novo começa no topo
-  useEffect(() => {
-    topo.current?.scrollIntoView({ block: "start" });
-  }, [ecra.tipo]);
-
-  async function pedir(p: PedidoReserva) {
-    setAEnviar(true);
-    setAvisoForm("");
-    setErrosServidor([]);
-    let r: Resposta = { ok: false, estado: "ocupado" };
-    for (let k = 0; k < 3; k++) {
-      r = await pedirValor(p);
-      if (r.estado !== "ocupado") break;
-      setAvisoForm(t.ocupado);
-      await esperar(3000);
+  async function revelar(abrir = true) {
+    if (!cred) return;
+    setARevelar(true);
+    setAvisoRevelar("");
+    const r = await comTentativas(() => pedirRevelar(cred));
+    setARevelar(false);
+    if (r.ok && r.estado === "a_pagar") {
+      lembrarVia(r.via);
+      if (r.resumo) resumoVisto.current = r.resumo;
+      setPrazoAcabou(false);
+      setFase({
+        f: "revelado",
+        valor: r.valor ?? 0,
+        moeda: r.moeda || "EUR",
+        resumo: r.resumo || resumoVisto.current,
+        segredo: r.clientSecret || "",
+        ensaio: !!r.ensaio,
+        expira: r.expiraEm ? Date.parse(r.expiraEm) : null,
+        abrir,
+      });
+      return true;
     }
-    setAEnviar(false);
-    if (r.ok && r.token) {
-      const nomeCurto = p.nome.split(" ")[0];
-      guardar({ token: r.token, id: r.id || "", nome: nomeCurto });
-      setNome(nomeCurto);
-      setPedido(p);
-      setCred({ token: r.token });
-      setAvisoForm("");
-      encaminhar(r);
-      return;
-    }
-    if (r.estado === "dados" && r.erros?.length) {
-      setAvisoForm("");
-      setErrosServidor(r.erros);
-      return;
-    }
-    setAvisoForm(t.falha);
+    if (r.estado === "pagamento_indisponivel") setAvisoRevelar(t.pagIndisponivel);
+    else if (ESPERA.includes(r.estado)) setFase({ f: "esperar", estado: r.estado });
+    else if (r.estado === "pago" || r.estado === "confirmado") setFase({ f: "confirmada" });
+    else if (r.estado === "recusado") setFase({ f: "recusado" });
+    else if (r.estado === "invalido") setFase({ f: "invalido" });
+    else setAvisoRevelar(t.falha);
+    return false;
   }
 
-  function novoPedido() {
-    guardar(null);
-    setCred(null);
-    setPedido(null);
-    setF(FORM_VAZIO);
-    setEcra({ tipo: "form" });
+  /** O fim do prazo da sessão Stripe. Consultora: fecha o pagamento e volta à espera. Rápida: renova sozinha, sem aviso. */
+  const fimDoPrazo = useCallback(async () => {
+    if (!cred) return;
+    if (via === "consultora") {
+      setPrazoAcabou(true);
+      encaminhar(cred, await comTentativas(() => pedirEstado(cred)));
+      return;
+    }
+    setFase((x) => (x.f === "revelado" ? { ...x, segredo: "", ensaio: false, expira: null, abrir: false } : x));
+    for (let k = 0; k < 24; k++) {
+      const r = await pedirEstado(cred);
+      if (r.ok && r.estado === "pronto") {
+        if (await revelar(false)) return;
+      } else if (r.ok && r.estado !== "espera" && r.estado !== "a_pagar") return encaminhar(cred, r);
+      await esperar(5000);
+    }
+    encaminhar(cred, await pedirEstado(cred));
+  }, [cred, via, encaminhar, comTentativas]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function reservarRegresso() {
+    const p = guardado?.pedido;
+    const r = resumoVisto.current;
+    guardarRegresso({
+      origem: p?.destino || null,
+      destino: p?.origem || null,
+      origemTexto: p?.destino.texto || r?.destino || "",
+      destinoTexto: p?.origem.texto || r?.origem || "",
+      origemAeroporto: (p?.sentido || r?.sentido) === "partida",
+      destinoAeroporto: (p?.sentido || r?.sentido) === "chegada",
+      nome: p?.nome || "",
+      telefone: p?.telefone || "",
+      entrada: p?.entrada || "",
+      pessoas: p?.pessoas || r?.pessoas || 2,
+      malasGrandes: p?.malasGrandes ?? r?.malasGrandes ?? 2,
+    });
+    window.location.assign(`/?reservar=regresso&lang=${lingua.toLowerCase()}`);
   }
 
-  const onConfirmada = useCallback(() => setEcra({ tipo: "confirmada" }), []);
+  /* ── o ecrã ── */
+
+  const terminal = ["recusado", "expirado", "aConfirmar", "confirmada", "invalido", "erro"].includes(fase.f);
+  const revelado = fase.f === "revelado" ? fase : null;
+  const pronto = fase.f === "pronto" || !!revelado;
+  const aVerificar = via === "rapida" && !verificado;
+  const podeRevelar = fase.f === "pronto" && !aVerificar && !aRevelar;
+  const daWhatsApp = !!(codigo || guardado?.pedido?.entrada || via === "consultora");
+  const pedidoGuardado = guardado?.pedido;
+  const pct = pronto ? 100 : progresso(agora - inicio.current);
+  const resumo = revelado?.resumo || null;
+
+  const inc = CONFIG_RESERVA.incluido;
+  const chegada = (resumo?.sentido || pedidoGuardado?.sentido) === "chegada";
+  const incluido = [
+    ...(chegada ? [{ icone: <Radar className="w-5 h-5" strokeWidth={1.5} />, texto: t.incAcompanhamento }] : []),
+    ...(chegada ? [{ icone: <Clock className="w-5 h-5" strokeWidth={1.5} />, texto: t.incEsperamos }] : []),
+    ...(inc.placaComNome ? [{ icone: <Signpost className="w-5 h-5" strokeWidth={1.5} />, texto: t.incPlaca }] : []),
+    ...(inc.ivaIncluido ? [{ icone: <Receipt className="w-5 h-5" strokeWidth={1.5} />, texto: t.incIva }] : []),
+  ];
+
+  let titulo = t.aCarregar;
+  if (fase.f === "esperar") titulo = via === "rapida" ? t.verificar : fase.estado === "confirmar_8h" ? t.noite : t.consultora;
+  else if (pronto) titulo = aVerificar ? t.verificar : via === "rapida" ? t.planeada : t.pronto;
 
   return (
     <>
       <Topo />
-      <main
-        ref={topo}
-        className="px-6 pt-8 pb-16 md:pt-12 scroll-mt-0"
-        style={{ background: "radial-gradient(ellipse 85% 65% at 50% 0%, var(--hub-graphite) 0%, var(--hub-black) 68%)" }}
-      >
-        {ecra.tipo === "carregar" && (
-          <p role="status" className="text-center text-[var(--hub-muted)] text-sm py-24">
-            {t.aCarregar}
-          </p>
-        )}
-        {ecra.tipo === "form" && (
-          <Formulario
-            f={f}
-            setF={setF}
-            t={t}
-            lingua={lingua}
-            entrada={entrada}
-            errosServidor={errosServidor}
-            aEnviar={aEnviar}
-            aviso={avisoForm}
-            onPedir={pedir}
-          />
-        )}
-        {ecra.tipo === "espera" && (
-          <>
-            <Espera r={ecra.r} pedido={pedido} t={t} />
-            {daWhatsApp && (
-              <p className="max-w-[480px] mx-auto mt-5 px-1 flex items-start gap-2.5 text-[var(--hub-muted)] text-sm leading-relaxed">
-                <span className="text-[var(--hub-gold-texto)] mt-0.5">
-                  <IconeWhats cls="w-4 h-4" />
-                </span>
-                {t.podeFechar}
-              </p>
-            )}
-          </>
-        )}
-        {ecra.tipo === "noite" && <Aviso titulo={t.noite} />}
-        {ecra.tipo === "recusado" && <Aviso titulo={t.recusado} />}
-        {ecra.tipo === "expirado" && (
+      <main className="px-6 pt-8 pb-16 md:pt-12" style={{ background: "radial-gradient(ellipse 85% 65% at 50% 0%, var(--hub-graphite) 0%, var(--hub-black) 68%)" }}>
+        {fase.f === "recusado" && <Aviso titulo={t.recusado} />}
+        {fase.f === "expirado" && (
           <Aviso titulo={t.expirado}>
-            <button type="button" onClick={novoPedido} className={`${E.botao} mt-5`}>
+            <a href="/?reservar=1" className={`${E.botao} mt-5`}>
               {t.novoPedido}
+            </a>
+          </Aviso>
+        )}
+        {fase.f === "aConfirmar" && <Aviso titulo={t.aConfirmarPagamento} texto={demora ? t.pagamentoDemora : undefined} />}
+        {fase.f === "confirmada" && (
+          <Aviso titulo={t.confirmada} texto={nome ? fmt(t.confirmadaNota, { nome }) : t.confirmadaNotaSemNome}>
+            <button type="button" onClick={reservarRegresso} className={`${E.botao} mt-5`}>
+              {t.regresso}
             </button>
           </Aviso>
         )}
-        {ecra.tipo === "revelar" && (
-          <Aviso titulo={nome ? fmt(t.revelar, { nome }) : t.revelarSemNome}>
-            <button type="button" onClick={() => setEcra({ tipo: "valor", r: ecra.r })} className={`${E.botao} mt-5`} autoFocus>
-              {t.verValor}
-            </button>
-          </Aviso>
-        )}
-        {ecra.tipo === "valor" && cred && (
-          <EcraValor r={ecra.r} cred={cred} t={t} lingua={lingua} whatsapp={daWhatsApp} onConfirmada={onConfirmada} onEstado={encaminhar} />
-        )}
-        {ecra.tipo === "aConfirmar" && <Aviso titulo={t.aConfirmarPagamento} texto={avisoForm || undefined} />}
-        {ecra.tipo === "confirmada" && (
-          <Aviso titulo={t.confirmada} texto={nome ? fmt(t.confirmadaNota, { nome }) : t.confirmadaNotaSemNome} />
-        )}
-        {ecra.tipo === "invalido" && <Aviso titulo={t.linkInvalido} />}
-        {ecra.tipo === "erro" && (
+        {fase.f === "invalido" && <Aviso titulo={t.linkInvalido} />}
+        {fase.f === "erro" && (
           <Aviso titulo={t.falha}>
             <button type="button" onClick={() => location.reload()} className={`${E.botao} mt-5`}>
               {t.tentarDeNovo}
             </button>
           </Aviso>
         )}
+
+        {!terminal && (
+          <div className="max-w-[480px] lg:max-w-5xl mx-auto">
+            <p className={`${E.rotuloMono} mb-5`}>
+              {t.oSeuPedido}
+              {id ? ` · ${id}` : ""}
+            </p>
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-8 lg:items-start">
+              <div className="flex flex-col gap-5">
+                {/* 1. o estado */}
+                <section className={E.cartao} aria-live="polite">
+                  {prazoAcabou && !revelado && <p className="text-[var(--hub-muted)] text-sm mb-3">{t.prazoAcabou}</p>}
+                  <h1 className="text-xl font-bold text-[var(--hub-white)] leading-snug">
+                    {pronto && !aVerificar && <Check className="inline w-5 h-5 mr-1.5 -mt-1 text-[var(--hub-gold-texto)]" strokeWidth={2.5} aria-hidden="true" />}
+                    {titulo}
+                  </h1>
+                  {via === "rapida" && fase.f !== "carregar" && (
+                    <div className="mt-5">
+                      <LinhaPercurso uma />
+                    </div>
+                  )}
+                  {via === "consultora" && fase.f !== "carregar" && (
+                    <div className="mt-5">
+                      <div
+                        className="h-2 rounded-full bg-[var(--hub-line)] overflow-hidden"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(pct)}
+                        aria-label={titulo}
+                      >
+                        <div className="h-full rounded-full bg-[var(--hub-gold)] motion-safe:transition-[width] motion-safe:duration-1000 motion-safe:ease-linear" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  )}
+                  {(pedidoGuardado || resumo) && !revelado && (
+                    <div className="flex justify-between gap-4 mt-4 text-xs">
+                      <span className="min-w-0">
+                        <b className="block text-[var(--hub-white)] text-sm font-semibold">{pedidoGuardado?.origem.texto || resumo?.origem}</b>
+                        <span className="text-[var(--hub-dim)] font-mono">{pedidoGuardado?.hora || resumo?.hora}</span>
+                      </span>
+                      <span className="text-right min-w-0">
+                        <b className="block text-[var(--hub-white)] text-sm font-semibold">{pedidoGuardado?.destino.texto || resumo?.destino}</b>
+                      </span>
+                    </div>
+                  )}
+                  {fase.f === "esperar" && typeof fase.km === "number" && typeof fase.minutos === "number" && (
+                    <p className="text-[var(--hub-muted)] text-sm mt-3">{fmt(t.kmMin, { km: fase.km.toLocaleString("pt-PT"), min: Math.round(fase.minutos) })}</p>
+                  )}
+                </section>
+
+                {/* 2. o botão (antes de revelar) */}
+                {!revelado && fase.f !== "carregar" && (
+                  <div>
+                    <button type="button" onClick={() => revelar(true)} disabled={!podeRevelar} aria-disabled={!podeRevelar} className={`${E.botao} disabled:opacity-50 disabled:cursor-not-allowed`}>
+                      {!podeRevelar && <Lock className="w-4 h-4" strokeWidth={2} aria-hidden="true" />}
+                      {t.revelar}
+                    </button>
+                    {avisoRevelar && (
+                      <p role="status" className="text-[var(--hub-muted)] text-sm text-center mt-3">
+                        {avisoRevelar}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* 2. o valor, o presente e o resumo (depois de revelar) */}
+                {revelado && (
+                  <>
+                    <div className={`${E.cartao} ${revelado.abrir ? "res-abrir" : ""}`}>
+                      <p className={E.rotuloSeccao}>{t.oSeuValor}</p>
+                      <p className="font-bold text-[var(--hub-white)] leading-none" style={{ ...E.letraTitulo, fontSize: "clamp(3.25rem, 12vw, 4.5rem)", letterSpacing: "-0.02em" }}>
+                        {formatarValor(revelado.valor, revelado.moeda, lingua)}
+                      </p>
+                      <p className="text-[var(--hub-muted)] text-sm mt-3">{t.notaValor}</p>
+                      {revelado.expira !== null && <Relogio ate={revelado.expira} t={t} onFim={fimDoPrazo} visivel={via === "consultora"} />}
+                      <div className={`${E.banda} mt-5`}>
+                        <span className="text-[var(--hub-gold-texto)] flex-shrink-0 mt-0.5">
+                          <Gift className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
+                        </span>
+                        <p className="text-[var(--hub-white)] text-sm font-semibold leading-relaxed">{t.presente}</p>
+                      </div>
+                    </div>
+                    {resumo && (
+                      <div className={`${E.cartao} ${revelado.abrir ? "res-abrir res-abrir-2" : ""}`}>
+                        <p className={E.rotuloSeccao}>{t.aViagem}</p>
+                        <Percurso r={resumo} t={t} lingua={lingua} />
+                        {incluido.length > 0 && (
+                          <div className="mt-6 pt-5 border-t border-[var(--hub-line)]">
+                            <p className={E.rotuloCampo}>{t.incluido}</p>
+                            <div className="flex flex-col gap-3 mt-3">
+                              {incluido.map((x) => (
+                                <div key={x.texto} className={E.vantagem}>
+                                  <span className={E.vantagemIcone}>{x.icone}</span>
+                                  <span className={E.vantagemTexto}>{x.texto}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* 3. o pagamento: bloqueado até revelar; depois a Stripe no mesmo lugar */}
+              <div className="lg:sticky lg:top-6 flex flex-col gap-5">
+                <div className={`${E.cartao} ${revelado?.abrir ? "res-abrir res-abrir-3" : ""}`}>
+                  <p className={E.rotuloSeccao}>{t.pagamento}</p>
+                  {!revelado && (
+                    <div className="grid place-items-center min-h-[220px] rounded-xl border border-dashed border-[var(--hub-line-campo)] bg-[var(--hub-black)] px-6 text-center">
+                      <div>
+                        <Lock className="w-7 h-7 mx-auto text-[var(--hub-dim)]" strokeWidth={1.5} aria-hidden="true" />
+                        <p className="text-[var(--hub-muted)] text-sm mt-3 max-w-[260px]">{t.zonaBloqueada}</p>
+                      </div>
+                    </div>
+                  )}
+                  {revelado && revelado.ensaio && (
+                    <div className="rounded-xl border border-dashed border-[var(--hub-line-campo)] bg-[var(--hub-black)] px-6 py-10 text-center">
+                      <p className="text-[var(--hub-white)] text-base font-semibold">{t.ensaio}</p>
+                      <p className="text-[var(--hub-muted)] text-sm mt-1">{t.ensaioNota}</p>
+                    </div>
+                  )}
+                  {revelado && !revelado.ensaio && revelado.segredo && temChaveStripe && (
+                    <Protecao planoB={(tentar) => <PagIndisponivel t={t} onTentar={tentar} />}>
+                      <StripeEmbutida clientSecret={revelado.segredo} onFalha={() => setFase((x) => (x.f === "revelado" ? { ...x, segredo: "", falhou: true } : x))} />
+                    </Protecao>
+                  )}
+                  {revelado && !revelado.ensaio && (!revelado.segredo || !temChaveStripe) && (
+                    <PagIndisponivel t={t} onTentar={() => revelar(false)} aPreparar={!revelado.segredo && !revelado.falhou && via === "rapida"} />
+                  )}
+                </div>
+                <Confianca t={t} whatsapp={daWhatsApp} />
+              </div>
+            </div>
+          </div>
+        )}
       </main>
     </>
+  );
+}
+
+function PagIndisponivel({ t, onTentar, aPreparar }: { t: Textos; onTentar: () => void; aPreparar?: boolean }) {
+  if (aPreparar)
+    return (
+      <div className="grid place-items-center min-h-[220px] text-center" role="status">
+        <p className="text-[var(--hub-muted)] text-sm">{t.aPreparar}</p>
+      </div>
+    );
+  return (
+    <div className="text-center py-6" role="status">
+      <p className="text-[var(--hub-muted)] text-sm mb-5">{t.pagIndisponivel}</p>
+      <button type="button" onClick={onTentar} className={E.botao}>
+        {t.tentarDeNovo}
+      </button>
+    </div>
   );
 }

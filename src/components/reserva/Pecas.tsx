@@ -4,7 +4,7 @@ import * as E from "./estilos";
 import { COMPANY } from "@/lib/constants";
 import { CONFIG_RESERVA, type MeioPagamento } from "@/lib/reserva/config";
 import { fmt, LOCALE, type Textos } from "@/lib/reserva/textos";
-import type { Lingua } from "@/lib/reserva/contrato";
+import type { Lingua, Resumo } from "@/lib/reserva/contrato";
 
 /* Peças partilhadas pelos ecrãs da /reserva. Classes da página inicial (estilos.ts), versão clara. */
 
@@ -25,14 +25,15 @@ export const IconeWhats = ({ cls = "w-5 h-5" }: { cls?: string }) => (
   </svg>
 );
 
-/** A linha do percurso: desenha-se e repete devagar (reserva.css); parada com «reduzir movimento». */
-export function LinhaPercurso() {
+/** A linha do percurso: desenha-se e repete devagar (reserva.css); com «uma», desenha-se uma só vez (a verificação da via
+    rápida, 2,5 s). Parada com «reduzir movimento». */
+export function LinhaPercurso({ uma }: { uma?: boolean } = {}) {
   const d = "M14 70 C 90 70, 110 18, 190 26 S 290 64, 326 22";
   return (
     <svg viewBox="0 0 340 92" className="w-full h-auto overflow-visible" aria-hidden="true">
       <defs>
         <mask id="res-mascara">
-          <path className="res-linha" d={d} pathLength={1} fill="none" stroke="#fff" strokeWidth="12" strokeDasharray="1" strokeLinecap="round" />
+          <path className={uma ? "res-linha-uma" : "res-linha"} d={d} pathLength={1} fill="none" stroke="#fff" strokeWidth="12" strokeDasharray="1" strokeLinecap="round" />
         </mask>
       </defs>
       <path d={d} fill="none" stroke="var(--hub-line)" strokeWidth="2" strokeLinecap="round" />
@@ -121,21 +122,6 @@ export function Confianca({ t, whatsapp }: { t: Textos; whatsapp: boolean }) {
 
 /* ── O resumo da viagem como percurso ── */
 
-export interface DadosPercurso {
-  sentido: string;
-  data: string; // yyyy-MM-dd
-  hora: string;
-  voo: string;
-  origem: string;
-  destino: string;
-  pessoas: number;
-  malasGrandes: number;
-  malasCabine: number;
-  criancas: number;
-  viatura: string; // «MPV» | «a confirmar»
-  tour: string;
-}
-
 /** «2026-12-05» → «Sábado, 5 de dezembro» (na língua da página). */
 export function dataLonga(data: string, lingua: Lingua): string {
   const m = data.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -145,24 +131,23 @@ export function dataLonga(data: string, lingua: Lingua): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-export function pastilhasViagem(p: DadosPercurso, t: Textos): string[] {
+export function pastilhasViagem(r: Resumo, t: Textos): string[] {
   const n = (um: string, varios: string, x: number) => (x === 1 ? um : fmt(varios, { n: x }));
   return [
-    n(t.umaPessoa, t.nPessoas, p.pessoas),
-    ...(p.malasGrandes ? [n(t.umaMalaGrande, t.nMalasGrandes, p.malasGrandes)] : []),
-    ...(p.malasCabine ? [fmt(t.nMalasCabine, { n: p.malasCabine })] : []),
-    ...(p.criancas ? [n(t.umaCrianca, t.nCriancas, p.criancas)] : []),
-    p.viatura === "MPV" ? "MPV" : t.viaturaAConfirmar,
+    n(t.umaPessoa, t.nPessoas, r.pessoas),
+    ...(r.malasGrandes ? [n(t.umaMalaGrande, t.nMalasGrandes, r.malasGrandes)] : []),
+    r.viatura === "MPV" ? "MPV" : t.viaturaAConfirmar,
+    ...(typeof r.km === "number" && typeof r.minutos === "number"
+      ? [fmt(t.kmMin, { km: r.km.toLocaleString("pt-PT"), min: Math.round(r.minutos) })]
+      : []),
   ];
 }
 
-export function Percurso({ p, t, lingua }: { p: DadosPercurso; t: Textos; lingua: Lingua }) {
-  const chegada = p.sentido === "chegada";
-  const quando = `${dataLonga(p.data, lingua)} · `;
+export function Percurso({ r, t, lingua }: { r: Resumo; t: Textos; lingua: Lingua }) {
+  const chegada = r.sentido === "chegada";
   const hora = (chegada ? t.aterraAs : t.recolhaAs).split("{h}"); // o texto à volta da hora, que vai a dourado
   return (
     <>
-      {p.tour && <p className="text-[var(--hub-white)] text-base font-semibold mb-4">{p.tour}</p>}
       <ol>
         <li className="relative pl-9 pb-6">
           <span className="absolute left-[11px] top-7 bottom-0 w-px bg-[var(--hub-gold-texto)]/40" aria-hidden="true" />
@@ -172,14 +157,13 @@ export function Percurso({ p, t, lingua }: { p: DadosPercurso; t: Textos; lingua
           >
             {chegada ? <Plane className="w-3 h-3" strokeWidth={2} /> : <MapPin className="w-3 h-3" strokeWidth={2} />}
           </span>
-          <p className="text-[var(--hub-white)] text-base font-semibold">{p.origem}</p>
+          <p className="text-[var(--hub-white)] text-base font-semibold">{r.origem}</p>
           <p className="text-[var(--hub-muted)] text-sm">
-            {quando}
-            {hora[0]}
-            <span className="font-mono text-[var(--hub-gold-texto)]">{p.hora}</span>
+            {dataLonga(r.data, lingua)} · {hora[0]}
+            <span className="font-mono text-[var(--hub-gold-texto)]">{r.hora}</span>
             {hora[1]}
           </p>
-          {p.voo && <p className="text-[var(--hub-dim)] text-xs font-mono mt-0.5">{fmt(t.vooN, { v: p.voo })}</p>}
+          {r.voo && <p className="text-[var(--hub-dim)] text-xs font-mono mt-0.5">{fmt(t.vooN, { v: r.voo })}</p>}
         </li>
         <li className="relative pl-9">
           <span
@@ -188,11 +172,11 @@ export function Percurso({ p, t, lingua }: { p: DadosPercurso; t: Textos; lingua
           >
             <MapPin className="w-3 h-3" strokeWidth={2.5} />
           </span>
-          <p className="text-[var(--hub-white)] text-base font-semibold">{p.destino || t.regressoOrigem}</p>
+          <p className="text-[var(--hub-white)] text-base font-semibold">{r.destino}</p>
         </li>
       </ol>
       <div className="flex flex-wrap gap-1.5 mt-5">
-        {pastilhasViagem(p, t).map((x) => (
+        {pastilhasViagem(r, t).map((x) => (
           <span key={x} className={E.pastilha(false)}>
             {x}
           </span>
