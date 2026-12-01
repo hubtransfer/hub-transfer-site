@@ -6,6 +6,11 @@ import { Menu, X, Phone, Mail, MapPin, Facebook, Instagram, ExternalLink, ArrowR
 import Script from "next/script";
 import Image from "next/image";
 import PhoneInput from "@/components/PhoneInput";
+import { pedirValor } from "@/components/reserva/api";
+import { TEXTOS_GAVETA } from "@/lib/reserva/textos-gaveta";
+import { CAMPOS_GOOGLE, escolhaDoSitio, procurarSitio, type SitioGoogle } from "@/lib/reserva/google";
+import { COD_RE, LIMITES, sentidoDe, validarPedido, type Campo, type ErroCampo, type Lugar, type PedidoReserva, type Resposta } from "@/lib/reserva/contrato";
+import { guardarPedido, guardarRegresso, lerRegresso } from "@/lib/reserva/guarda";
 import { COMPANY } from "@/lib/constants";
 import { getLandingT, type LandingLang } from "@/lib/landing-translations";
 import { FEATURED_REVIEW, GRID_REVIEWS, LANG_NAMES, GOOGLE_PROFILE_URL, siteLangToReviewLang, type ReviewItem } from "@/lib/reviews";
@@ -397,6 +402,34 @@ export default function LandingPage() {
       try { escolhida = langValida(localStorage.getItem(LANG_KEY)); } catch { /* sem armazenamento */ }
     }
     if (escolhida) setLangState(escolhida);
+    /* ?reservar=1 (a /reserva sem pedido, ou o link ?w= do WhatsApp) e ?reservar=regresso abrem a gaveta.
+       O endereço fica limpo logo a seguir (nada de códigos no histórico). */
+    const q = new URLSearchParams(window.location.search);
+    const w = q.get("w") || "";
+    if (COD_RE.test(w)) setBEntrada(w);
+    const rv = q.get("reservar");
+    if (rv === "regresso") {
+      const r = lerRegresso();
+      guardarRegresso(null);
+      if (r) {
+        setBOrigin(r.origemTexto);
+        setBDest(r.destinoTexto);
+        setBOrigemLugar(r.origem);
+        setBDestinoLugar(r.destino);
+        setBOrigemAero(r.origemAeroporto);
+        setBDestinoAero(r.destinoAeroporto);
+        setBNome(r.nome);
+        setBPhone(r.telefone);
+        if (COD_RE.test(r.entrada)) setBEntrada(r.entrada);
+        if (r.pessoas >= 7) { setBPax(7); setBPaxN(r.pessoas); } else if (r.pessoas >= 1) setBPax(r.pessoas);
+        if (r.malasGrandes >= 7) { setBBags(7); setBBagsN(r.malasGrandes); } else if (r.malasGrandes >= 0) setBBags(r.malasGrandes);
+      }
+    }
+    if (rv) {
+      setDrawerOpen(true);
+      const lg = q.get("lang");
+      window.history.replaceState(null, "", window.location.pathname + (lg ? `?lang=${encodeURIComponent(lg)}` : ""));
+    }
   }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -420,6 +453,22 @@ export default function LandingPage() {
   const [bPax, setBPax] = useState(2);
   const [bBags, setBBags] = useState(2);   // malas grandes (de porão); 7 = "7+"
   const [bPhone, setBPhone] = useState("");
+  /* Reserva pela página (Frente A): a gaveta é o único formulário. Cada morada guarda o lugar do Google (placeId, coordenadas,
+     concelho) e se é um aeroporto — é isso que decide o sentido (chegada/partida/entre moradas) e se pede o voo. */
+  const [bNome, setBNome] = useState("");
+  const [bVoo, setBVoo] = useState("");
+  const [bPaxN, setBPaxN] = useState(7); // o número exato quando escolhem «7+»
+  const [bBagsN, setBBagsN] = useState(7);
+  const [bOrigemLugar, setBOrigemLugar] = useState<Lugar | null>(null);
+  const [bDestinoLugar, setBDestinoLugar] = useState<Lugar | null>(null);
+  const [bOrigemAero, setBOrigemAero] = useState(false);
+  const [bDestinoAero, setBDestinoAero] = useState(false);
+  const [bEntrada, setBEntrada] = useState(""); // o código do ?w= (o WhatsApp já identifica o telefone)
+  const [bErros, setBErros] = useState<ErroCampo[]>([]);
+  const [bGoogleFalhou, setBGoogleFalhou] = useState<"" | "origem" | "destino">("");
+  const [bEnviar, setBEnviar] = useState(false);
+  const [bAviso, setBAviso] = useState("");
+  const tg = TEXTOS_GAVETA[lang];
   // Chip «✈ Aeroporto de Lisboa» acende por IDENTIFICAÇÃO do sítio (chip ou
   // escolha na lista que seja o aeroporto de Lisboa), nunca por o texto
   // conter «Aeroporto» — «Aeroporto do Porto» acendia-o por engano.
@@ -466,7 +515,7 @@ export default function LandingPage() {
      deixava mais dois autocompletes e as respectivas listas no <body>. */
   useEffect(() => {
     if (!drawerOpen) return;
-    type Place = { types?: string[]; geometry?: { location?: { lat: () => number; lng: () => number } } };
+    type Place = SitioGoogle;
     type AC = { addListener: (e: string, cb: () => void) => void; getPlace: () => Place };
     type GM = { maps: { places?: { Autocomplete: new (el: HTMLInputElement, o: Record<string, unknown>) => AC }; event: { clearInstanceListeners: (i: unknown) => void } } };
     const LISBOA_BIAS = { north: 39.17, south: 38.27, east: -8.56, west: -9.72 }; // ±50 km de Lisboa
@@ -483,7 +532,7 @@ export default function LandingPage() {
       componentRestrictions: { country: "pt" },
       bounds: LISBOA_BIAS,
       strictBounds: false,
-      fields: ["types", "geometry"],
+      fields: CAMPOS_GOOGLE,
     };
     const instances: AC[] = [];
     let gmRef: GM | undefined;
@@ -494,9 +543,18 @@ export default function LandingPage() {
       if (!gm?.maps?.places || !oEl || !dEl) return false;
       gmRef = gm;
       const oAc = new gm.maps.places.Autocomplete(oEl, opts);
-      oAc.addListener("place_changed", () => { setBOrigin(oEl.value); setBOriginIsLIS(isLisbonAirport(oAc.getPlace())); });
+      oAc.addListener("place_changed", () => {
+        const pl = oAc.getPlace();
+        const e = escolhaDoSitio(pl, oEl.value);
+        setBOrigin(oEl.value); setBOriginIsLIS(isLisbonAirport(pl));
+        setBOrigemLugar(e?.lugar ?? null); setBOrigemAero(!!e?.aeroporto); setBGoogleFalhou(e ? "" : "origem");
+      });
       const dAc = new gm.maps.places.Autocomplete(dEl, opts);
-      dAc.addListener("place_changed", () => setBDest(dEl.value));
+      dAc.addListener("place_changed", () => {
+        const e = escolhaDoSitio(dAc.getPlace(), dEl.value);
+        setBDest(dEl.value);
+        setBDestinoLugar(e?.lugar ?? null); setBDestinoAero(!!e?.aeroporto); setBGoogleFalhou(e ? "" : "destino");
+      });
       instances.push(oAc, dAc);
       return true;
     };
@@ -509,19 +567,68 @@ export default function LandingPage() {
     };
   }, [drawerOpen]);
 
-  const waBookingUrl = useCallback(() => {
-    // Grupo 7+ → marcador localizado (contém sempre o token "7+" para contagem no WhatsApp)
-    const paxLine = bPax >= 7 ? t.pax7Marker : `👥 Passageiros: ${bPax}`;
-    const bagsLine = `🧳 Malas: ${bBags >= 7 ? "7+" : bBags}`;
-    // dd/mm/aaaa — o formato da HUB-Central (o campo nativo devolve aaaa-mm-dd)
-    const [yy, mm, dd] = bDate.split("-");
-    const dateTxt = yy && mm && dd ? `${dd}/${mm}/${yy}` : "—";
-    const dateLine = `📅 Data: ${dateTxt}${bHour ? ` · 🕐 Hora: ${bHour}:${bMin}` : ""}`;
-    const msg = `Olá! Quero um orçamento para transfer:\n\n📍 De: ${bOrigin || "—"}\n🏁 Para: ${bDest || "—"}\n${routeInfo ? `📏 ${routeInfo.km} km${routeInfo.duration ? ` (~${routeInfo.duration})` : ""}\n` : ""}${dateLine}\n${paxLine}\n${bagsLine}\n📱 WhatsApp: ${bPhone}`;
-    // api.whatsapp.com/send e NÃO wa.me: o redireccionamento do wa.me troca
-    // cada emoji por U+FFFD («�»). Este formato abre a app/Web com o texto intacto.
-    return `https://api.whatsapp.com/send?phone=${COMPANY.whatsapp.replace(/\D/g, "")}&text=${encodeURIComponent(msg)}`;
-  }, [bOrigin, bDest, routeInfo, bDate, bHour, bMin, bPax, bBags, bPhone, t]);
+  /* As pastilhas procuram o sítio no Google (o servidor só aceita lugares com placeId). */
+  const pastilha = async (lado: "origem" | "destino", texto: string, consulta: string) => {
+    if (lado === "origem") { setBOrigin(texto); setBOrigemLugar(null); } else { setBDest(texto); setBDestinoLugar(null); }
+    const e = await procurarSitio(consulta, texto);
+    if (lado === "origem") { setBOrigemLugar(e?.lugar ?? null); setBOrigemAero(!!e?.aeroporto); }
+    else { setBDestinoLugar(e?.lugar ?? null); setBDestinoAero(!!e?.aeroporto); }
+    setBGoogleFalhou(e ? "" : lado);
+  };
+
+  /** O texto do erro de um campo da gaveta (sem detalhe técnico). */
+  const erroG = (c: Campo): string | undefined => {
+    const e = bErros.find((x) => x.campo === c);
+    if (!e) return c === bGoogleFalhou ? tg.eGoogle : undefined;
+    if (c === "nome") return tg.eNome;
+    if (c === "telefone") return tg.eTelefone;
+    if (c === "origem" || c === "destino") return c === bGoogleFalhou ? tg.eGoogle : (c === "origem" ? bOrigin : bDest).trim() ? tg.eMorada : tg.eVazio;
+    if (c === "voo") return e.motivo === "falta" ? tg.eVazio : tg.eVoo;
+    if (c === "data") return e.motivo === "passado" ? tg.eDataPassado : e.motivo === "longe" ? tg.eDataLonge : tg.eVazio;
+    return tg.eVazio;
+  };
+  const ErroG = ({ c }: { c: Campo }) => {
+    const x = erroG(c);
+    return x ? <p role="alert" className="text-[var(--hub-erro)] text-[11px] mt-1">{x}</p> : null;
+  };
+
+  /* «Pedir o meu valor»: o reservaAPedido (pelo servidor do site) e a /reserva. O token fica em sessionStorage. */
+  const enviarPedido = async () => {
+    if (bEnviar) return;
+    setBAviso("");
+    const pedido: PedidoReserva = {
+      sentido: sentidoDe(bOrigemAero, bDestinoAero),
+      voo: bOrigemAero ? bVoo.trim() : "",
+      data: bDate,
+      hora: bHour ? `${bHour}:${bMin}` : "",
+      origem: bOrigemLugar as Lugar,
+      destino: bDestinoLugar as Lugar,
+      pessoas: bPax >= 7 ? bPaxN : bPax,
+      malasGrandes: bBags >= 7 ? bBagsN : bBags,
+      nome: bNome.trim(),
+      lingua: lang,
+      entrada: bEntrada,
+      telefone: bEntrada ? "" : bPhone.trim(),
+    };
+    const locais = validarPedido(pedido);
+    setBErros(locais);
+    if (locais.length) return;
+    setBEnviar(true);
+    let r: Resposta = { ok: false, estado: "ocupado" };
+    for (let k = 0; k < 3; k++) {
+      r = await pedirValor(pedido);
+      if (r.estado !== "ocupado") break;
+      await new Promise((ok) => setTimeout(ok, 3000));
+    }
+    if (r.ok && r.token) {
+      guardarPedido({ token: r.token, id: r.id || "", nome: pedido.nome.split(" ")[0], lingua: lang, via: r.via, criadoEm: Date.now(), pedido });
+      window.location.assign("/reserva");
+      return;
+    }
+    setBEnviar(false);
+    if (r.estado === "dados" && r.erros?.length) setBErros(r.erros);
+    else setBAviso(tg.eGeral);
+  };
 
   const scrollTo = (id: string) => { setMenuOpen(false); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }), 150); };
 
@@ -1147,7 +1254,8 @@ export default function LandingPage() {
                 <div
                   className="relative w-full max-w-[480px] max-h-[85vh] overflow-y-auto rounded-2xl pointer-events-auto select-none"
                   style={{
-                    backgroundImage: "url(/images/rua01.jpg)",
+                    // a camada escura vai no próprio fundo: assim cobre sempre a parte visível, também quando a gaveta (mais alta) se desloca
+                    backgroundImage: "linear-gradient(rgba(10,10,10,0.88), rgba(10,10,10,0.88)), url(/images/rua01.jpg)",
                     backgroundSize: "cover",
                     backgroundPosition: "center",
                     WebkitTouchCallout: "none",
@@ -1155,8 +1263,6 @@ export default function LandingPage() {
                   onContextMenu={(e) => e.preventDefault()}
                   onDragStart={(e) => e.preventDefault()}
                 >
-                  {/* Dark overlay */}
-                  <div className="absolute inset-0 rounded-2xl" style={{ background: "rgba(10,10,10,0.88)" }} />
 
                   {/* Content */}
                   <div className="relative z-10 p-6">
@@ -1175,34 +1281,47 @@ export default function LandingPage() {
                       <div>
                         <label className="text-[var(--hub-gold)] text-[10px] tracking-wider uppercase block mb-1.5">{lang === "PT" ? "ORIGEM" : lang === "ES" ? "ORIGEN" : lang === "FR" ? "ORIGINE" : lang === "IT" ? "ORIGINE" : "FROM"}</label>
                         <div className="flex gap-1.5 mb-1.5">
-                          <button type="button" onClick={() => { setBOrigin("Aeroporto de Lisboa"); setBOriginIsLIS(true); }}
+                          <button type="button" onClick={() => { setBOriginIsLIS(true); pastilha("origem", "Aeroporto de Lisboa", "Aeroporto Humberto Delgado, Lisboa"); }}
                             className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${bOriginIsLIS ? "border-[var(--hub-gold)]/40 text-[var(--hub-gold)] bg-[var(--hub-gold)]/10" : "border-[var(--hub-line)] text-[#B0B0B0]"}`}>
                             ✈ Aeroporto de Lisboa
                           </button>
                         </div>
-                        <input id="drawerOrigin" type="text" value={bOrigin} onChange={(e) => { setBOrigin(e.target.value); setBOriginIsLIS(false); }}
+                        <input id="drawerOrigin" type="text" value={bOrigin} onChange={(e) => { setBOrigin(e.target.value); setBOriginIsLIS(false); setBOrigemLugar(null); setBOrigemAero(false); }}
                           placeholder={lang === "PT" ? "Endereço de origem..." : lang === "ES" ? "Dirección de origen..." : lang === "FR" ? "Adresse d'origine..." : lang === "IT" ? "Indirizzo di origine..." : "Pick-up address..."}
                           className="w-full h-[44px] bg-white/[0.06] border border-white/[0.12] rounded-lg px-3 text-[#F5F5F5] text-sm placeholder-[#666] focus:outline-none focus:border-[var(--hub-gold)] transition-colors" />
+                        <ErroG c="origem" />
                       </div>
+
+                      {/* Número do voo — só (e obrigatório) quando a origem é um aeroporto */}
+                      {bOrigemAero && (
+                        <div>
+                          <label htmlFor="drawerVoo" className="text-[var(--hub-gold)] text-[10px] tracking-wider uppercase block mb-1.5">{tg.voo}</label>
+                          <input id="drawerVoo" type="text" value={bVoo} onChange={(e) => setBVoo(e.target.value.toUpperCase())} placeholder={tg.vooEx}
+                            autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={9}
+                            className="w-full h-[44px] bg-white/[0.06] border border-white/[0.12] rounded-lg px-3 text-[#F5F5F5] text-sm placeholder-[#666] focus:outline-none focus:border-[var(--hub-gold)] transition-colors font-mono uppercase" />
+                          <ErroG c="voo" />
+                        </div>
+                      )}
 
                       {/* Destination — quick buttons + free text with autocomplete */}
                       <div>
                         <label className="text-[var(--hub-gold)] text-[10px] tracking-wider uppercase block mb-1.5">{lang === "PT" ? "DESTINO" : lang === "ES" ? "DESTINO" : lang === "FR" ? "DESTINATION" : lang === "IT" ? "DESTINAZIONE" : "TO"}</label>
                         <div className="flex gap-1.5 mb-1.5 flex-wrap">
                           {[
-                            { l: "✈ Aeroporto", v: "Aeroporto de Lisboa" },
-                            { l: "🏖 Cascais", v: "Cascais, Portugal" },
-                            { l: "🏰 Sintra", v: "Sintra, Portugal" },
+                            { l: "✈ Aeroporto", v: "Aeroporto de Lisboa", q: "Aeroporto Humberto Delgado, Lisboa" },
+                            { l: "🏖 Cascais", v: "Cascais, Portugal", q: "Cascais, Portugal" },
+                            { l: "🏰 Sintra", v: "Sintra, Portugal", q: "Sintra, Portugal" },
                           ].map((q) => (
-                            <button key={q.l} type="button" onClick={() => setBDest(q.v)}
+                            <button key={q.l} type="button" onClick={() => pastilha("destino", q.v, q.q)}
                               className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${bDest === q.v ? "border-[var(--hub-gold)]/40 text-[var(--hub-gold)] bg-[var(--hub-gold)]/10" : "border-[var(--hub-line)] text-[#B0B0B0]"}`}>
                               {q.l}
                             </button>
                           ))}
                         </div>
-                        <input id="drawerDest" type="text" value={bDest} onChange={(e) => setBDest(e.target.value)}
+                        <input id="drawerDest" type="text" value={bDest} onChange={(e) => { setBDest(e.target.value); setBDestinoLugar(null); setBDestinoAero(false); }}
                           placeholder={lang === "PT" ? "Endereço de destino..." : lang === "ES" ? "Dirección de destino..." : lang === "FR" ? "Adresse de destination..." : lang === "IT" ? "Indirizzo di destinazione..." : "Destination address..."}
                           className="w-full h-[44px] bg-white/[0.06] border border-white/[0.12] rounded-lg px-3 text-[#F5F5F5] text-sm placeholder-[#666] focus:outline-none focus:border-[var(--hub-gold)] transition-colors" />
+                        <ErroG c="destino" />
                       </div>
 
                       {/* Data + hora de recolha. Telemóvel (< 640px): empilhadas —
@@ -1219,7 +1338,7 @@ export default function LandingPage() {
                             className="block w-full min-w-0 appearance-none h-[44px] bg-white/[0.06] border border-white/[0.12] rounded-lg px-3 text-left text-[#F5F5F5] text-sm focus:outline-none focus:border-[var(--hub-gold)] [color-scheme:dark] [&::-webkit-date-and-time-value]:text-left transition-colors" />
                         </div>
                         <div className="min-w-0">
-                          <label className="text-[var(--hub-gold)] text-[10px] tracking-wider uppercase block mb-1.5">{lang === "PT" ? "HORA" : lang === "ES" ? "HORA" : lang === "FR" ? "HEURE" : lang === "IT" ? "ORA" : "TIME"}</label>
+                          <label className="text-[var(--hub-gold)] text-[10px] tracking-wider uppercase block mb-1.5">{bOrigemAero ? tg.horaAterragem : bDestinoAero ? tg.horaRecolha : lang === "PT" ? "HORA" : lang === "ES" ? "HORA" : lang === "FR" ? "HEURE" : lang === "IT" ? "ORA" : "TIME"}</label>
                           <div className="flex items-center gap-1">
                             <select value={bHour} onChange={(e) => setBHour(e.target.value)} aria-label={lang === "PT" ? "Hora" : "Hour"}
                               className="flex-1 min-w-0 h-[44px] bg-white/[0.06] border border-white/[0.12] rounded-lg px-2 text-center text-[#F5F5F5] text-sm focus:outline-none focus:border-[var(--hub-gold)] [color-scheme:dark] transition-colors cursor-pointer">
@@ -1234,6 +1353,7 @@ export default function LandingPage() {
                           </div>
                         </div>
                       </div>
+                      <ErroG c="data" />
 
                       {/* Pax — separate row */}
                       <div>
@@ -1246,6 +1366,15 @@ export default function LandingPage() {
                             </button>
                           ))}
                         </div>
+                        {bPax >= 7 && (
+                          <div className="flex items-center gap-2 mt-1.5">
+                            <label htmlFor="drawerPaxN" className="text-[#B0B0B0] text-[11px]">{tg.quantosPax}</label>
+                            <input id="drawerPaxN" type="number" inputMode="numeric" min={7} max={LIMITES.MAX_PAX} value={bPaxN}
+                              onChange={(e) => setBPaxN(Math.max(7, Math.min(LIMITES.MAX_PAX, Math.floor(Number(e.target.value) || 7))))}
+                              className="w-20 h-9 bg-white/[0.06] border border-white/[0.12] rounded-lg px-2 text-center text-[#F5F5F5] text-sm focus:outline-none focus:border-[var(--hub-gold)] [color-scheme:dark]" />
+                          </div>
+                        )}
+                        <ErroG c="pessoas" />
                       </div>
 
                       {/* Malas — um só contador de malas GRANDES (decide ligeiro vs
@@ -1262,13 +1391,33 @@ export default function LandingPage() {
                           ))}
                         </div>
                         <p className="text-[#888] text-[10px] mt-1">{lang === "PT" ? "malas grandes (de porão)" : lang === "ES" ? "maletas grandes (facturadas)" : lang === "FR" ? "grandes valises (en soute)" : lang === "IT" ? "valigie grandi (da stiva)" : "large bags (checked luggage)"}</p>
+                        {bBags >= 7 && (
+                          <div className="flex items-center gap-2 mt-1.5">
+                            <label htmlFor="drawerBagsN" className="text-[#B0B0B0] text-[11px]">{tg.quantasMalas}</label>
+                            <input id="drawerBagsN" type="number" inputMode="numeric" min={7} max={LIMITES.MAX_MALAS} value={bBagsN}
+                              onChange={(e) => setBBagsN(Math.max(7, Math.min(LIMITES.MAX_MALAS, Math.floor(Number(e.target.value) || 7))))}
+                              className="w-20 h-9 bg-white/[0.06] border border-white/[0.12] rounded-lg px-2 text-center text-[#F5F5F5] text-sm focus:outline-none focus:border-[var(--hub-gold)] [color-scheme:dark]" />
+                          </div>
+                        )}
+                        <ErroG c="malasGrandes" />
                       </div>
 
-                      {/* Phone with DDI selector */}
+                      {/* Nome (obrigatório) */}
                       <div>
-                        <label className="text-[var(--hub-gold)] text-[10px] tracking-wider uppercase block mb-1">WHATSAPP</label>
-                        <PhoneInput value={bPhone} onChange={setBPhone} defaultCountry="PT" />
+                        <label htmlFor="drawerNome" className="text-[var(--hub-gold)] text-[10px] tracking-wider uppercase block mb-1.5">{tg.nome}</label>
+                        <input id="drawerNome" type="text" value={bNome} onChange={(e) => setBNome(e.target.value)} placeholder={tg.nomeEx} autoComplete="name" maxLength={80}
+                          className="w-full h-[44px] bg-white/[0.06] border border-white/[0.12] rounded-lg px-3 text-[#F5F5F5] text-sm placeholder-[#666] focus:outline-none focus:border-[var(--hub-gold)] transition-colors" />
+                        <ErroG c="nome" />
                       </div>
+
+                      {/* WhatsApp com indicativo — obrigatório; escondido com o link ?w= (o código já identifica o telefone) */}
+                      {!bEntrada && (
+                        <div>
+                          <label className="text-[var(--hub-gold)] text-[10px] tracking-wider uppercase block mb-1">WHATSAPP</label>
+                          <PhoneInput value={bPhone} onChange={setBPhone} defaultCountry="PT" />
+                          <ErroG c="telefone" />
+                        </div>
+                      )}
 
                       {/* Route info */}
                       {routeInfo && (
@@ -1288,14 +1437,13 @@ export default function LandingPage() {
                       )}
 
                       {/* CTA */}
-                      <a href={waBookingUrl()} target="_blank" rel="noopener noreferrer"
-                        className="flex items-center justify-center gap-2 w-full h-12 bg-[var(--hub-gold)] text-[var(--hub-black)] text-[13px] font-bold tracking-[0.12em] uppercase rounded-lg hover:bg-[var(--hub-gold)]/90 transition-colors">
-                        {lang === "PT" ? "Solicitar orçamento" : lang === "ES" ? "Solicitar presupuesto" : lang === "FR" ? "Demander un devis" : lang === "IT" ? "Richiedi preventivo" : "Request quote"}
-                        <ArrowRight className="w-4 h-4" />
-                      </a>
-                      <p className="text-center text-[#888] text-[11px]">
-                        {lang === "PT" ? "Resposta em menos de 5 minutos" : lang === "ES" ? "Respuesta en menos de 5 minutos" : lang === "FR" ? "Réponse en moins de 5 minutes" : lang === "IT" ? "Risposta in meno di 5 minuti" : "Response in less than 5 minutes"}
-                      </p>
+                      <button type="button" onClick={enviarPedido} disabled={bEnviar}
+                        className="flex items-center justify-center gap-2 w-full h-12 bg-[var(--hub-gold)] text-[var(--hub-black)] text-[13px] font-bold tracking-[0.12em] uppercase rounded-lg hover:bg-[var(--hub-gold)]/90 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+                        {bEnviar ? tg.aEnviar : tg.botao}
+                        {!bEnviar && <ArrowRight className="w-4 h-4" />}
+                      </button>
+                      {bAviso && <p role="alert" className="text-center text-[var(--hub-erro)] text-[11px]">{bAviso}</p>}
+                      <p className="text-center text-[#888] text-[11px]">{tg.semCompromisso}</p>
                     </div>
                   </div>
                 </div>

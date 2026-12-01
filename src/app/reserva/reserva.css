@@ -45,3 +45,42 @@ html:has(.claro),
 html:has(.claro) body {
   background: #f7f7f4;
 }
+
+/* Via rápida: o percurso desenha-se uma só vez, em 2,5 s (a verificação curta). */
+@media (prefers-reduced-motion: no-preference) {
+  .res-linha-uma {
+    animation: res-desenhar-uma 2.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+@keyframes res-desenhar-uma {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Revelar: o valor, o resumo e a Stripe abrem no mesmo sítio, em menos de 1 s no total (0,45 s + 0,2 s de escada). */
+@media (prefers-reduced-motion: no-preference) {
+  .res-abrir {
+    animation: res-abrir 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    transform-origin: top center;
+  }
+  .res-abrir-2 {
+    animation-delay: 0.1s;
+  }
+  .res-abrir-3 {
+    animation-delay: 0.2s;
+  }
+}
+@keyframes res-abrir {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
