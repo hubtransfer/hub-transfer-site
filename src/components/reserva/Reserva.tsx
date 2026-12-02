@@ -6,7 +6,7 @@ import * as E from "./estilos";
 import { Aviso, Confianca, LinhaPercurso, Percurso, Topo } from "./Pecas";
 import Protecao from "./Protecao";
 import StripeEmbutida, { temChaveStripe } from "./StripeEmbutida";
-import { esperar, pedirEstado, pedirPagamento, pedirRevelar, type Credencial } from "./api";
+import { esperar, pedirEstado, pedirPagamento, pedirPrioridade, pedirRevelar, type Credencial } from "./api";
 import { CONFIG_RESERVA } from "@/lib/reserva/config";
 import { COMPANY } from "@/lib/constants";
 import { atualizarPedido, guardarPedido, guardarRegresso, lerPedido, type Guardado } from "@/lib/reserva/guarda";
@@ -25,7 +25,7 @@ import type { Lingua, Resposta, Resumo, Via } from "@/lib/reserva/contrato";
 
 type Fase =
   | { f: "carregar" }
-  | { f: "esperar"; estado: string; km?: number; minutos?: number; viatura?: string }
+  | { f: "esperar"; estado: string; km?: number; minutos?: number; viatura?: string; volta?: number | null; prioridade?: boolean }
   | { f: "pronto" }
   | { f: "revelado"; valor: number; moeda: string; resumo: Resumo | null; segredo: string; ensaio: boolean; expira: number | null; abrir: boolean; falhou?: boolean }
   | { f: "recusado" }
@@ -35,7 +35,9 @@ type Fase =
   | { f: "invalido" }
   | { f: "erro" };
 
-const ESPERA = ["espera", "confirmar_8h"];
+/** «espera»: a equipa (ou o automático da via rápida) está a tratar; «fila»: a equipa está desligada, o pedido espera na fila. */
+const ESPERA = ["espera", "fila"];
+const esperaDe = (r: Resposta): Fase => ({ f: "esperar", estado: r.estado, km: r.km, minutos: r.minutos, viatura: r.viatura, volta: r.volta, prioridade: r.prioridade });
 
 export function formatarValor(v: number, moeda: string | undefined, lingua: Lingua) {
   return new Intl.NumberFormat(LOCALE[lingua], {
@@ -104,6 +106,18 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
   const [agora, setAgora] = useState(() => Date.now());
   const inicio = useRef(Date.now());
   const resumoVisto = useRef<Resumo | null>(null);
+  /** via rápida à espera: a barra corre os esperaS segundos que o servidor dá (fim e duração total) */
+  const fimRapida = useRef<number | null>(null);
+  const totalRapida = useRef<number | null>(null);
+  const notarEspera = useCallback((r: Resposta) => {
+    if (r.estado !== "espera" || typeof r.esperaS !== "number") return;
+    const fim = Date.now() + r.esperaS * 1000;
+    // o servidor manda: só se corrige se a diferença for de mais de 2 s (sem saltos a cada pergunta)
+    if (fimRapida.current === null || Math.abs(fim - fimRapida.current) > 2000) fimRapida.current = fim;
+    if (totalRapida.current === null) totalRapida.current = Math.max(1000, r.esperaS * 1000);
+  }, []);
+  const [prioridadeAPedir, setPrioridadeAPedir] = useState(false);
+  const [avisoPrioridade, setAvisoPrioridade] = useState("");
   const aPagarAgora = useRef(false); // a Stripe disse que o cliente carregou em pagar (e ainda não falhou)
   const expiraReal = useRef<number | null>(null);
 
@@ -141,12 +155,15 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
         });
         return;
       }
-      if (ESPERA.includes(p.estado)) return setFase({ f: "esperar", estado: p.estado });
+      if (ESPERA.includes(p.estado)) {
+        notarEspera(p);
+        return setFase(esperaDe(p));
+      }
       if (p.estado === "pronto") return setFase({ f: "pronto" });
       if (p.estado === "pago" || p.estado === "confirmado") return setFase({ f: "confirmada" });
       setFase({ f: "erro" });
     },
-    [comTentativas],
+    [comTentativas, notarEspera],
   );
 
   /** Decide a fase a partir de uma resposta do reservaAEstado. */
@@ -169,7 +186,10 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
         return setFase({ f: "erro" });
       }
       lembrarVia(r.via);
-      if (ESPERA.includes(r.estado)) return setFase({ f: "esperar", estado: r.estado, km: r.km, minutos: r.minutos, viatura: r.viatura });
+      if (ESPERA.includes(r.estado)) {
+        notarEspera(r);
+        return setFase(esperaDe(r));
+      }
       switch (r.estado) {
         case "pronto":
           return setFase((x) => (x.f === "revelado" ? x : { f: "pronto" }));
@@ -187,7 +207,7 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
           return setFase({ f: "erro" });
       }
     },
-    [lembrarVia, retomarPagamento],
+    [lembrarVia, retomarPagamento, notarEspera],
   );
 
   // arranque
@@ -219,8 +239,8 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
 
   // via rápida: a verificação curta (o percurso a desenhar-se) antes de mostrar o botão
   useEffect(() => {
-    if (via !== "rapida" || verificado || fase.f === "carregar") return;
-    const x = setTimeout(() => setVerificado(true), 2500);
+    if (via !== "rapida" || verificado || fase.f === "carregar" || fase.f === "esperar") return;
+    const x = setTimeout(() => setVerificado(true), totalRapida.current !== null ? 0 : 2500);
     return () => clearTimeout(x);
   }, [via, verificado, fase.f]);
 
@@ -231,7 +251,10 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
     let x: ReturnType<typeof setTimeout>;
     const comeco = Date.now();
     const proximo = () => {
-      x = setTimeout(perguntar, Date.now() - comeco < 60_000 ? 4000 : 8000);
+      let ms = Date.now() - comeco < 60_000 ? 4000 : 8000;
+      // via rápida: pergunta logo a seguir ao fim da barra
+      if (fimRapida.current !== null) ms = Math.min(ms, Math.max(500, fimRapida.current - Date.now() + 300));
+      x = setTimeout(perguntar, ms);
     };
     async function perguntar() {
       if (!vivo || document.hidden) return; // retoma no visibilitychange
@@ -239,9 +262,11 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
       if (!vivo) return;
       if (r.estado === "ocupado") return proximo();
       if (r.ok && ESPERA.includes(r.estado)) {
+        notarEspera(r);
         setFase((e) =>
-          e.f === "esperar" && (e.estado !== r.estado || e.km !== r.km || e.minutos !== r.minutos || e.viatura !== r.viatura)
-            ? { f: "esperar", estado: r.estado, km: r.km, minutos: r.minutos, viatura: r.viatura }
+          e.f === "esperar" &&
+          (e.estado !== r.estado || e.km !== r.km || e.minutos !== r.minutos || e.viatura !== r.viatura || e.volta !== r.volta || e.prioridade !== r.prioridade)
+            ? esperaDe(r)
             : e,
         );
         return proximo();
@@ -261,14 +286,14 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
       clearTimeout(x);
       document.removeEventListener("visibilitychange", aoVoltar);
     };
-  }, [fase.f, cred, encaminhar]);
+  }, [fase.f, cred, encaminhar, notarEspera]);
 
-  // a barra da via consultora anda de segundo a segundo
+  // a barra anda de segundo a segundo (consultora: devagar; rápida: os esperaS segundos). Na fila fica parada a meio.
   useEffect(() => {
-    if (via !== "consultora" || fase.f !== "esperar") return;
-    const x = setInterval(() => setAgora(Date.now()), 1000);
+    if (fase.f !== "esperar" || fase.estado === "fila") return;
+    const x = setInterval(() => setAgora(Date.now()), via === "rapida" ? 250 : 1000);
     return () => clearInterval(x);
-  }, [via, fase.f]);
+  }, [via, fase]);
 
   // volta da Stripe (&pago=1): pergunta até ver pago/confirmado (no máximo 2 minutos)
   const [demora, setDemora] = useState(false);
@@ -293,6 +318,21 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
       vivo = false;
     };
   }, [fase.f, codigo]);
+
+  /** Na fila: «Sim, quero ser o primeiro a receber o valor» (reservaAPrioridade). */
+  async function pedirPrimeiro() {
+    if (!cred || prioridadeAPedir) return;
+    setPrioridadeAPedir(true);
+    setAvisoPrioridade("");
+    const r = await comTentativas(() => pedirPrioridade(cred));
+    setPrioridadeAPedir(false);
+    if (r.ok && r.prioridade) {
+      setFase((x) => (x.f === "esperar" ? { ...x, estado: r.estado || x.estado, prioridade: true } : x));
+      return;
+    }
+    if (!r.ok && r.estado !== "erro" && r.estado !== "ocupado") return encaminhar(cred, await comTentativas(() => pedirEstado(cred)));
+    setAvisoPrioridade(t.falha);
+  }
 
   async function revelar(abrir = true) {
     if (!cred) return;
@@ -382,7 +422,16 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
   const podeRevelar = fase.f === "pronto" && !aVerificar && !aRevelar;
   const daWhatsApp = !!(codigo || guardado?.pedido?.entrada || via === "consultora");
   const pedidoGuardado = guardado?.pedido;
-  const pct = pronto ? 100 : progresso(agora - inicio.current);
+  const emEspera = fase.f === "esperar" ? fase : null;
+  const naFila = emEspera?.estado === "fila";
+  const barraRapida = via === "rapida" && !!emEspera && !naFila && fimRapida.current !== null && totalRapida.current !== null;
+  const pct = pronto
+    ? 100
+    : naFila
+      ? 50
+      : barraRapida
+        ? Math.min(100, Math.max(3, 100 * (1 - ((fimRapida.current as number) - agora) / (totalRapida.current as number))))
+        : progresso(agora - inicio.current);
   const resumo = revelado?.resumo || null;
   expiraReal.current = revelado?.expira ?? null;
   const idPedido = resumo?.id || guardado?.id || "";
@@ -403,7 +452,8 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
   ];
 
   let titulo = t.aCarregar;
-  if (fase.f === "esperar") titulo = via === "rapida" ? t.verificar : fase.estado === "confirmar_8h" ? t.noite : t.consultora;
+  if (naFila) titulo = t.filaTitulo;
+  else if (fase.f === "esperar") titulo = via === "rapida" ? t.verificar : t.consultora;
   else if (pronto) titulo = aVerificar ? t.verificar : via === "rapida" ? t.planeada : t.pronto;
 
   return (
@@ -455,18 +505,41 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
                       <LinhaPercurso uma />
                     </div>
                   )}
-                  {via === "consultora" && fase.f !== "carregar" && (
+                  {naFila && emEspera && (
+                    <p className="text-[var(--hub-muted)] text-sm leading-relaxed mt-2">
+                      {typeof emEspera.volta === "number" ? fmt(t.filaHora, { h: emEspera.volta }) : t.filaSemHora} {t.filaFechar}
+                    </p>
+                  )}
+                  {(naFila || barraRapida || (via === "consultora" && fase.f !== "carregar")) && (
                     <div className="mt-5">
                       <div
-                        className="h-2 rounded-full bg-[var(--hub-line)] overflow-hidden"
+                        className={`h-2 rounded-full bg-[var(--hub-line)] overflow-hidden ${naFila ? "res-fila" : ""}`}
                         role="progressbar"
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={Math.round(pct)}
                         aria-label={titulo}
                       >
-                        <div className="h-full rounded-full bg-[var(--hub-gold)] motion-safe:transition-[width] motion-safe:duration-1000 motion-safe:ease-linear" style={{ width: `${pct}%` }} />
+                        <div
+                          className={`h-full rounded-full bg-[var(--hub-gold)] motion-safe:transition-[width] motion-safe:ease-linear ${barraRapida ? "motion-safe:duration-300" : "motion-safe:duration-1000"}`}
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
+                    </div>
+                  )}
+                  {naFila && emEspera && (
+                    <div className="mt-5">
+                      {emEspera.prioridade ? (
+                        <p className="flex items-start gap-2 text-sm font-semibold text-[var(--hub-white)]" role="status">
+                          <Check className="w-4 h-4 mt-0.5 flex-shrink-0 text-[var(--hub-gold-texto)]" strokeWidth={2.5} aria-hidden="true" />
+                          {t.prioridadeFeita}
+                        </p>
+                      ) : (
+                        <button type="button" onClick={pedirPrimeiro} disabled={prioridadeAPedir} className={`${E.botao} w-full`}>
+                          {t.prioridadeBotao}
+                        </button>
+                      )}
+                      {avisoPrioridade && <p className="text-[var(--hub-erro)] text-sm mt-2" role="alert">{avisoPrioridade}</p>}
                     </div>
                   )}
                   {(pedidoGuardado || resumo) && !revelado && (

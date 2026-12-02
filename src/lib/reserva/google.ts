@@ -20,6 +20,20 @@ export interface Escolha {
   aeroporto: boolean;
 }
 
+/** O Aeroporto de Lisboa pelo nome (Aeroporto de Lisboa, Lisbon Airport, Humberto Delgado, LIS) ou pelas coordenadas
+    (até 2,5 km do terminal). Os outros aeroportos (Porto, Faro…) vêm pelo tipo «airport» do Google. */
+const LIS = { lat: 38.7742, lng: -9.1342 };
+const NOME_AEROPORTO = /aeroporto de lisboa|lisbon airport|humberto delgado|aeropuerto de lisboa|a[ée]roport de lisbonne|aeroporto di lisbona/i;
+const CODIGO_LIS = /(^|[^A-Za-z])LIS([^A-Za-z]|$)/; // só «LIS» em maiúsculas e isolado (nunca «Lisboa»)
+export function ehAeroporto(texto: string, lat?: number, lng?: number): boolean {
+  const t = String(texto || "");
+  if (NOME_AEROPORTO.test(t) || CODIGO_LIS.test(t)) return true;
+  if (typeof lat !== "number" || typeof lng !== "number" || !isFinite(lat) || !isFinite(lng)) return false;
+  const kmLat = (lat - LIS.lat) * 111.32;
+  const kmLng = (lng - LIS.lng) * 111.32 * Math.cos((LIS.lat * Math.PI) / 180);
+  return Math.hypot(kmLat, kmLng) <= 2.5;
+}
+
 /** Os campos a pedir ao Google (Autocomplete e getDetails). */
 export const CAMPOS_GOOGLE = ["place_id", "geometry", "address_components", "types", "name", "formatted_address"];
 
@@ -31,11 +45,14 @@ export function escolhaDoSitio(s: SitioGoogle | null | undefined, texto: string)
     const lng = loc ? Number(loc.lng()) : NaN;
     const placeId = String(s?.place_id || "");
     if (!placeId || !isFinite(lat) || !isFinite(lng)) return null;
-    const concelho = s?.address_components?.find((c) => c.types?.includes("administrative_area_level_2"))?.long_name || "";
+    const comp = (tipo: string) => s?.address_components?.find((c) => c.types?.includes(tipo))?.long_name || "";
+    const concelho = comp("administrative_area_level_2");
+    const freguesia = comp("administrative_area_level_3");
+    const localidade = comp("locality");
     const t = String(texto || s?.name || s?.formatted_address || "").trim();
     return {
-      lugar: { texto: t, placeId, lat, lng, ...(concelho ? { concelho } : {}) },
-      aeroporto: !!s?.types?.includes("airport"),
+      lugar: { texto: t, placeId, lat, lng, ...(concelho ? { concelho } : {}), ...(freguesia ? { freguesia } : {}), ...(localidade ? { localidade } : {}) },
+      aeroporto: !!s?.types?.includes("airport") || ehAeroporto(`${t} ${s?.name || ""} ${s?.formatted_address || ""}`, lat, lng),
     };
   } catch {
     return null;

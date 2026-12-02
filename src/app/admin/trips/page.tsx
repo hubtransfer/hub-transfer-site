@@ -8,6 +8,7 @@ import DriverNameplate from "@/components/driver/DriverNameplate";
 import NoShowModal from "@/components/driver/NoShowModal";
 import RestaurantsTab from "@/components/admin/RestaurantsTab";
 import EsperaControl from "@/components/admin/EsperaControl";
+import { EquipaBotaoSessao } from "@/components/shared/EquipaBotao";
 import { crachaParam } from "@/lib/cracha";
 import CancelarViagemModal, { SeloDesfecho, type AlvoCancelar, type OpcaoCancelar } from "@/components/shared/CancelarViagem";
 import type { TabType, HubViagem, TripService } from "@/lib/trips";
@@ -404,6 +405,10 @@ export default function TripsPage() {
       <main className="lg:ml-56 mt-12 pb-16 lg:pb-0">
         {/* Header */}
         <div className="px-4 sm:px-6 pt-4 pb-2">
+          {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do CRM da assistente */}
+          <div className="mb-3">
+            <EquipaBotaoSessao />
+          </div>
           <h1 className="text-lg font-bold text-white">{info.title}</h1>
           <p className="text-xs text-zinc-500">{info.sub}</p>
         </div>

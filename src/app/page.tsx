@@ -8,7 +8,7 @@ import Image from "next/image";
 import PhoneInput from "@/components/PhoneInput";
 import { pedirValor } from "@/components/reserva/api";
 import { TEXTOS_GAVETA } from "@/lib/reserva/textos-gaveta";
-import { CAMPOS_GOOGLE, escolhaDoSitio, procurarSitio, type SitioGoogle } from "@/lib/reserva/google";
+import { CAMPOS_GOOGLE, ehAeroporto, escolhaDoSitio, procurarSitio, type SitioGoogle } from "@/lib/reserva/google";
 import { COD_RE, LIMITES, sentidoDe, validarPedido, type Campo, type ErroCampo, type Lugar, type PedidoReserva, type Resposta } from "@/lib/reserva/contrato";
 import { guardarPedido, guardarRegresso, lerRegresso } from "@/lib/reserva/guarda";
 import { COMPANY } from "@/lib/constants";
@@ -569,10 +569,10 @@ export default function LandingPage() {
 
   /* As pastilhas procuram o sítio no Google (o servidor só aceita lugares com placeId). */
   const pastilha = async (lado: "origem" | "destino", texto: string, consulta: string) => {
-    if (lado === "origem") { setBOrigin(texto); setBOrigemLugar(null); } else { setBDest(texto); setBDestinoLugar(null); }
+    if (lado === "origem") { setBOrigin(texto); setBOrigemLugar(null); setBOrigemAero(ehAeroporto(texto)); } else { setBDest(texto); setBDestinoLugar(null); setBDestinoAero(ehAeroporto(texto)); }
     const e = await procurarSitio(consulta, texto);
-    if (lado === "origem") { setBOrigemLugar(e?.lugar ?? null); setBOrigemAero(!!e?.aeroporto); }
-    else { setBDestinoLugar(e?.lugar ?? null); setBDestinoAero(!!e?.aeroporto); }
+    if (lado === "origem") { setBOrigemLugar(e?.lugar ?? null); setBOrigemAero(!!e?.aeroporto || ehAeroporto(texto)); }
+    else { setBDestinoLugar(e?.lugar ?? null); setBDestinoAero(!!e?.aeroporto || ehAeroporto(texto)); }
     setBGoogleFalhou(e ? "" : lado);
   };
 
@@ -598,7 +598,7 @@ export default function LandingPage() {
     setBAviso("");
     const pedido: PedidoReserva = {
       sentido: sentidoDe(bOrigemAero, bDestinoAero),
-      voo: bOrigemAero ? bVoo.trim() : "",
+      voo: bVoo.trim(),
       data: bDate,
       hora: bHour ? `${bHour}:${bMin}` : "",
       origem: bOrigemLugar as Lugar,
@@ -1286,19 +1286,21 @@ export default function LandingPage() {
                             ✈ Aeroporto de Lisboa
                           </button>
                         </div>
-                        <input id="drawerOrigin" type="text" value={bOrigin} onChange={(e) => { setBOrigin(e.target.value); setBOriginIsLIS(false); setBOrigemLugar(null); setBOrigemAero(false); }}
+                        <input id="drawerOrigin" type="text" value={bOrigin} onChange={(e) => { setBOrigin(e.target.value); setBOriginIsLIS(false); setBOrigemLugar(null); setBOrigemAero(ehAeroporto(e.target.value)); }}
                           placeholder={lang === "PT" ? "Endereço de origem..." : lang === "ES" ? "Dirección de origen..." : lang === "FR" ? "Adresse d'origine..." : lang === "IT" ? "Indirizzo di origine..." : "Pick-up address..."}
                           className="w-full h-[44px] bg-white/[0.06] border border-white/[0.12] rounded-lg px-3 text-[#F5F5F5] text-sm placeholder-[#666] focus:outline-none focus:border-[var(--hub-gold)] transition-colors" />
                         <ErroG c="origem" />
                       </div>
 
-                      {/* Número do voo — só (e obrigatório) quando a origem é um aeroporto */}
-                      {bOrigemAero && (
+                      {/* Número do voo — SEMPRE visível: obrigatório com a origem num aeroporto; «voo de partida (opcional)» com o destino
+                          num aeroporto; nos outros casos opcional, com a ajuda. Vai sempre para o servidor. */}
+                      {(
                         <div>
-                          <label htmlFor="drawerVoo" className="text-[var(--hub-gold)] text-[10px] tracking-wider uppercase block mb-1.5">{tg.voo}</label>
+                          <label htmlFor="drawerVoo" className="text-[var(--hub-gold)] text-[10px] tracking-wider uppercase block mb-1.5">{bOrigemAero ? tg.voo : bDestinoAero ? tg.vooPartida : tg.vooOpcional}</label>
                           <input id="drawerVoo" type="text" value={bVoo} onChange={(e) => setBVoo(e.target.value.toUpperCase())} placeholder={tg.vooEx}
                             autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={9}
                             className="w-full h-[44px] bg-white/[0.06] border border-white/[0.12] rounded-lg px-3 text-[#F5F5F5] text-sm placeholder-[#666] focus:outline-none focus:border-[var(--hub-gold)] transition-colors font-mono uppercase" />
+                          {!bOrigemAero && !bDestinoAero && <p className="text-[#8a8a8a] text-[11px] mt-1">{tg.vooAjuda}</p>}
                           <ErroG c="voo" />
                         </div>
                       )}
@@ -1318,7 +1320,7 @@ export default function LandingPage() {
                             </button>
                           ))}
                         </div>
-                        <input id="drawerDest" type="text" value={bDest} onChange={(e) => { setBDest(e.target.value); setBDestinoLugar(null); setBDestinoAero(false); }}
+                        <input id="drawerDest" type="text" value={bDest} onChange={(e) => { setBDest(e.target.value); setBDestinoLugar(null); setBDestinoAero(ehAeroporto(e.target.value)); }}
                           placeholder={lang === "PT" ? "Endereço de destino..." : lang === "ES" ? "Dirección de destino..." : lang === "FR" ? "Adresse de destination..." : lang === "IT" ? "Indirizzo di destinazione..." : "Destination address..."}
                           className="w-full h-[44px] bg-white/[0.06] border border-white/[0.12] rounded-lg px-3 text-[#F5F5F5] text-sm placeholder-[#666] focus:outline-none focus:border-[var(--hub-gold)] transition-colors" />
                         <ErroG c="destino" />

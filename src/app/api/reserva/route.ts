@@ -7,6 +7,7 @@ import { COD_RE, TOKEN_RE, corpoPedido, respostaLimpa, type Resposta } from "@/l
    POST { acao: "estado", token | codigo } → reservaAEstado
    POST { acao: "revelar", token | codigo } → reservaARevelar (o cliente carregou em «Revelar o meu valor»)
    POST { acao: "pagar",  token | codigo } → reservaAPagar (pedidos repetidos, depois de revelar)
+   POST { acao: "prioridade", token | codigo } → reservaAPrioridade (na fila: «quero ser o primeiro a receber o valor»)
    Variáveis: HIBRIDO_PAGAR_SEGREDO (o mesmo do pagamentoConfirmado) e GAS_WEBAPP_URL (opcional).
    O browser só recebe os campos de respostaLimpa(). Registos: a acção, o estado e os 6 primeiros caracteres do id; nunca o segredo,
    o token nem dados pessoais. */
@@ -15,7 +16,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const ACOES = { pedido: "reservaAPedido", estado: "reservaAEstado", revelar: "reservaARevelar", pagar: "reservaAPagar" } as const;
+const ACOES = { pedido: "reservaAPedido", estado: "reservaAEstado", revelar: "reservaARevelar", pagar: "reservaAPagar", prioridade: "reservaAPrioridade" } as const;
 type Acao = keyof typeof ACOES;
 
 const responder = (r: Resposta) => NextResponse.json(r, { headers: { "Cache-Control": "no-store" } });

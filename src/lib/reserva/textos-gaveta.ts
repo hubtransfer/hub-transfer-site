@@ -8,6 +8,9 @@ export interface TextosGaveta {
   nomeEx: string;
   voo: string;
   vooEx: string;
+  vooPartida: string;
+  vooOpcional: string;
+  vooAjuda: string;
   horaAterragem: string;
   horaRecolha: string;
   quantosPax: string;
@@ -32,6 +35,9 @@ export const TEXTOS_GAVETA: Record<LandingLang, TextosGaveta> = {
     nomeEx: "Nome e apelido",
     voo: "N.º DO VOO",
     vooEx: "Ex.: TP1234",
+    vooPartida: "Voo de partida (opcional)",
+    vooOpcional: "N.º do voo (opcional)",
+    vooAjuda: "Se vem do aeroporto, indique o número do voo",
     horaAterragem: "HORA DE ATERRAGEM",
     horaRecolha: "HORA DE RECOLHA",
     quantosPax: "Quantos passageiros?",
@@ -54,6 +60,9 @@ export const TEXTOS_GAVETA: Record<LandingLang, TextosGaveta> = {
     nomeEx: "First and last name",
     voo: "FLIGHT NUMBER",
     vooEx: "e.g. TP1234",
+    vooPartida: "Departure flight (optional)",
+    vooOpcional: "Flight number (optional)",
+    vooAjuda: "If you are coming from the airport, enter your flight number",
     horaAterragem: "LANDING TIME",
     horaRecolha: "PICK-UP TIME",
     quantosPax: "How many passengers?",
@@ -76,6 +85,9 @@ export const TEXTOS_GAVETA: Record<LandingLang, TextosGaveta> = {
     nomeEx: "Nombre y apellido",
     voo: "N.º DE VUELO",
     vooEx: "Ej.: TP1234",
+    vooPartida: "Vuelo de salida (opcional)",
+    vooOpcional: "N.º de vuelo (opcional)",
+    vooAjuda: "Si viene del aeropuerto, indique el número de vuelo",
     horaAterragem: "HORA DE ATERRIZAJE",
     horaRecolha: "HORA DE RECOGIDA",
     quantosPax: "¿Cuántos pasajeros?",
@@ -98,6 +110,9 @@ export const TEXTOS_GAVETA: Record<LandingLang, TextosGaveta> = {
     nomeEx: "Prénom et nom",
     voo: "N° DE VOL",
     vooEx: "Ex. : TP1234",
+    vooPartida: "Vol de départ (facultatif)",
+    vooOpcional: "N° de vol (facultatif)",
+    vooAjuda: "Si vous arrivez de l'aéroport, indiquez le numéro de vol",
     horaAterragem: "HEURE D'ATTERRISSAGE",
     horaRecolha: "HEURE DE PRISE EN CHARGE",
     quantosPax: "Combien de passagers ?",
@@ -120,6 +135,9 @@ export const TEXTOS_GAVETA: Record<LandingLang, TextosGaveta> = {
     nomeEx: "Nome e cognome",
     voo: "N. DEL VOLO",
     vooEx: "Es.: TP1234",
+    vooPartida: "Volo di partenza (facoltativo)",
+    vooOpcional: "N. del volo (facoltativo)",
+    vooAjuda: "Se arriva dall'aeroporto, indichi il numero del volo",
     horaAterragem: "ORARIO DI ATTERRAGGIO",
     horaRecolha: "ORARIO DI PRELIEVO",
     quantosPax: "Quanti passeggeri?",
