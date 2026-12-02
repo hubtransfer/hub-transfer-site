@@ -75,10 +75,10 @@ export default function EquipaBotao({ cracha, tema = "escuro" }: { cracha: strin
           onClick={() => (ligada ? setPerguntar((x) => !x) : e && mudar("ligada"))}
           disabled={!e || aMudar}
           aria-pressed={ligada}
-          className={`inline-flex min-h-12 items-center gap-2.5 rounded-xl px-4 text-base font-bold transition active:scale-[0.98] disabled:opacity-60 ${cor}`}
+          className={`inline-flex min-h-12 items-center whitespace-nowrap gap-2.5 rounded-xl px-4 text-base font-bold transition active:scale-[0.98] disabled:opacity-60 ${cor}`}
         >
           <span className={`h-3 w-3 rounded-full ${!e ? "bg-zinc-400" : ligada ? "bg-white motion-safe:animate-pulse" : "bg-white/80"}`} aria-hidden="true" />
-          Equipa a trabalhar · {!e ? "…" : ligada ? "Ligada" : "Desligada"}
+          Equipa · {!e ? "…" : ligada ? "Ligada" : "Desligada"}
         </button>
         {e && (
           <div className={`text-sm leading-snug ${fraco}`}>
