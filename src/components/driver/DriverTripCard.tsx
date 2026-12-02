@@ -29,6 +29,7 @@ import LiveProgressStrip from "@/components/live/LiveProgressStrip";
 import { statusMotoristaToPasso, type LiveTsPassos } from "@/lib/live";
 import EsperaControl from "@/components/admin/EsperaControl";
 import ReferenciaCopiar from "@/components/admin/ReferenciaCopiar";
+import SeloSemVoo from "@/components/shared/SeloSemVoo";
 import VooLink, { urlVoo } from "@/components/admin/VooLink";
 import { crachaParam, comCracha } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
@@ -605,6 +606,13 @@ export default function DriverTripCard({
                 classNameSemRisco="text-[#9CA3AF]"
                 origClassName="line-through text-gray-500" />
             </span>
+          </div>
+        )}
+
+        {/* SEM VOO (semVoo: true do backend): selo vermelho numa linha própria, logo abaixo do nome — gestor e motorista */}
+        {viagem.semVoo === true && (
+          <div className="px-4 pb-1">
+            <SeloSemVoo semVoo gestor={mode === "admin"} className="text-[11px] py-1" />
           </div>
         )}
 

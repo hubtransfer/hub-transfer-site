@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useDriverStore } from "@/hooks/useDriverStore";
 import DriverTripCard from "@/components/driver/DriverTripCard";
+import SeloSemVoo from "@/components/shared/SeloSemVoo";
 import DriverNameplate from "@/components/driver/DriverNameplate";
 import NoShowModal from "@/components/driver/NoShowModal";
 import { SkeletonList } from "@/components/trips/SkeletonCard";
@@ -499,6 +500,8 @@ export default function DriverTripsPage() {
                       <span className="font-mono text-sm font-bold text-[#666]">{hora}</span>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm text-[#999] truncate">{viagem.client}</p>
+                        {/* por baixo do nome, para não o apertar (sem o campo semVoo não aparece nada) */}
+                        <SeloSemVoo semVoo={viagem.semVoo} className="mt-1" />
                       </div>
                       <span
                         className="text-[10px] font-bold uppercase px-2 py-0.5 rounded"
