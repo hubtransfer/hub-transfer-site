@@ -614,7 +614,7 @@ export default function TripsPage() {
                         {viagem.driver && <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>}
                       </div>
                       {/* a referência numa linha própria, de largura inteira, por baixo da linha (só gestor) */}
-                      <ReferenciaCopiar referencia={viagem.referencia} className="order-last basis-full text-[10px]" />
+                      <ReferenciaCopiar referencia={viagem.referencia} voo={viagem.flight} className="order-last basis-full text-[10px]" />
                       <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}15`, color: typeColor }}>{tipo}</span>
                       <EsperaControl viagem={viagem} onRefresh={store.syncViagensSilent} variant="row" />
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-[#22C55E]">CONCLUÍDA</span>
@@ -658,7 +658,7 @@ export default function TripsPage() {
                           {viagem.driver && <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>}
                         </div>
                         {/* a referência numa linha própria, de largura inteira, por baixo da linha (só gestor) */}
-                        <ReferenciaCopiar referencia={viagem.referencia} className="order-last basis-full text-[10px]" />
+                        <ReferenciaCopiar referencia={viagem.referencia} voo={viagem.flight} className="order-last basis-full text-[10px]" />
                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}15`, color: typeColor }}>{tipo}</span>
                         <EsperaControl viagem={viagem} onRefresh={() => store.loadPastDate(store.pastDate)} variant="row" />
                         {cancelada && <SeloDesfecho desfecho="cancelada" />}
@@ -720,7 +720,7 @@ export default function TripsPage() {
                       )}
                     </div>
                     {/* a referência numa linha própria, de largura inteira, por baixo da linha (só gestor) */}
-                    <ReferenciaCopiar referencia={viagem.referencia} className="order-last basis-full text-[10px]" />
+                    <ReferenciaCopiar referencia={viagem.referencia} voo={viagem.flight} className="order-last basis-full text-[10px]" />
                     <span className="text-[10px] font-bold font-mono text-zinc-500">{getSourceLabel(viagem)}</span>
                     <span
                       className="text-[10px] font-bold uppercase px-2 py-0.5 rounded"
