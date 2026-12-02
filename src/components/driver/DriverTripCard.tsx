@@ -580,8 +580,6 @@ export default function DriverTripCard({
               onClick={(e) => { e.stopPropagation(); onShowNameplate(viagem.client, viagem.destination); }}>
               {viagem.client}
             </p>
-            {/* a referência da reserva com «Copiar» — só o gestor (o motorista nunca vê referência nem operadora) */}
-            {mode === "admin" && <ReferenciaCopiar referencia={viagem.referencia} />}
           </div>
           <div className="flex-shrink-0 text-right flex flex-col items-end">
             {mode === "admin" && (
@@ -606,6 +604,12 @@ export default function DriverTripCard({
                 origClassName="line-through text-gray-500" />
             </span>
           </div>
+        )}
+
+        {/* Gestor: a referência (com copiar) e o voo numa linha própria, de largura inteira, antes da barra de estados.
+            O motorista nunca vê referência nem operadora. */}
+        {mode === "admin" && (
+          <ReferenciaCopiar referencia={viagem.referencia} voo={viagem.flight} className="px-4 pt-0.5 pb-1.5" />
         )}
 
         {/* Carrinho — SEMPRE visível no cartão fechado, recolha ou chegada,

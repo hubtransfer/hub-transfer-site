@@ -606,14 +606,15 @@ export default function TripsPage() {
                   const typeColor = tipo === "CHEGADA" ? "#D4A847" : tipo === "RECOLHA" ? "#8B9DAF" : tipo === "TRANSFER" ? "#2DD4BF" : "#C17E4A";
                   return (
                     <div key={vId}
-                      className="bg-hub-black-card border border-hub-gold/5 rounded-lg px-4 py-3 flex items-center gap-3 opacity-60"
+                      className="bg-hub-black-card border border-hub-gold/5 rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 opacity-60"
                       style={{ borderLeftWidth: "3px", borderLeftColor: typeColor }}>
                       <span className="font-mono text-sm font-bold text-zinc-500">{hora}</span>
-                      <div className="flex-1 min-w-0">
+                      <div className="flex-1 min-w-[9rem]">
                         <p className="text-sm text-zinc-300 truncate">{viagem.client}</p>
                         {viagem.driver && <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>}
-                        <ReferenciaCopiar referencia={viagem.referencia} compacta />
                       </div>
+                      {/* a referência numa linha própria, de largura inteira, por baixo da linha (só gestor) */}
+                      <ReferenciaCopiar referencia={viagem.referencia} className="order-last basis-full text-[10px]" />
                       <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}15`, color: typeColor }}>{tipo}</span>
                       <EsperaControl viagem={viagem} onRefresh={store.syncViagensSilent} variant="row" />
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-[#22C55E]">CONCLUÍDA</span>
@@ -649,14 +650,15 @@ export default function TripsPage() {
                     const isDone = !noShow && !cancelada && (viagem.concluida || viagem.status === "CONCLUIDA" || viagem.status === "FINALIZOU");
                     return (
                       <div key={vId}
-                        className={`bg-hub-black-card border border-hub-gold/5 rounded-lg px-4 py-3 flex items-center gap-3 ${isDone || noShow ? "opacity-60" : ""}`}
+                        className={`bg-hub-black-card border border-hub-gold/5 rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 ${isDone || noShow ? "opacity-60" : ""}`}
                         style={{ borderLeftWidth: "3px", borderLeftColor: noShow ? "#7F1D1D" : typeColor, ...(noShow ? { filter: "grayscale(0.55)" } : {}) }}>
                         <span className="font-mono text-sm font-bold text-zinc-500">{hora}</span>
-                        <div className="flex-1 min-w-0">
+                        <div className="flex-1 min-w-[9rem]">
                           <p className="text-sm text-zinc-300 truncate">{viagem.client}</p>
                           {viagem.driver && <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>}
-                          <ReferenciaCopiar referencia={viagem.referencia} compacta />
                         </div>
+                        {/* a referência numa linha própria, de largura inteira, por baixo da linha (só gestor) */}
+                        <ReferenciaCopiar referencia={viagem.referencia} className="order-last basis-full text-[10px]" />
                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}15`, color: typeColor }}>{tipo}</span>
                         <EsperaControl viagem={viagem} onRefresh={() => store.loadPastDate(store.pastDate)} variant="row" />
                         {cancelada && <SeloDesfecho desfecho="cancelada" />}
@@ -707,17 +709,18 @@ export default function TripsPage() {
                 return (
                   <div
                     key={vId}
-                    className="bg-hub-black-card border border-hub-gold/5 rounded-lg px-4 py-3 flex items-center gap-3 opacity-60"
+                    className="bg-hub-black-card border border-hub-gold/5 rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 opacity-60"
                     style={{ borderLeftWidth: "3px", borderLeftColor: cancelada ? "#990000" : "#EF4444" }}
                   >
                     <span className="font-mono text-sm font-bold text-zinc-500">{hora}</span>
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 min-w-[9rem]">
                       <p className={`text-sm text-zinc-300 truncate ${cancelada ? "line-through" : ""}`}>{viagem.client}</p>
                       {viagem.driver && (
                         <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>
                       )}
-                      <ReferenciaCopiar referencia={viagem.referencia} compacta />
                     </div>
+                    {/* a referência numa linha própria, de largura inteira, por baixo da linha (só gestor) */}
+                    <ReferenciaCopiar referencia={viagem.referencia} className="order-last basis-full text-[10px]" />
                     <span className="text-[10px] font-bold font-mono text-zinc-500">{getSourceLabel(viagem)}</span>
                     <span
                       className="text-[10px] font-bold uppercase px-2 py-0.5 rounded"

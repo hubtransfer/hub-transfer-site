@@ -34,7 +34,7 @@ function Cartao({ r }: { r: ResultadoReferencia }) {
   return (
     <li className="rounded-xl border border-hub-gold/10 bg-hub-black-card p-3 text-sm" data-testid="resultado-referencia">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <ReferenciaCopiar referencia={r.referencia || r.id} />
+        <ReferenciaCopiar referencia={r.referencia || r.id} className="flex-1" />
         <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${corEstado(r.estado)}`}>{nomeEstado(r.estado)}</span>
       </div>
       <p className="mt-1 text-[11px] text-zinc-500 font-mono">
