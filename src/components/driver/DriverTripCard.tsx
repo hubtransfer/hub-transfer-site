@@ -303,6 +303,8 @@ export default function DriverTripCard({
   // sem nenhuma conta local. As restantes plataformas ficam como estavam.
   // 02/12/2026 — o backend novo manda horaFixa (o /driver deixa de receber a operadora); o antigo não: cai no sourceLabel
   const isTLX = viagem.horaFixa ?? (sourceLabel === "TLX");
+  // Gestor: o voo já está na linha da referência — não se repete na linha «Dados em breve» do cartão fechado
+  const vooNaLinhaRef = mode === "admin" && !!urlVoo(viagem.flight);
   // Recolha original — o backend AINDA NÃO envia pickupOriginal; enquanto
   // vier vazio nunca há risco no pickup (o HoraRiscada trata disso).
   const pickupOriginal = cleanHora(viagem.pickupOriginal || "");
@@ -652,11 +654,11 @@ export default function DriverTripCard({
               rotaVooValida ? (
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs font-bold text-[#D4A017] whitespace-nowrap">{rotaOrigem}</span>
-                  <span className="font-mono text-xs text-[#888] italic">{mode === "admin" ? <VooLink voo={viagem.flight} className="not-italic" /> : <>✈️ {viagem.flight}</>} · Dados em breve</span>
+                  <span className="font-mono text-xs text-[#888] italic">{vooNaLinhaRef ? "Dados em breve" : <>✈️ {viagem.flight} · Dados em breve</>}</span>
                   <span className="font-mono text-xs font-bold text-[#D4A017] whitespace-nowrap">{rotaDestino}</span>
                 </div>
               ) : (
-                <p className="font-mono text-xs text-[#888] italic">{mode === "admin" ? <VooLink voo={viagem.flight} className="not-italic" /> : <>✈️ {viagem.flight}</>}{bandeiraEmoji && <span title={viagem.bandeira}> {bandeiraEmoji}</span>} · Dados em breve</p>
+                <p className="font-mono text-xs text-[#888] italic">{!vooNaLinhaRef && <>✈️ {viagem.flight}</>}{bandeiraEmoji && <span title={viagem.bandeira}>{vooNaLinhaRef ? "" : " "}{bandeiraEmoji}</span>}{vooNaLinhaRef ? (bandeiraEmoji ? " Dados em breve" : "Dados em breve") : " · Dados em breve"}</p>
               )
             ) : flight.cancelled ? (
               <div className="flex items-center gap-2">

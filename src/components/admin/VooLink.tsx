@@ -1,4 +1,5 @@
-/* O número do voo como link para o Flightradar24 (nova aba). SÓ no painel do gestor: a app do motorista não usa isto. */
+/* O número do voo como link para a pesquisa do Google (nova aba), no mesmo formato que o resto do sistema já usa
+   (google.com/search?q=flight+<voo>). SÓ no painel do gestor: a app do motorista não usa isto. */
 
 /** «TP 1234» → «tp1234»; vazio se não houver um número de voo plausível. */
 export function codigoVoo(voo: unknown): string {
@@ -6,10 +7,8 @@ export function codigoVoo(voo: unknown): string {
   return c.length >= 3 && c.length <= 10 ? c : "";
 }
 
-export const urlVoo = (voo: unknown) => {
-  const c = codigoVoo(voo);
-  return c ? `https://www.flightradar24.com/data/flights/${c}` : "";
-};
+export const urlVoo = (voo: unknown) =>
+  codigoVoo(voo) ? `https://www.google.com/search?q=flight+${encodeURIComponent(String(voo).trim())}` : "";
 
 export function IconeAviao({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
@@ -29,7 +28,7 @@ export default function VooLink({ voo, className = "" }: { voo?: string | null; 
       target="_blank"
       rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()} // o cartão abre/fecha ao clicar: o link não mexe nele
-      aria-label={`Voo ${texto} no Flightradar24 (abre numa nova aba)`}
+      aria-label={`Voo ${texto} no Google (abre numa nova aba)`}
       data-testid="voo-link"
       className={`inline-flex items-center gap-1 font-mono font-bold text-amber-400 hover:text-amber-300 underline underline-offset-2 ${className}`}
     >
