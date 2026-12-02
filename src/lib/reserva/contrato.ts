@@ -210,7 +210,8 @@ export function respostaLimpa(j: unknown): Resposta {
   if (typeof r.token === "string" && TOKEN_RE.test(r.token)) out.token = r.token;
   if (num(r.valor) !== undefined) out.valor = num(r.valor);
   if (str(r.moeda, 3)) out.moeda = str(r.moeda, 3);
-  if (typeof r.clientSecret === "string") out.clientSecret = r.clientSecret.slice(0, 400);
+  // o client_secret passa inteiro (cortá-lo partia a Stripe); só se recusa um valor absurdo ou com espaços
+  if (typeof r.clientSecret === "string" && r.clientSecret.length <= 4096 && !/\s/.test(r.clientSecret)) out.clientSecret = r.clientSecret;
   if (r.ensaio === true) out.ensaio = true;
   if (str(r.expiraEm, 40) && !isNaN(Date.parse(String(r.expiraEm)))) out.expiraEm = String(r.expiraEm);
   if (num(r.km) !== undefined) out.km = num(r.km);
