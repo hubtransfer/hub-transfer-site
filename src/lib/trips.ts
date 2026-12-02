@@ -82,6 +82,7 @@ export interface HubViagem {
   platform: string;
   platformCode?: string;   // TALIXO/WT/HEY/LIOZ/ELH/DIRETO — código da operadora (backend)
   sourceLabel?: string;    // TLX/WT/HEY/LIOZ/ELH/EMH/GDA/HUB — sigla do badge (backend)
+  referencia?: string;     // a referência da reserva (operadora ou W-…/M-…) — SÓ para o gestor; o motorista nunca a vê
   categoria?: string;      // NORMAL / MPV / EXECUTIVA / LUXO (HUB-Central v329+)
   categoriaNome?: string;  // nome a mostrar: Sedan / MPV / Business / Luxo — ver src/lib/rotuloViagem.ts
   comissao?: string | number;     // valor ao motorista, calculado pelo motor de comissões

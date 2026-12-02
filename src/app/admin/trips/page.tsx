@@ -8,6 +8,7 @@ import DriverNameplate from "@/components/driver/DriverNameplate";
 import NoShowModal from "@/components/driver/NoShowModal";
 import RestaurantsTab from "@/components/admin/RestaurantsTab";
 import EsperaControl from "@/components/admin/EsperaControl";
+import ReferenciaCopiar from "@/components/admin/ReferenciaCopiar";
 import { EquipaBotaoSessao } from "@/components/shared/EquipaBotao";
 import { crachaParam } from "@/lib/cracha";
 import CancelarViagemModal, { SeloDesfecho, type AlvoCancelar, type OpcaoCancelar } from "@/components/shared/CancelarViagem";
@@ -608,6 +609,7 @@ export default function TripsPage() {
                       <div className="flex-1 min-w-0">
                         <p className="text-sm text-zinc-300 truncate">{viagem.client}</p>
                         {viagem.driver && <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>}
+                        <ReferenciaCopiar referencia={viagem.referencia} compacta />
                       </div>
                       <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}15`, color: typeColor }}>{tipo}</span>
                       <EsperaControl viagem={viagem} onRefresh={store.syncViagensSilent} variant="row" />
@@ -650,6 +652,7 @@ export default function TripsPage() {
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-zinc-300 truncate">{viagem.client}</p>
                           {viagem.driver && <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>}
+                          <ReferenciaCopiar referencia={viagem.referencia} compacta />
                         </div>
                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}15`, color: typeColor }}>{tipo}</span>
                         <EsperaControl viagem={viagem} onRefresh={() => store.loadPastDate(store.pastDate)} variant="row" />
@@ -710,6 +713,7 @@ export default function TripsPage() {
                       {viagem.driver && (
                         <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>
                       )}
+                      <ReferenciaCopiar referencia={viagem.referencia} compacta />
                     </div>
                     <span className="text-[10px] font-bold font-mono text-zinc-500">{getSourceLabel(viagem)}</span>
                     <span

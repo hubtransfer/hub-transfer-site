@@ -28,6 +28,7 @@ import SwipeBar from "@/components/shared/SwipeBar";
 import LiveProgressStrip from "@/components/live/LiveProgressStrip";
 import { statusMotoristaToPasso, type LiveTsPassos } from "@/lib/live";
 import EsperaControl from "@/components/admin/EsperaControl";
+import ReferenciaCopiar from "@/components/admin/ReferenciaCopiar";
 import { crachaParam, comCracha } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import { rotuloMotorista, rotuloGestor, tipoNoCartao } from "@/lib/rotuloViagem";
@@ -577,6 +578,8 @@ export default function DriverTripCard({
               onClick={(e) => { e.stopPropagation(); onShowNameplate(viagem.client, viagem.destination); }}>
               {viagem.client}
             </p>
+            {/* a referência da reserva com «Copiar» — só o gestor (o motorista nunca vê referência nem operadora) */}
+            {mode === "admin" && <ReferenciaCopiar referencia={viagem.referencia} />}
           </div>
           <div className="flex-shrink-0 text-right flex flex-col items-end">
             {mode === "admin" && (
