@@ -8,6 +8,8 @@ import DriverNameplate from "@/components/driver/DriverNameplate";
 import NoShowModal from "@/components/driver/NoShowModal";
 import RestaurantsTab from "@/components/admin/RestaurantsTab";
 import EsperaControl from "@/components/admin/EsperaControl";
+import ReferenciaCopiar from "@/components/admin/ReferenciaCopiar";
+import ProcurarReferencia from "@/components/admin/ProcurarReferencia";
 import { EquipaBotaoSessao } from "@/components/shared/EquipaBotao";
 import { crachaParam } from "@/lib/cracha";
 import CancelarViagemModal, { SeloDesfecho, type AlvoCancelar, type OpcaoCancelar } from "@/components/shared/CancelarViagem";
@@ -406,8 +408,10 @@ export default function TripsPage() {
         {/* Header */}
         <div className="px-4 sm:px-6 pt-4 pb-2">
           {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do CRM da assistente */}
-          <div className="mb-3">
+          {/* Frente A: a equipa a trabalhar + a pesquisa por referência (só o gestor: esta página é só do papel admin) */}
+          <div className="mb-3 grid gap-3 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start">
             <EquipaBotaoSessao />
+            <ProcurarReferencia />
           </div>
           <h1 className="text-lg font-bold text-white">{info.title}</h1>
           <p className="text-xs text-zinc-500">{info.sub}</p>
@@ -608,6 +612,7 @@ export default function TripsPage() {
                       <div className="flex-1 min-w-0">
                         <p className="text-sm text-zinc-300 truncate">{viagem.client}</p>
                         {viagem.driver && <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>}
+                        <ReferenciaCopiar referencia={viagem.referencia} compacta />
                       </div>
                       <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}15`, color: typeColor }}>{tipo}</span>
                       <EsperaControl viagem={viagem} onRefresh={store.syncViagensSilent} variant="row" />
@@ -650,6 +655,7 @@ export default function TripsPage() {
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-zinc-300 truncate">{viagem.client}</p>
                           {viagem.driver && <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>}
+                          <ReferenciaCopiar referencia={viagem.referencia} compacta />
                         </div>
                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}15`, color: typeColor }}>{tipo}</span>
                         <EsperaControl viagem={viagem} onRefresh={() => store.loadPastDate(store.pastDate)} variant="row" />
@@ -710,6 +716,7 @@ export default function TripsPage() {
                       {viagem.driver && (
                         <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>
                       )}
+                      <ReferenciaCopiar referencia={viagem.referencia} compacta />
                     </div>
                     <span className="text-[10px] font-bold font-mono text-zinc-500">{getSourceLabel(viagem)}</span>
                     <span
