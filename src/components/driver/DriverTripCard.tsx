@@ -300,7 +300,8 @@ export default function DriverTripCard({
 
   // TLX (Talixo): o controlo da Talixo em destaque — a hora K manda, crua,
   // sem nenhuma conta local. As restantes plataformas ficam como estavam.
-  const isTLX = sourceLabel === "TLX";
+  // 02/12/2026 — o backend novo manda horaFixa (o /driver deixa de receber a operadora); o antigo não: cai no sourceLabel
+  const isTLX = viagem.horaFixa ?? (sourceLabel === "TLX");
   // Recolha original — o backend AINDA NÃO envia pickupOriginal; enquanto
   // vier vazio nunca há risco no pickup (o HoraRiscada trata disso).
   const pickupOriginal = cleanHora(viagem.pickupOriginal || "");

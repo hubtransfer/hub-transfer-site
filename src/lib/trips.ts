@@ -83,6 +83,9 @@ export interface HubViagem {
   platformCode?: string;   // TALIXO/WT/HEY/LIOZ/ELH/DIRETO — código da operadora (backend)
   sourceLabel?: string;    // TLX/WT/HEY/LIOZ/ELH/EMH/GDA/HUB — sigla do badge (backend)
   referencia?: string;     // a referência da reserva (operadora ou W-…/M-…) — SÓ para o gestor; o motorista nunca a vê
+  // 02/12/2026 — campos NEUTROS do backend para o /driver (que deixa de receber a operadora). Com o backend antigo não vêm:
+  horaFixa?: boolean;               // a hora da recolha é a da reserva, tal como está (substitui o sourceLabel === "TLX")
+  precoPadraoMotorista?: number;    // o valor a mostrar quando a comissao vem vazia (substitui a regra pela platform)
   categoria?: string;      // NORMAL / MPV / EXECUTIVA / LUXO (HUB-Central v329+)
   categoriaNome?: string;  // nome a mostrar: Sedan / MPV / Business / Luxo — ver src/lib/rotuloViagem.ts
   comissao?: string | number;     // valor ao motorista, calculado pelo motor de comissões
@@ -573,11 +576,19 @@ export const DESFECHO_CORES: Record<Desfecho, { bg: string; fg: string; label: s
  * `comissao` (getViagens). The platform heuristic below only runs for older
  * responses / cached trips that predate that field.
  */
-export function calcDriverPrice(trip: { platform?: string; comissao?: string | number; driverPrice?: string | number }): number {
+export function calcDriverPrice(trip: { platform?: string; comissao?: string | number; driverPrice?: string | number; precoPadraoMotorista?: number | string }): number {
   const raw = trip.comissao ?? trip.driverPrice;
   if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
     const n = Number(String(raw).replace(',', '.').replace(/[^0-9.-]/g, ''));
     if (Number.isFinite(n) && n >= 0) return n;
+  }
+
+  // 02/12/2026 — backend novo: o valor padrão vem feito do servidor (o /driver já não recebe a platform).
+  // Com o backend antigo não vem e segue a regra de sempre pela platform.
+  const padrao = trip.precoPadraoMotorista;
+  if (padrao !== undefined && padrao !== null && String(padrao).trim() !== '') {
+    const p = Number(String(padrao).replace(',', '.'));
+    if (Number.isFinite(p) && p >= 0) return p;
   }
 
   const platform = trip.platform || '';
