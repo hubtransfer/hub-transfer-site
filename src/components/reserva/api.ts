@@ -25,3 +25,4 @@ export const pedirPagamento = (c: Credencial) => chamar({ acao: "pagar", ...c })
 
 export const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const pedirRevelar = (c: Credencial) => chamar({ acao: "revelar", ...c });
+export const pedirPrioridade = (c: Credencial) => chamar({ acao: "prioridade", ...c });

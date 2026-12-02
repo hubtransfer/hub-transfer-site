@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ban, CalendarClock, Check, ChevronLeft, Hand, Phone, PhoneOff, ShoppingBag, ThumbsUp, type LucideIcon } from "lucide-react";
+import EquipaBotao from "@/components/shared/EquipaBotao";
 import {
   BANDEIRAS,
   CrmErro,
@@ -341,6 +342,9 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
           Sair
         </button>
       </header>
+
+      {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do painel admin */}
+      <EquipaBotao cracha={sessao.cracha} tema="claro" />
 
       <Progresso feitas={feitas} meta={meta} {...contadores} pronto={!!dados} />
 

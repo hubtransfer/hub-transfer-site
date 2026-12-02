@@ -10,7 +10,12 @@ export interface Textos {
   planeada: string;
   consultora: string;
   pronto: string;
-  noite: string;
+  filaTitulo: string;
+  filaHora: string;
+  filaSemHora: string;
+  filaFechar: string;
+  prioridadeBotao: string;
+  prioridadeFeita: string;
   recusado: string;
   expirado: string;
   novoPedido: string;
@@ -67,7 +72,12 @@ const PT: Textos = {
   planeada: "A sua viagem está planeada.",
   consultora: "A nossa equipa está a confirmar o valor. Vamos contactá-lo pelo WhatsApp.",
   pronto: "O seu valor está pronto.",
-  noite: "Estamos a confirmar o seu valor. Avisamos por WhatsApp assim que estiver pronto.",
+  filaTitulo: "O seu pedido está na fila.",
+  filaHora: "A equipa responde-lhe a partir das {h}h.",
+  filaSemHora: "A equipa responde-lhe assim que voltar.",
+  filaFechar: "Pode fechar esta página: enviamos-lhe o link por WhatsApp.",
+  prioridadeBotao: "Sim, quero ser o primeiro a receber o valor",
+  prioridadeFeita: "Feito. O seu pedido fica com prioridade na fila.",
   recusado: "Para este pedido a nossa equipa vai contactá-lo por WhatsApp.",
   expirado: "Este pedido já expirou. Pode fazer um novo pedido.",
   novoPedido: "Fazer um novo pedido",
@@ -124,7 +134,12 @@ const EN: Textos = {
   planeada: "Your trip is planned.",
   consultora: "Our team is confirming your price. We will contact you on WhatsApp.",
   pronto: "Your price is ready.",
-  noite: "We are confirming your price. We will let you know on WhatsApp as soon as it is ready.",
+  filaTitulo: "Your request is in the queue.",
+  filaHora: "Our team will reply from {h}:00.",
+  filaSemHora: "Our team will reply as soon as they're back.",
+  filaFechar: "You can close this page: we'll send you the link on WhatsApp.",
+  prioridadeBotao: "Yes, I want to be first to get my price",
+  prioridadeFeita: "Done. Your request now has priority in the queue.",
   recusado: "For this request our team will contact you on WhatsApp.",
   expirado: "This request has expired. You can make a new request.",
   novoPedido: "Make a new request",
@@ -181,7 +196,12 @@ const ES: Textos = {
   planeada: "Su viaje está planificado.",
   consultora: "Nuestro equipo está confirmando su precio. Le contactaremos por WhatsApp.",
   pronto: "Su precio está listo.",
-  noite: "Estamos confirmando su precio. Le avisaremos por WhatsApp en cuanto esté listo.",
+  filaTitulo: "Su solicitud está en la cola.",
+  filaHora: "Nuestro equipo le responderá a partir de las {h}:00.",
+  filaSemHora: "Nuestro equipo le responderá en cuanto vuelva.",
+  filaFechar: "Puede cerrar esta página: le enviaremos el enlace por WhatsApp.",
+  prioridadeBotao: "Sí, quiero ser el primero en recibir el valor",
+  prioridadeFeita: "Hecho. Su solicitud tiene ahora prioridad en la cola.",
   recusado: "Para esta solicitud, nuestro equipo se pondrá en contacto con usted por WhatsApp.",
   expirado: "Esta solicitud ha caducado. Puede hacer una nueva solicitud.",
   novoPedido: "Hacer una nueva solicitud",
@@ -238,7 +258,12 @@ const FR: Textos = {
   planeada: "Votre trajet est prêt.",
   consultora: "Notre équipe confirme votre tarif. Nous vous contacterons sur WhatsApp.",
   pronto: "Votre tarif est prêt.",
-  noite: "Nous confirmons votre tarif. Nous vous préviendrons sur WhatsApp dès qu'il sera prêt.",
+  filaTitulo: "Votre demande est dans la file d'attente.",
+  filaHora: "Notre équipe vous répondra à partir de {h}h.",
+  filaSemHora: "Notre équipe vous répondra dès son retour.",
+  filaFechar: "Vous pouvez fermer cette page : nous vous enverrons le lien sur WhatsApp.",
+  prioridadeBotao: "Oui, je veux être le premier à recevoir le prix",
+  prioridadeFeita: "C'est fait. Votre demande est désormais prioritaire dans la file.",
   recusado: "Pour cette demande, notre équipe vous contactera sur WhatsApp.",
   expirado: "Cette demande a expiré. Vous pouvez faire une nouvelle demande.",
   novoPedido: "Faire une nouvelle demande",
@@ -295,7 +320,12 @@ const IT: Textos = {
   planeada: "Il suo viaggio è pronto.",
   consultora: "Il nostro team sta confermando il prezzo. La contatteremo su WhatsApp.",
   pronto: "Il suo prezzo è pronto.",
-  noite: "Stiamo confermando il suo prezzo. La avviseremo su WhatsApp non appena sarà pronto.",
+  filaTitulo: "La sua richiesta è in coda.",
+  filaHora: "Il nostro team le risponderà a partire dalle {h}:00.",
+  filaSemHora: "Il nostro team le risponderà appena rientra.",
+  filaFechar: "Può chiudere questa pagina: le invieremo il link su WhatsApp.",
+  prioridadeBotao: "Sì, voglio essere il primo a ricevere il prezzo",
+  prioridadeFeita: "Fatto. La sua richiesta ora ha la priorità in coda.",
   recusado: "Per questa richiesta il nostro team la contatterà su WhatsApp.",
   expirado: "Questa richiesta è scaduta. Può fare una nuova richiesta.",
   novoPedido: "Fare una nuova richiesta",

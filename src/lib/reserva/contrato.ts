@@ -26,6 +26,8 @@ export interface Lugar {
   lat: number;
   lng: number;
   concelho?: string; // o long_name do administrative_area_level_2 do Google (só para o preço definido)
+  freguesia?: string; // administrative_area_level_3 (ex.: Costa da Caparica)
+  localidade?: string; // locality
 }
 
 export interface PedidoReserva {
@@ -86,6 +88,11 @@ export interface Resposta {
   km?: number;
   minutos?: number;
   viatura?: string;
+  /** estado «fila»: a hora a que a equipa volta (0–23) ou null; o cliente pediu prioridade? */
+  volta?: number | null;
+  prioridade?: boolean;
+  /** via rápida à espera: segundos que faltam até ao «pronto» */
+  esperaS?: number;
 }
 
 /* ── PURAS ── */
@@ -140,6 +147,7 @@ export function validarPedido(p: PedidoReserva): ErroCampo[] {
   if (!lugarValido(p.origem)) err("origem", "invalida");
   if (!lugarValido(p.destino)) err("destino", "invalido");
   const voo = normalizarVoo(p.voo);
+  // o voo é obrigatório só com a origem num aeroporto; nos outros casos é opcional (mas, se vier, tem de ter formato)
   if (p.voo && !voo) err("voo", "formato");
   else if (p.sentido === "chegada" && !voo) err("voo", "falta");
   if (!dataValida(p.data) || !horaValida(p.hora)) err("data", "formato");
@@ -160,7 +168,17 @@ const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) ? v : 
 const lugarLimpo = (v: unknown): Lugar | null => {
   if (!lugarValido(v)) return null;
   const concelho = txt((v as Lugar).concelho, 80);
-  return { texto: txt(v.texto, 200), placeId: String(v.placeId).trim(), lat: Number(v.lat), lng: Number(v.lng), ...(concelho ? { concelho } : {}) };
+  const freguesia = txt((v as Lugar).freguesia, 80);
+  const localidade = txt((v as Lugar).localidade, 80);
+  return {
+    texto: txt(v.texto, 200),
+    placeId: String(v.placeId).trim(),
+    lat: Number(v.lat),
+    lng: Number(v.lng),
+    ...(concelho ? { concelho } : {}),
+    ...(freguesia ? { freguesia } : {}),
+    ...(localidade ? { localidade } : {}),
+  };
 };
 
 /** O corpo do reservaAPedido, só com os campos do contrato (o que vier a mais do browser fica de fora). */
@@ -217,6 +235,10 @@ export function respostaLimpa(j: unknown): Resposta {
   if (num(r.km) !== undefined) out.km = num(r.km);
   if (num(r.minutos) !== undefined) out.minutos = num(r.minutos);
   if (str(r.viatura, 30)) out.viatura = str(r.viatura, 30);
+  if (r.volta === null) out.volta = null;
+  else if (typeof r.volta === "number" && Number.isInteger(r.volta) && r.volta >= 0 && r.volta <= 23) out.volta = r.volta;
+  if (typeof r.prioridade === "boolean") out.prioridade = r.prioridade;
+  if (num(r.esperaS) !== undefined && (r.esperaS as number) >= 0) out.esperaS = Math.min(3600, r.esperaS as number);
   if (r.resumo && typeof r.resumo === "object") {
     const s = r.resumo as Record<string, unknown>;
     out.resumo = {
