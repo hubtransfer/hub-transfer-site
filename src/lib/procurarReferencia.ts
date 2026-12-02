@@ -17,6 +17,7 @@ export interface ResultadoReferencia {
   valor: number | null;
   moeda: string;
   rowIndex: number | null;
+  voo: string; // número do voo (o backend passa a mandar; vazio se não vier)
 }
 
 export type RespostaReferencia =
@@ -56,6 +57,7 @@ export function respostaReferencia(j: unknown): RespostaReferencia {
       valor: typeof x.valor === "number" && Number.isFinite(x.valor) ? x.valor : null,
       moeda: txt(x.moeda, 3) || "EUR",
       rowIndex: typeof x.rowIndex === "number" ? x.rowIndex : null,
+      voo: txt(x.voo, 12).trim(),
     }));
   const total = typeof r.total === "number" && r.total >= 0 ? Math.floor(r.total) : resultados.length;
   return { ok: true, q: txt(r.q, 40), total, mais: r.mais === true, resultados };

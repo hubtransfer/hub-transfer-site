@@ -29,6 +29,7 @@ import LiveProgressStrip from "@/components/live/LiveProgressStrip";
 import { statusMotoristaToPasso, type LiveTsPassos } from "@/lib/live";
 import EsperaControl from "@/components/admin/EsperaControl";
 import ReferenciaCopiar from "@/components/admin/ReferenciaCopiar";
+import VooLink, { urlVoo } from "@/components/admin/VooLink";
 import { crachaParam, comCracha } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import { rotuloMotorista, rotuloGestor, tipoNoCartao } from "@/lib/rotuloViagem";
@@ -647,11 +648,11 @@ export default function DriverTripCard({
               rotaVooValida ? (
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs font-bold text-[#D4A017] whitespace-nowrap">{rotaOrigem}</span>
-                  <span className="font-mono text-xs text-[#888] italic">✈️ {viagem.flight} · Dados em breve</span>
+                  <span className="font-mono text-xs text-[#888] italic">{mode === "admin" ? <VooLink voo={viagem.flight} className="not-italic" /> : <>✈️ {viagem.flight}</>} · Dados em breve</span>
                   <span className="font-mono text-xs font-bold text-[#D4A017] whitespace-nowrap">{rotaDestino}</span>
                 </div>
               ) : (
-                <p className="font-mono text-xs text-[#888] italic">✈️ {viagem.flight}{bandeiraEmoji && <span title={viagem.bandeira}> {bandeiraEmoji}</span>} · Dados em breve</p>
+                <p className="font-mono text-xs text-[#888] italic">{mode === "admin" ? <VooLink voo={viagem.flight} className="not-italic" /> : <>✈️ {viagem.flight}</>}{bandeiraEmoji && <span title={viagem.bandeira}> {bandeiraEmoji}</span>} · Dados em breve</p>
               )
             ) : flight.cancelled ? (
               <div className="flex items-center gap-2">
@@ -758,7 +759,7 @@ export default function DriverTripCard({
                       <span className="text-xl leading-none" title={viagem.bandeira || undefined}>{bandeiraEmoji || "✈️"}</span>
                     )}
                     <div className="flex-1">
-                      <p className="text-center mb-1.5"><a href={`https://www.google.com/search?q=flight+${encodeURIComponent(viagem.flight)}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="font-mono text-sm text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer">{viagem.flight}</a></p>
+                      <p className="text-center mb-1.5">{mode === "admin" ? <VooLink voo={viagem.flight} className="text-sm" /> : <a href={`https://www.google.com/search?q=flight+${encodeURIComponent(viagem.flight)}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="font-mono text-sm text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer">{viagem.flight}</a>}</p>
                       <p className="text-center font-mono text-[11px] italic font-medium text-[#E0E0E0]">✈️ Acompanhamento do voo activa em breve</p>
                     </div>
                     <div className="text-center min-w-[48px]">
@@ -776,12 +777,16 @@ export default function DriverTripCard({
                   <>
                     {/* ETA big time + flight number */}
                     <div className="flex items-center justify-center gap-2 mb-2">
-                      <a href={`https://www.google.com/search?q=flight+${encodeURIComponent(viagem.flight)}`}
-                        target="_blank" rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="font-mono text-sm text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer">
-                        {viagem.flight}
-                      </a>
+                      {mode === "admin" ? (
+                        <VooLink voo={viagem.flight} className="text-sm" />
+                      ) : (
+                        <a href={`https://www.google.com/search?q=flight+${encodeURIComponent(viagem.flight)}`}
+                          target="_blank" rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="font-mono text-sm text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer">
+                          {viagem.flight}
+                        </a>
+                      )}
                       {depDelayMin > 0 && (
                         <span className="bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded text-xs font-mono font-bold">+{depDelayMin}min partida</span>
                       )}
@@ -823,7 +828,7 @@ export default function DriverTripCard({
                           )}
                         </div>
                         <div className="flex-1 relative cursor-pointer" style={{ height: "3px", borderRadius: "2px", backgroundColor: "#333" }}
-                          onClick={() => viagem.flight && window.open(`https://www.google.com/search?q=flight+${encodeURIComponent(viagem.flight)}`, "_blank")}>
+                          onClick={() => viagem.flight && window.open(mode === "admin" && urlVoo(viagem.flight) ? urlVoo(viagem.flight) : `https://www.google.com/search?q=flight+${encodeURIComponent(viagem.flight)}`, "_blank", "noopener")}>
                           {!flight.cancelled && (
                             <>
                               <div className="h-full transition-all duration-[2s] ease-in-out" style={{ width: `${Math.max(flight.progress, 2)}%`, backgroundColor: flight.color, borderRadius: "2px" }} />
