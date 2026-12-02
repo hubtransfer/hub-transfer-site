@@ -8,6 +8,7 @@ import Protecao from "./Protecao";
 import StripeEmbutida, { temChaveStripe } from "./StripeEmbutida";
 import { esperar, pedirEstado, pedirPagamento, pedirRevelar, type Credencial } from "./api";
 import { CONFIG_RESERVA } from "@/lib/reserva/config";
+import { COMPANY } from "@/lib/constants";
 import { atualizarPedido, guardarPedido, guardarRegresso, lerPedido, type Guardado } from "@/lib/reserva/guarda";
 import { LOCALE, fmt, linguaDoBrowser, textos, type Textos } from "@/lib/reserva/textos";
 import type { Lingua, Resposta, Resumo, Via } from "@/lib/reserva/contrato";
@@ -47,6 +48,10 @@ export function formatarValor(v: number, moeda: string | undefined, lingua: Ling
 
 /** A barra da via consultora: começa nos 8 %, enche depressa e abranda (≈30 % aos 30 s, ≈60 % aos 2 min), sem passar dos 90 %
     até ao «pronto». Conta a partir da hora do pedido, por isso não volta ao início se a página recarregar. */
+/** O expiraEm do servidor traz 1 minuto de folga (para um pagamento a meio acabar). O cliente não vê a folga: o relógio conta até
+    expiraEm − 1 min (30:00 no máximo, com sessões de 30 min) e o pagamento fecha aí, a não ser que esteja a ser pago nesse instante. */
+const FOLGA_MS = 60_000;
+
 const progresso = (ms: number) => 8 + 82 * (1 - Math.exp(-Math.max(0, ms) / 90_000));
 
 function Relogio({ ate, t, onFim, visivel }: { ate: number; t: Textos; onFim: () => void; visivel: boolean }) {
@@ -59,7 +64,7 @@ function Relogio({ ate, t, onFim, visivel }: { ate: number; t: Textos; onFim: ()
     const id = setInterval(() => {
       const n = Date.now();
       setAgora(n);
-      if (n >= ate) {
+      if (n >= ate - FOLGA_MS) {
         clearInterval(id);
         fim.current();
       }
@@ -67,7 +72,7 @@ function Relogio({ ate, t, onFim, visivel }: { ate: number; t: Textos; onFim: ()
     return () => clearInterval(id);
   }, [ate]);
   if (!visivel) return null;
-  const resta = Math.max(0, Math.round((ate - agora) / 1000));
+  const resta = Math.max(0, Math.floor((ate - FOLGA_MS - agora) / 1000));
   const h = Math.floor(resta / 3600);
   const mm = String(Math.floor((resta % 3600) / 60)).padStart(2, "0");
   const ss = String(resta % 60).padStart(2, "0");
@@ -99,6 +104,8 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
   const [agora, setAgora] = useState(() => Date.now());
   const inicio = useRef(Date.now());
   const resumoVisto = useRef<Resumo | null>(null);
+  const aPagarAgora = useRef(false); // a Stripe disse que o cliente carregou em pagar (e ainda não falhou)
+  const expiraReal = useRef<number | null>(null);
 
   /** Pede ao servidor com até 3 novas tentativas se estiver ocupado. */
   const comTentativas = useCallback(async (pedir: () => Promise<Resposta>) => {
@@ -321,6 +328,12 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
   /** O fim do prazo da sessão Stripe. Consultora: fecha o pagamento e volta à espera. Rápida: renova sozinha, sem aviso. */
   const fimDoPrazo = useCallback(async () => {
     if (!cred) return;
+    // o cliente carregou em pagar: deixa a folga do servidor acabar antes de fechar
+    const real = expiraReal.current;
+    if (aPagarAgora.current && real && Date.now() < real) {
+      setTimeout(() => fimRef.current(), real - Date.now() + 500);
+      return;
+    }
     if (via === "consultora") {
       setPrazoAcabou(true);
       encaminhar(cred, await comTentativas(() => pedirEstado(cred)));
@@ -336,6 +349,10 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
     }
     encaminhar(cred, await pedirEstado(cred));
   }, [cred, via, encaminhar, comTentativas]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fimRef = useRef(fimDoPrazo);
+  useEffect(() => {
+    fimRef.current = fimDoPrazo;
+  }, [fimDoPrazo]);
 
   function reservarRegresso() {
     const p = guardado?.pedido;
@@ -367,6 +384,14 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
   const pedidoGuardado = guardado?.pedido;
   const pct = pronto ? 100 : progresso(agora - inicio.current);
   const resumo = revelado?.resumo || null;
+  expiraReal.current = revelado?.expira ?? null;
+  const idPedido = resumo?.id || guardado?.id || "";
+  const linkWhatsApp = `https://wa.me/${COMPANY.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(fmt(t.whatsPagamento, { id: idPedido || "—" }))}`;
+  /** «Tentar de novo» depois de a Stripe falhar: pede outra vez a sessão (a mesma, se ainda estiver aberta) e volta a montar. */
+  const tentarPagamento = () => {
+    setFase((x) => (x.f === "revelado" ? { ...x, segredo: "", falhou: false } : x));
+    void revelar(false);
+  };
 
   const inc = CONFIG_RESERVA.incluido;
   const chegada = (resumo?.sentido || pedidoGuardado?.sentido) === "chegada";
@@ -534,12 +559,19 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
                     </div>
                   )}
                   {revelado && !revelado.ensaio && revelado.segredo && temChaveStripe && (
-                    <Protecao planoB={(tentar) => <PagIndisponivel t={t} onTentar={tentar} />}>
-                      <StripeEmbutida clientSecret={revelado.segredo} onFalha={() => setFase((x) => (x.f === "revelado" ? { ...x, segredo: "", falhou: true } : x))} />
+                    <Protecao planoB={() => <PagIndisponivel t={t} onTentar={tentarPagamento} whatsapp={linkWhatsApp} />}>
+                      <StripeEmbutida
+                        clientSecret={revelado.segredo}
+                        onFalha={() => setFase((x) => (x.f === "revelado" ? { ...x, segredo: "", falhou: true } : x))}
+                        onEnvio={(a) => {
+                          aPagarAgora.current = a;
+                        }}
+                        semSinal={<PagIndisponivel t={t} onTentar={tentarPagamento} whatsapp={linkWhatsApp} texto={t.pagNaoAbriu} />}
+                      />
                     </Protecao>
                   )}
                   {revelado && !revelado.ensaio && (!revelado.segredo || !temChaveStripe) && (
-                    <PagIndisponivel t={t} onTentar={() => revelar(false)} aPreparar={!revelado.segredo && !revelado.falhou && via === "rapida"} />
+                    <PagIndisponivel t={t} onTentar={tentarPagamento} whatsapp={linkWhatsApp} aPreparar={!revelado.segredo && !revelado.falhou && (via === "rapida" || aRevelar)} />
                   )}
                 </div>
                 <Confianca t={t} whatsapp={daWhatsApp} />
@@ -552,7 +584,7 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
   );
 }
 
-function PagIndisponivel({ t, onTentar, aPreparar }: { t: Textos; onTentar: () => void; aPreparar?: boolean }) {
+function PagIndisponivel({ t, onTentar, aPreparar, whatsapp, texto }: { t: Textos; onTentar: () => void; aPreparar?: boolean; whatsapp: string; texto?: string }) {
   if (aPreparar)
     return (
       <div className="grid place-items-center min-h-[220px] text-center" role="status">
@@ -560,11 +592,21 @@ function PagIndisponivel({ t, onTentar, aPreparar }: { t: Textos; onTentar: () =
       </div>
     );
   return (
-    <div className="text-center py-6" role="status">
-      <p className="text-[var(--hub-muted)] text-sm mb-5">{t.pagIndisponivel}</p>
-      <button type="button" onClick={onTentar} className={E.botao}>
-        {t.tentarDeNovo}
-      </button>
+    <div className="text-center py-6" role="status" data-cartao="pagamento-erro">
+      <p className="text-[var(--hub-muted)] text-sm mb-5">{texto || t.pagIndisponivel}</p>
+      <div className="flex flex-col gap-3 items-stretch max-w-[320px] mx-auto">
+        <button type="button" onClick={onTentar} className={E.botao}>
+          {t.tentarDeNovo}
+        </button>
+        <a
+          href={whatsapp}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center justify-center rounded-full border border-[var(--hub-line-campo)] px-5 py-3 text-sm font-semibold text-[var(--hub-white)] hover:border-[var(--hub-gold)]"
+        >
+          {t.falarWhatsApp}
+        </a>
+      </div>
     </div>
   );
 }
