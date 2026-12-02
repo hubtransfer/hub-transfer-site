@@ -294,7 +294,10 @@ export default function TripsPage() {
           {/* Last sync + dot silencioso */}
           <span className="text-xs text-zinc-400 tabular-nums font-mono flex items-center gap-1.5">
             {store.backgroundRefreshing && (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" title="A sincronizar em segundo plano" />
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] text-zinc-500" role="status" data-testid="a-atualizar">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
+                a atualizar…
+              </span>
             )}
             {store.lastSyncTime ? `Sync: ${store.lastSyncTime}` : "Sync: --:--:--"}
           </span>

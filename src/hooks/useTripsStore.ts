@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { lerDia, guardarDia, pedidoUnico, diaSeguinte } from "@/lib/listaDoDia";
 import { crachaPara } from "@/lib/auth";
 import { crachaParam } from "@/lib/cracha";
 import type {
@@ -26,6 +27,7 @@ import {
 const LS_VIAGENS_URL = "hub_viagens_url";
 const LS_LAST_SYNC = "hub_viagens_last_sync";
 const LS_ADMIN_VIAGENS_CACHE = "hub_admin_viagens_cache";
+const DIA_GUARDADO_MS = 24 * 60 * 60 * 1000;   // a lista guardada de um dia mostra-se até 24 h (e actualiza-se sempre por trás)
 const LS_ADMIN_DRIVERS_CACHE = "hub_admin_drivers_cache";
 
 // ─── Cache TTL ───
@@ -208,6 +210,8 @@ export function useTripsStore(): TripsStore {
   const [backgroundRefreshing, setBackgroundRefreshing] = useState(false);
   const prevViagensKeyRef = useRef("");
   const lastChangeRef = useRef("");
+  const carregadoEmRef = useRef<Record<string, number>>({});   // dia → quando chegou a última lista desse dia
+  const preCarregadoRef = useRef("");                            // o «amanhã» já pré-carregado
 
   // ──────────────────────────────────────────────
   // On Mount
@@ -227,8 +231,7 @@ export function useTripsStore(): TripsStore {
     }
 
     // Load viagens from cache for instant display, then ALWAYS fetch fresh
-    const dateKey = selectedDate || "today";
-    const vCache = readCache<HubViagem[]>(LS_ADMIN_VIAGENS_CACHE, dateKey);
+    const vCache = lerDia<HubViagem[]>(LS_ADMIN_VIAGENS_CACHE, selectedDate || todayStr(), DIA_GUARDADO_MS);
     if (vCache) {
       setHubViagens(vCache.data);
       setHubViagensSyncStatus("online");
@@ -461,8 +464,20 @@ export function useTripsStore(): TripsStore {
   // ──────────────────────────────────────────────
   // Tab Navigation
   // ──────────────────────────────────────────────
+  // Trocar de separador também actualiza, por trás, o dia que esse separador mostra (se a lista tiver mais de 15 s)
   const switchTab = useCallback((tab: TabType) => {
     setCurrentTab(tab);
+    const url = hubViagensUrlRef.current;
+    if (!url) return;
+    if (tab === "past" && pastDateRef.current) {
+      revalidarPast(pastDateRef.current);
+      return;
+    }
+    const dia = selectedDateRef.current || todayStr();
+    if (Date.now() - (carregadoEmRef.current[dia] || 0) > 15_000) {
+      syncViagensImpl(false, url, selectedDateRef.current, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ──────────────────────────────────────────────
@@ -596,12 +611,23 @@ export function useTripsStore(): TripsStore {
   // ──────────────────────────────────────────────
   // Dia View Actions
   // ──────────────────────────────────────────────
+  // Trocar de dia: mostra logo a última lista guardada desse dia (se houver) e actualiza por trás («a atualizar…»);
+  // sem lista guardada, esvazia e mostra «A carregar…». Nunca fica a lista do dia anterior no ecrã.
   const loadDate = useCallback(
     (dateStr: string) => {
       setSelectedDate(dateStr);
-      // Trigger sync with new date
+      selectedDateRef.current = dateStr;
+      prevViagensKeyRef.current = "";
+      const guardada = lerDia<HubViagem[]>(LS_ADMIN_VIAGENS_CACHE, dateStr || todayStr(), DIA_GUARDADO_MS);
+      if (guardada) {
+        setHubViagens(guardada.data);
+        setHubViagensSyncStatus("online");
+        setHubViagensSyncMsg(`${guardada.data.length} viagens (guardadas)`);
+      } else {
+        setHubViagens([]);
+      }
       if (hubViagensUrl) {
-        syncViagensImpl(true, hubViagensUrl, dateStr);
+        syncViagensImpl(!guardada, hubViagensUrl, dateStr, !!guardada);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -681,25 +707,42 @@ export function useTripsStore(): TripsStore {
   // ──────────────────────────────────────────────
   // Past: fetch viagens for any date
   // ──────────────────────────────────────────────
+  const pastDateRef = useRef(pastDate);
+  pastDateRef.current = pastDate;
+
+  // Outra data no «Past»: a lista guardada logo, o pedido por trás (o mesmo pedido único do dia)
+  function revalidarPast(dateStr: string) {
+    const url = hubViagensUrlRef.current;
+    if (!url || !dateStr) return;
+    const guardada = lerDia<HubViagem[]>(LS_ADMIN_VIAGENS_CACHE, dateStr, DIA_GUARDADO_MS);
+    if (guardada) {
+      setPastViagens(guardada.data);
+      setBackgroundRefreshing(true);
+    } else {
+      setPastViagens([]);
+      setPastLoading(true);
+    }
+    pedirDia(url, dateStr, dateStr)
+      .then((viagens) => {
+        guardarDia(LS_ADMIN_VIAGENS_CACHE, dateStr, viagens);
+        carregadoEmRef.current[dateStr] = Date.now();
+        if (pastDateRef.current === dateStr) setPastViagens(viagens);
+      })
+      .catch(() => { /* fica a lista guardada (ou vazia) */ })
+      .finally(() => {
+        setPastLoading(false);
+        setBackgroundRefreshing(false);
+      });
+  }
+
   const loadPastDate = useCallback(
     async (dateStr: string) => {
       setPastDate(dateStr);
+      pastDateRef.current = dateStr;
       if (!hubViagensUrl || !dateStr) return;
-      setPastLoading(true);
-      try {
-        const fetchUrl = `${hubViagensUrl}?action=viagens&t=${ts()}&data=${encodeURIComponent(dateStr)}${crachaPara(hubViagensUrl)}`;
-        const res = await fetch(fetchUrl);
-        const data = await res.json();
-        let viagens: HubViagem[] = [];
-        if (Array.isArray(data)) viagens = data;
-        else if (data?.viagens && Array.isArray(data.viagens)) viagens = data.viagens;
-        setPastViagens(viagens);
-      } catch {
-        setPastViagens([]);
-      } finally {
-        setPastLoading(false);
-      }
+      revalidarPast(dateStr);
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [hubViagensUrl]
   );
 
@@ -774,6 +817,29 @@ export function useTripsStore(): TripsStore {
   // ──────────────────────────────────────────────
   // Sync: Viagens
   // ──────────────────────────────────────────────
+  /** As viagens de UM dia (todas: o gestor vê tudo) — um só pedido de cada vez por dia. */
+  function pedirDia(url: string, dia: string, dateParam: string): Promise<HubViagem[]> {
+    return pedidoUnico(`adm|${url}|${dia}`, async () => {
+      const fetchUrl = `${url}?action=viagens&t=${ts()}${
+        dateParam ? `&data=${encodeURIComponent(dateParam)}` : ""
+      }${crachaPara(url)}`;
+      const res = await fetch(fetchUrl, { redirect: "follow" });
+      const data = await res.json();
+      if (Array.isArray(data)) return data as HubViagem[];
+      if (data?.viagens && Array.isArray(data.viagens)) return data.viagens as HubViagem[];
+      return [];
+    });
+  }
+
+  function preCarregarAmanha(url: string) {
+    const amanha = diaSeguinte(todayStr());
+    if (!amanha || preCarregadoRef.current === amanha) return;
+    preCarregadoRef.current = amanha;
+    pedirDia(url, amanha, amanha)
+      .then((v) => { guardarDia(LS_ADMIN_VIAGENS_CACHE, amanha, v); carregadoEmRef.current[amanha] = Date.now(); })
+      .catch(() => { preCarregadoRef.current = ""; });
+  }
+
   async function syncViagensImpl(
     manual: boolean,
     urlOverride?: string,
@@ -798,19 +864,14 @@ export function useTripsStore(): TripsStore {
 
     try {
       const dateParam = dateOverride ?? selectedDate;
-      const fetchUrl = `${url}?action=viagens&t=${ts()}${
-        dateParam ? `&data=${encodeURIComponent(dateParam)}` : ""
-      }${crachaPara(url)}`;
+      const dia = dateParam || todayStr();
+      // Um só pedido de cada vez por dia (o toque, o polling, o separador e o pré-carregamento juntam-se)
+      const viagens = await pedirDia(url, dia, dateParam);
+      guardarDia(LS_ADMIN_VIAGENS_CACHE, dia, viagens);
+      carregadoEmRef.current[dia] = Date.now();
 
-      const res = await fetch(fetchUrl, { redirect: "follow" });
-      const data = await res.json();
-
-      let viagens: HubViagem[] = [];
-      if (Array.isArray(data)) {
-        viagens = data;
-      } else if (data?.viagens && Array.isArray(data.viagens)) {
-        viagens = data.viagens;
-      }
+      // Entretanto escolheu-se outro dia: esta lista fica guardada, não vai para o ecrã
+      if ((selectedDateRef.current || todayStr()) !== dia) return;
 
       // Silent refresh: only update state if data actually changed (prevent re-renders)
       const key = JSON.stringify(
@@ -821,7 +882,6 @@ export function useTripsStore(): TripsStore {
       if (changed) {
         prevViagensKeyRef.current = key;
         setHubViagens(viagens);
-        writeCache(LS_ADMIN_VIAGENS_CACHE, viagens, dateParam || "today");
 
         // Update last sync time only when data changes
         const now = new Date().toLocaleString("pt-PT");
@@ -829,10 +889,10 @@ export function useTripsStore(): TripsStore {
         try { localStorage.setItem(LS_LAST_SYNC, now); } catch { /* */ }
       }
 
-      if (!silent) {
-        setHubViagensSyncStatus("online");
-        setHubViagensSyncMsg(`${viagens.length} viagens carregadas`);
-      }
+      setHubViagensSyncStatus("online");
+      setHubViagensSyncMsg(`${viagens.length} viagens carregadas`);
+      // Hoje no ecrã: o dia seguinte carrega-se por trás (uma vez por dia), para o «Amanhã» abrir logo
+      if (dia === todayStr()) preCarregarAmanha(url);
     } catch (err) {
       console.error("syncViagens error:", err);
       if (!silent) {

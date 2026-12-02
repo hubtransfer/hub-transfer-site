@@ -332,12 +332,15 @@ export default function DriverTripsPage() {
         <div className="flex items-center gap-3 flex-shrink-0">
           {store.isLoading ? (
             <span className="text-xs text-[#F0D030]/60 animate-pulse font-mono">A sincronizar...</span>
-          ) : store.isFromCache ? (
+          ) : store.isFromCache && !store.backgroundRefreshing ? (
             <span className="text-xs text-[#D4D4D4] font-mono">Cache · {store.cacheAge}</span>
           ) : null}
           <span className="text-xs text-white/50 tabular-nums font-mono flex items-center gap-1.5">
             {store.backgroundRefreshing && (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" title="A sincronizar em segundo plano" />
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] text-white/45" role="status" data-testid="a-atualizar">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
+                a atualizar…
+              </span>
             )}
             {store.lastSyncTime ? `Sync: ${store.lastSyncTime}` : "Sync: --:--:--"}
           </span>
@@ -436,7 +439,7 @@ export default function DriverTripsPage() {
           <div className="text-center py-20">
             <div className="text-5xl mb-4 opacity-30">🚕</div>
             <p className="text-[#E5E5E5] text-sm font-mono">
-              Nenhuma viagem para hoje
+              {store.selectedDate && store.selectedDate !== todayStr() ? `Nenhuma viagem para ${store.selectedDate}` : "Nenhuma viagem para hoje"}
             </p>
             <button type="button" onClick={() => store.syncViagens()}
               className="mt-3 text-[#F0D030] text-xs font-mono underline underline-offset-2 cursor-pointer">

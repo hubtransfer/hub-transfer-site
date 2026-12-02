@@ -1,37 +1,18 @@
-// Trip data cache with timestamp for instant loading
+// As viagens do motorista guardadas no telemóvel, POR DIA (vários dias), para aparecerem logo ao abrir ou ao trocar de dia.
+// A chave continua a ser «hub_trips_cache»: o sair da app e a troca de motorista apagam-na (CHAVES_DADOS_MOTORISTA, clearCachedTrips).
+import { lerDia, guardarDia, idadeTexto } from "./listaDoDia";
 
 const CACHE_KEY = "hub_trips_cache";
-const CACHE_TTL = 10 * 60 * 1000; // 10 minutes
+const CACHE_TTL = 12 * 60 * 60 * 1000; // mostra-se até 12 h (e actualiza-se sempre por trás)
 
-interface CacheEntry<T> {
-  data: T;
-  timestamp: number;
-  date: string; // which date this cache is for
+/** dia = «dd/mm/aaaa:<chave do motorista>» */
+export function getCachedTrips<T>(dia: string): { data: T; age: string } | null {
+  const r = lerDia<T>(CACHE_KEY, dia, CACHE_TTL);
+  return r ? { data: r.data, age: idadeTexto(r.idadeMs) } : null;
 }
 
-export function getCachedTrips<T>(date: string): { data: T; age: string } | null {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
-    const entry: CacheEntry<T> = JSON.parse(raw);
-    if (entry.date !== date) return null;
-    const ageMs = Date.now() - entry.timestamp;
-    if (ageMs > CACHE_TTL) return null;
-    const ageSec = Math.round(ageMs / 1000);
-    const age = ageSec < 60 ? `${ageSec}s` : `${Math.round(ageSec / 60)}min`;
-    return { data: entry.data, age };
-  } catch {
-    return null;
-  }
-}
-
-export function setCachedTrips<T>(data: T, date: string): void {
-  try {
-    const entry: CacheEntry<T> = { data, timestamp: Date.now(), date };
-    localStorage.setItem(CACHE_KEY, JSON.stringify(entry));
-  } catch {
-    // Storage full — silently ignore
-  }
+export function setCachedTrips<T>(data: T, dia: string): void {
+  guardarDia(CACHE_KEY, dia, data);
 }
 
 /** Limpa o cache de viagens — obrigatório ao trocar/limpar a identidade do motorista */
@@ -40,20 +21,5 @@ export function clearCachedTrips(): void {
     localStorage.removeItem(CACHE_KEY);
   } catch {
     // ignore
-  }
-}
-
-export function getCacheTimestamp(): string | null {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
-    const entry = JSON.parse(raw);
-    return new Date(entry.timestamp).toLocaleTimeString("pt-PT", {
-      timeZone: "Europe/Lisbon",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return null;
   }
 }
