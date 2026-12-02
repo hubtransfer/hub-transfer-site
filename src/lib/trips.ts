@@ -86,6 +86,7 @@ export interface HubViagem {
   // 02/12/2026 — campos NEUTROS do backend para o /driver (que deixa de receber a operadora). Com o backend antigo não vêm:
   horaFixa?: boolean;               // a hora da recolha é a da reserva, tal como está (substitui o sourceLabel === "TLX")
   precoPadraoMotorista?: number;    // o valor a mostrar quando a comissao vem vazia (substitui a regra pela platform)
+  semVoo?: boolean;                 // a reserva não tem número de voo → selo vermelho «SEM VOO» (gestor: «a pedir ao cliente»)
   categoria?: string;      // NORMAL / MPV / EXECUTIVA / LUXO (HUB-Central v329+)
   categoriaNome?: string;  // nome a mostrar: Sedan / MPV / Business / Luxo — ver src/lib/rotuloViagem.ts
   comissao?: string | number;     // valor ao motorista, calculado pelo motor de comissões
