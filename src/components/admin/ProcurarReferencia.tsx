@@ -4,6 +4,7 @@ import { useState } from "react";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
 import { crachaParam } from "@/lib/cracha";
 import ReferenciaCopiar from "./ReferenciaCopiar";
+import VooLink from "./VooLink";
 import { normalizarRef, respostaReferencia, type RespostaReferencia, type ResultadoReferencia } from "@/lib/procurarReferencia";
 
 /* Pesquisa por REFERÊNCIA no painel do gestor (/admin/trips, só papel admin): a referência da operadora (Talixo, Heycars, World
@@ -45,6 +46,7 @@ function Cartao({ r }: { r: ResultadoReferencia }) {
         {r.data || "sem data"}
         {r.hora ? ` · ${r.hora}` : ""}
       </p>
+      {r.voo && <VooLink voo={r.voo} className="mt-1 text-xs" />}
       <p className="mt-2 text-zinc-300 break-words">
         {r.origem || "—"} <span className="text-zinc-500">→</span> {r.destino || "—"}
       </p>
