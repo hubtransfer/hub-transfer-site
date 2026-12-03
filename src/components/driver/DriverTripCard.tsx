@@ -30,6 +30,7 @@ import { statusMotoristaToPasso, type LiveTsPassos } from "@/lib/live";
 import EsperaControl from "@/components/admin/EsperaControl";
 import ReferenciaCopiar from "@/components/admin/ReferenciaCopiar";
 import SeloSemVoo from "@/components/shared/SeloSemVoo";
+import SeloSite from "@/components/shared/SeloSite";
 import VooLink, { urlVoo } from "@/components/admin/VooLink";
 import { crachaParam, comCracha } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
@@ -521,7 +522,11 @@ export default function DriverTripCard({
         {/* L1: Tipo · Categoria (motorista) ou Operadora · Tipo · Categoria (gestor) + estado.
             Sem «uppercase»: a categoria mostra-se como vem («Sedan», «MPV»). */}
         <div className="px-4 pt-3 flex items-center justify-between">
-          <span className="font-semibold font-mono leading-none" style={{ fontSize: "0.65rem", letterSpacing: "0.5px", color: c.hex }}>{rotulo}</span>
+          <span className="flex items-center gap-1.5 min-w-0">
+            <span className="font-semibold font-mono leading-none" style={{ fontSize: "0.65rem", letterSpacing: "0.5px", color: c.hex }}>{rotulo}</span>
+            {/* SITE: reserva feita no site — só o gestor (o motorista nunca vê canal nem referência) */}
+            {mode === "admin" && <SeloSite referencia={viagem.referencia} />}
+          </span>
           <div className="flex items-center gap-2">
           {/* Ajuda — só no motorista, só em viagens por acabar (a página decide).
               stopPropagation: tocar na pílula não expande o cartão nem arma o deslizar. */}

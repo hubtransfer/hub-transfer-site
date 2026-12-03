@@ -39,6 +39,8 @@ export interface PedidoReserva {
   destino: Lugar;
   pessoas: number;
   malasGrandes: number;
+  malasCabine?: number; // opcional: o servidor assume 0
+  criancas?: number[]; // opcional: as idades (0–17), uma por criança, ex. [4, 7]
   nome: string;
   lingua: Lingua;
   entrada: string; // o código do ?w= ('' sem ele)
@@ -153,6 +155,11 @@ export function validarPedido(p: PedidoReserva): ErroCampo[] {
   if (!dataValida(p.data) || !horaValida(p.hora)) err("data", "formato");
   if (!Number.isInteger(p.pessoas) || p.pessoas < 1 || p.pessoas > LIMITES.MAX_PAX) err("pessoas", "invalido");
   if (!Number.isInteger(p.malasGrandes) || p.malasGrandes < 0 || p.malasGrandes > LIMITES.MAX_MALAS) err("malasGrandes", "invalido");
+  const cab = p.malasCabine ?? 0;
+  if (!Number.isInteger(cab) || cab < 0 || cab > LIMITES.MAX_MALAS) err("malasCabine", "invalido");
+  const cr = p.criancas ?? [];
+  if (!Array.isArray(cr) || cr.length > LIMITES.MAX_PAX || cr.some((x) => !Number.isInteger(x) || x < 0 || x > 17)) err("criancas", "invalido");
+  else if (cr.length && Number.isInteger(p.pessoas) && cr.length >= p.pessoas) err("criancas", "mais_que_pessoas");
   return e;
 }
 
@@ -192,6 +199,9 @@ export function corpoPedido(b: unknown): Record<string, unknown> | null {
   const lingua = String(p.lingua || "").toUpperCase() as Lingua;
   const entrada = COD_RE.test(String(p.entrada || "")) ? String(p.entrada) : "";
   const telefone = txt(p.telefone, 25);
+  // 03/12: a cabine e as crianças passam (o servidor valida: cabine 0–20, idades 0–17, menos crianças que pessoas)
+  const malasCabine = p.malasCabine === undefined || p.malasCabine === null ? undefined : int(p.malasCabine);
+  const criancas = Array.isArray(p.criancas) ? p.criancas.map(int) : undefined;
   return {
     sentido,
     voo: normalizarVoo(String(p.voo || "")) || txt(p.voo, 12),
@@ -201,11 +211,25 @@ export function corpoPedido(b: unknown): Record<string, unknown> | null {
     destino,
     pessoas: int(p.pessoas),
     malasGrandes: int(p.malasGrandes),
+    ...(malasCabine !== undefined ? { malasCabine } : {}),
+    ...(criancas && criancas.length ? { criancas } : {}),
     nome: txt(p.nome, 80),
     lingua: LINGUAS.includes(lingua) ? lingua : "EN",
     ...(entrada ? { entrada } : {}),
     ...(telefone ? { telefone } : {}),
   };
+}
+
+/** O corpo do Revelar/pagar: a credencial e, se o cliente o acabou de escrever (estado «falta_telefone»), o telefone com indicativo. */
+export function corpoCredencial(b: unknown): Record<string, unknown> | null {
+  if (!b || typeof b !== "object") return null;
+  const p = b as Record<string, unknown>;
+  const token = String(p.token || "");
+  const codigo = String(p.codigo || "");
+  const cred = TOKEN_RE.test(token) ? { token } : COD_RE.test(codigo) ? { codigo } : null;
+  if (!cred) return null;
+  const telefone = txt(p.telefone, 25);
+  return telefone && telefoneValido(telefone) ? { ...cred, telefone } : cred;
 }
 
 const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? v : undefined);

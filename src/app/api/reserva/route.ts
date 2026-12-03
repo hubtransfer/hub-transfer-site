@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
-import { COD_RE, TOKEN_RE, corpoPedido, respostaLimpa, type Resposta } from "@/lib/reserva/contrato";
+import { corpoCredencial, corpoPedido, respostaLimpa, type Resposta } from "@/lib/reserva/contrato";
 
 /* A ponte da /reserva para o HUB-Central (Frente A). Quem chama o Apps Script é este servidor, nunca o browser.
    POST { acao: "pedido", pedido }         → reservaAPedido
    POST { acao: "estado", token | codigo } → reservaAEstado
-   POST { acao: "revelar", token | codigo } → reservaARevelar (o cliente carregou em «Revelar o meu valor»)
+   POST { acao: "revelar", token | codigo, telefone? } → reservaARevelar (o cliente carregou em «Revelar o meu valor»;
+        o telefone só vem depois de um «falta_telefone», quando o cliente o escreveu na página)
    POST { acao: "pagar",  token | codigo } → reservaAPagar (pedidos repetidos, depois de revelar)
    POST { acao: "prioridade", token | codigo } → reservaAPrioridade (na fila: «quero ser o primeiro a receber o valor»)
    Variáveis: HIBRIDO_PAGAR_SEGREDO (o mesmo do pagamentoConfirmado) e GAS_WEBAPP_URL (opcional).
@@ -45,11 +46,11 @@ export async function POST(req: Request) {
     if (!p) return responder({ ok: false, estado: "erro" });
     corpo = p;
   } else {
-    const token = String(b.token || "");
-    const codigo = String(b.codigo || "");
-    if (TOKEN_RE.test(token)) corpo = { token };
-    else if (COD_RE.test(codigo)) corpo = { codigo };
-    else return responder({ ok: false, estado: "invalido" });
+    const c = corpoCredencial(b);
+    if (!c) return responder({ ok: false, estado: "invalido" });
+    // o telefone só segue no Revelar/pagar (o cliente escreveu-o depois de «falta_telefone»)
+    if (acao !== "revelar" && acao !== "pagar") delete c.telefone;
+    corpo = c;
   }
 
   const url = process.env.GAS_WEBAPP_URL || HUB_CENTRAL_URL;
