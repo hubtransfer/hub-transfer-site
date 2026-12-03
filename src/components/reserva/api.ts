@@ -24,5 +24,5 @@ export const pedirEstado = (c: Credencial) => chamar({ acao: "estado", ...c });
 export const pedirPagamento = (c: Credencial) => chamar({ acao: "pagar", ...c });
 
 export const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export const pedirRevelar = (c: Credencial) => chamar({ acao: "revelar", ...c });
+export const pedirRevelar = (c: Credencial, telefone?: string) => chamar({ acao: "revelar", ...c, ...(telefone ? { telefone } : {}) });
 export const pedirPrioridade = (c: Credencial) => chamar({ acao: "prioridade", ...c });

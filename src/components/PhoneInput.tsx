@@ -87,12 +87,18 @@ interface PhoneInputProps {
   onChange: (value: string) => void;
   defaultCountry?: string;
   placeholder?: string;
+  id?: string;
+  invalido?: boolean;
+  descritoPor?: string;
 }
 
 export default function PhoneInput({
   value,
   onChange,
   placeholder,
+  id,
+  invalido,
+  descritoPor,
 }: PhoneInputProps) {
   // Detect flag from current value — purely visual, no blocking
   const flag = useMemo(() => detectFlag(value || ""), [value]);
@@ -107,6 +113,10 @@ export default function PhoneInput({
       {/* Single unrestricted input */}
       <input
         type="tel"
+        id={id}
+        autoComplete="tel"
+        aria-invalid={invalido || undefined}
+        aria-describedby={descritoPor}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder || "+351 912 345 678"}

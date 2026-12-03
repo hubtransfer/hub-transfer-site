@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Clock, Gift, Lock, Radar, Receipt, Signpost } from "lucide-react";
 import * as E from "./estilos";
 import { Aviso, Confianca, LinhaPercurso, Percurso, Topo } from "./Pecas";
 import Protecao from "./Protecao";
+import PhoneInput from "@/components/PhoneInput";
 import StripeEmbutida, { temChaveStripe } from "./StripeEmbutida";
 import { esperar, pedirEstado, pedirPagamento, pedirPrioridade, pedirRevelar, type Credencial } from "./api";
 import { CONFIG_RESERVA } from "@/lib/reserva/config";
 import { COMPANY } from "@/lib/constants";
 import { atualizarPedido, guardarPedido, guardarRegresso, lerPedido, type Guardado } from "@/lib/reserva/guarda";
 import { LOCALE, fmt, linguaDoBrowser, textos, type Textos } from "@/lib/reserva/textos";
-import type { Lingua, Resposta, Resumo, Via } from "@/lib/reserva/contrato";
+import { telefoneValido, type Lingua, type Resposta, type Resumo, type Via } from "@/lib/reserva/contrato";
 
 /* A /reserva (Frente A, duas vias) — UMA só tela, do princípio ao fim:
    em cima o estado do pedido, a meio o botão «Revelar o meu valor», em baixo a zona do pagamento (visível mas bloqueada até revelar).
@@ -103,6 +104,11 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
   const [prazoAcabou, setPrazoAcabou] = useState(false);
   const [aRevelar, setARevelar] = useState(false);
   const [avisoRevelar, setAvisoRevelar] = useState("");
+  /** «falta_telefone»: o pedido chegou sem telefone; o cliente escreve-o aqui e o Revelar repete-se com ele */
+  const [pedeTelefone, setPedeTelefone] = useState(false);
+  const [telefone, setTelefone] = useState("");
+  const [erroTelefone, setErroTelefone] = useState("");
+  const telDado = useRef(""); // o telefone já escrito: segue também nos Revelar automáticos (renovar a sessão, tentar de novo)
   const [agora, setAgora] = useState(() => Date.now());
   const inicio = useRef(Date.now());
   const resumoVisto = useRef<Resumo | null>(null);
@@ -338,9 +344,20 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
     if (!cred) return;
     setARevelar(true);
     setAvisoRevelar("");
-    const r = await comTentativas(() => pedirRevelar(cred));
+    const tel = telDado.current;
+    const r = await comTentativas(() => pedirRevelar(cred, tel || undefined));
     setARevelar(false);
+    if (r.estado === "falta_telefone") {
+      // com o telefone já enviado e ainda «falta»: o servidor não o aceitou — aviso genérico, sem repetir o pedido em ciclo
+      if (tel) {
+        telDado.current = "";
+        setErroTelefone(t.falha);
+      }
+      setPedeTelefone(true);
+      return false;
+    }
     if (r.ok && r.estado === "a_pagar") {
+      setPedeTelefone(false);
       lembrarVia(r.via);
       if (r.resumo) resumoVisto.current = r.resumo;
       setPrazoAcabou(false);
@@ -363,6 +380,26 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
     else if (r.estado === "invalido") setFase({ f: "invalido" });
     else setAvisoRevelar(t.falha);
     return false;
+  }
+
+  /** «Guardar e revelar»: o telefone com indicativo vai para o pedido (aqui e no servidor) e o Revelar repete-se. */
+  function revelarComTelefone(e: FormEvent) {
+    e.preventDefault();
+    if (aRevelar) return;
+    const tel = telefone.trim();
+    if (!telefoneValido(tel)) {
+      setErroTelefone(t.telFormato);
+      return;
+    }
+    setErroTelefone("");
+    telDado.current = tel;
+    const g = lerPedido();
+    if (g?.pedido) {
+      const pedido = { ...g.pedido, telefone: tel };
+      atualizarPedido({ pedido });
+      setGuardado({ ...g, pedido });
+    }
+    void revelar(true);
   }
 
   /** O fim do prazo da sessão Stripe. Consultora: fecha o pagamento e volta à espera. Rápida: renova sozinha, sem aviso. */
@@ -559,7 +596,7 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
                 </section>
 
                 {/* 2. o botão (antes de revelar) */}
-                {!revelado && fase.f !== "carregar" && (
+                {!revelado && fase.f !== "carregar" && !pedeTelefone && (
                   <div>
                     <button type="button" onClick={() => revelar(true)} disabled={!podeRevelar} aria-disabled={!podeRevelar} className={`${E.botao} disabled:opacity-50 disabled:cursor-not-allowed`}>
                       {!podeRevelar && <Lock className="w-4 h-4" strokeWidth={2} aria-hidden="true" />}
@@ -571,6 +608,34 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
                       </p>
                     )}
                   </div>
+                )}
+
+                {/* 2b. «falta_telefone»: o pedido veio sem telefone — o cliente escreve-o e o Revelar repete-se */}
+                {!revelado && pedeTelefone && (
+                  <form onSubmit={revelarComTelefone} noValidate className={`${E.cartao} res-abrir`} data-testid="falta-telefone">
+                    <p className={`${E.textoForte} text-sm leading-relaxed`}>{t.telPedido}</p>
+                    <label htmlFor="resTelefone" className={`${E.rotuloCampo} mt-4`}>
+                      {t.telRotulo}
+                    </label>
+                    <PhoneInput
+                      id="resTelefone"
+                      value={telefone}
+                      onChange={(v) => {
+                        setTelefone(v);
+                        if (erroTelefone) setErroTelefone("");
+                      }}
+                      invalido={!!erroTelefone}
+                      descritoPor={erroTelefone ? "resTelefoneErro" : undefined}
+                    />
+                    {erroTelefone && (
+                      <p id="resTelefoneErro" role="alert" className={E.erro}>
+                        {erroTelefone}
+                      </p>
+                    )}
+                    <button type="submit" disabled={aRevelar} className={`${E.botao} mt-4 disabled:opacity-50`}>
+                      {t.telBotao}
+                    </button>
+                  </form>
                 )}
 
                 {/* 2. o valor, o presente e o resumo (depois de revelar) */}

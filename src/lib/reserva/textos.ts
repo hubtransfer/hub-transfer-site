@@ -46,6 +46,11 @@ export interface Textos {
   ensaio: string;
   ensaioNota: string;
   pagIndisponivel: string;
+  /** «falta_telefone» ao Revelar: o pedido, o rótulo, o botão e o erro de formato */
+  telPedido: string;
+  telRotulo: string;
+  telBotao: string;
+  telFormato: string;
   tentarDeNovo: string;
   pagNaoAbriu: string;
   falarWhatsApp: string;
@@ -108,6 +113,10 @@ const PT: Textos = {
   ensaio: "Pagamento em teste",
   ensaioNota: "Esta página está em ensaio: não é feito nenhum pagamento.",
   pagIndisponivel: "O pagamento não está disponível neste momento. Tente daqui a pouco.",
+  telPedido: "Para lhe enviarmos a confirmação e o motorista o poder contactar, indique o seu telefone.",
+  telRotulo: "Telefone (WhatsApp)",
+  telBotao: "Guardar e revelar",
+  telFormato: "Escreva o número com o indicativo do país.",
   tentarDeNovo: "Tentar de novo",
   pagNaoAbriu: "O pagamento não abriu? Tente de novo ou fale connosco.",
   falarWhatsApp: "Falar connosco no WhatsApp",
@@ -170,6 +179,10 @@ const EN: Textos = {
   ensaio: "Test payment",
   ensaioNota: "This page is in test mode: no payment is taken.",
   pagIndisponivel: "Payment is not available right now. Please try again shortly.",
+  telPedido: "So we can send your confirmation and the driver can reach you, please add your phone number.",
+  telRotulo: "Phone (WhatsApp)",
+  telBotao: "Save and reveal",
+  telFormato: "Please enter the number with the country code.",
   tentarDeNovo: "Try again",
   pagNaoAbriu: "Payment not opening? Try again or talk to us.",
   falarWhatsApp: "Talk to us on WhatsApp",
@@ -232,6 +245,10 @@ const ES: Textos = {
   ensaio: "Pago de prueba",
   ensaioNota: "Esta página está en modo de prueba: no se realiza ningún pago.",
   pagIndisponivel: "El pago no está disponible en este momento. Inténtelo de nuevo en unos instantes.",
+  telPedido: "Para enviarle la confirmación y que el conductor pueda contactarle, indique su teléfono.",
+  telRotulo: "Teléfono (WhatsApp)",
+  telBotao: "Guardar y revelar",
+  telFormato: "Escriba el número con el prefijo del país.",
   tentarDeNovo: "Intentar de nuevo",
   pagNaoAbriu: "¿No se abre el pago? Inténtelo de nuevo o hable con nosotros.",
   falarWhatsApp: "Hable con nosotros por WhatsApp",
@@ -294,6 +311,10 @@ const FR: Textos = {
   ensaio: "Paiement de test",
   ensaioNota: "Cette page est en mode test : aucun paiement n'est effectué.",
   pagIndisponivel: "Le paiement n'est pas disponible pour le moment. Veuillez réessayer dans quelques instants.",
+  telPedido: "Pour vous envoyer la confirmation et permettre au chauffeur de vous joindre, indiquez votre téléphone.",
+  telRotulo: "Téléphone (WhatsApp)",
+  telBotao: "Enregistrer et révéler",
+  telFormato: "Saisissez le numéro avec l'indicatif du pays.",
   tentarDeNovo: "Réessayer",
   pagNaoAbriu: "Le paiement ne s'ouvre pas ? Réessayez ou écrivez-nous.",
   falarWhatsApp: "Écrivez-nous sur WhatsApp",
@@ -356,6 +377,10 @@ const IT: Textos = {
   ensaio: "Pagamento di prova",
   ensaioNota: "Questa pagina è in modalità di prova: non viene effettuato alcun pagamento.",
   pagIndisponivel: "Il pagamento non è disponibile in questo momento. Riprovi tra poco.",
+  telPedido: "Per inviarle la conferma e permettere all'autista di contattarla, indichi il suo telefono.",
+  telRotulo: "Telefono (WhatsApp)",
+  telBotao: "Salva e rivela",
+  telFormato: "Scriva il numero con il prefisso internazionale.",
   tentarDeNovo: "Riprova",
   pagNaoAbriu: "Il pagamento non si apre? Riprovi o ci scriva.",
   falarWhatsApp: "Ci scriva su WhatsApp",
