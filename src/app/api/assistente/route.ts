@@ -12,6 +12,8 @@ const ACCOES = new Set(["crmEntrar", "crmFila", "crmCliente", "crmRegistar", "cr
 const MAX_CORPO = 8_000;
 
 export const dynamic = "force-dynamic";
+// 05/12: o crmFila pode levar mais de 30 s; a função espera até 60 s (o pedido ao Apps Script corta aos 55 s).
+export const maxDuration = 60;
 
 const responder = (o: unknown, status = 200) =>
   Response.json(o, { status, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
@@ -37,7 +39,7 @@ export async function POST(req: Request) {
       body: JSON.stringify(corpo),
       redirect: "follow",
       cache: "no-store",
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(55_000),
     });
     const texto = await res.text();
     try {
@@ -46,8 +48,10 @@ export async function POST(req: Request) {
       console.error(`[assistente] ${String(corpo.action)}: o HUB-Central não respondeu JSON (HTTP ${res.status})`);
       return responder({ ok: false, motivo: "rede" }, 502);
     }
-  } catch {
-    console.error(`[assistente] ${String(corpo.action)}: sem ligação ao HUB-Central`);
-    return responder({ ok: false, motivo: "rede" }, 502);
+  } catch (e) {
+    // 05/12: separar «demorou demais» de «sem ligação», para se saber o que falhou
+    const tempo = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    console.error(`[assistente] ${String(corpo.action)}: ${tempo ? "o HUB-Central demorou mais de 55 s" : "sem ligação ao HUB-Central"}`);
+    return responder({ ok: false, motivo: tempo ? "tempo" : "rede" }, tempo ? 504 : 502);
   }
 }

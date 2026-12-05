@@ -1,4 +1,5 @@
-// Testes de ponta a ponta do CRM da assistente (/assistente): E20 + E21 (tema claro, «a próxima chamada»).
+// Testes de ponta a ponta do CRM da assistente (/assistente): E20 + E21 («a próxima chamada») + 05/12 (tema escuro do /login,
+// o dia escolhido no topo e a lista com temperatura, estrelas, motivo, chegada/partida, data, cliente novo e Ligar).
 // Antes: npm run build. Correr: node --test tests/assistente.e2e.mjs
 // Arranca o «next start» na porta 3108 com um backend FALSO local (porta 3198) que imita as acções
 // crm* do CRM_ASSISTENTE.js: nada chama o HUB-Central verdadeiro. Dados todos inventados.
@@ -19,6 +20,8 @@ const CRACHA = "cracha-falso-e2e";
 // ── O backend falso ──────────────────────────────────────────────────────────────────────
 
 let modo = "ligado"; // ligado | ensaio
+let backendSemDia = false; // imita o Apps Script antigo, que ignora o «dia»
+const HOJE = "2026-11-27";
 let falhas = 0;
 const recebidos = [];
 const ligadosHoje = new Set(); // como o verdadeiro: quem já foi ligado hoje sai da fila
@@ -29,10 +32,15 @@ const ofertas = [
   { codigo: "TOUR_SINTRA", nome: "Tour a Sintra", tipo: "TOUR", momento: "dia livre" },
 ];
 const CLIENTES = [
-  { ref: "C-0101", nome: "Marta Ribeiro Lopes", lingua: "PT", telefone: "351910000101", viagens: 3, ultimaViagem: "2026-11-25 09:40", canal: "DIRECTO", etiqueta: "QUENTE", nota: 5, notaEm: "2026-11-25 12:00", motivo: "", produtos: ["TRANSFER"], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente: null } },
-  { ref: "C-0102", nome: "James Whitaker", lingua: "EN", telefone: "447700900102", viagens: 1, ultimaViagem: "2026-11-24 18:10", canal: "OPERADORA", etiqueta: "RECUPERAR", nota: 3, notaEm: "2026-11-24 21:00", motivo: "o atraso na recolha", produtos: [], ultimasOfertas: [{ produto: "MESA", em: "2026-11-24 19:00", resultado: "sem resposta" }], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
+  { ref: "C-0101", nome: "Marta Ribeiro Lopes", lingua: "PT", telefone: "351910000101", viagens: 3, ultimaViagem: "2026-11-25 09:40", canal: "DIRECTO", tipoViagem: "CHEGADA", viagemEm: "2026-11-25 09:40", novo: false, etiqueta: "QUENTE", nota: 5, notaEm: "2026-11-25 12:00", motivo: "", produtos: ["TRANSFER"], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente: null } },
+  { ref: "C-0102", nome: "James Whitaker", lingua: "EN", telefone: "447700900102", viagens: 1, ultimaViagem: "2026-11-24 18:10", canal: "OPERADORA", tipoViagem: "PARTIDA", viagemEm: "2026-11-24 18:10", novo: true, etiqueta: "RECUPERAR", nota: 3, notaEm: "2026-11-24 21:00", motivo: "o atraso na recolha", produtos: [], ultimasOfertas: [{ produto: "MESA", em: "2026-11-24 19:00", resultado: "sem resposta" }], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
   { ref: "C-0103", nome: "Lucía", lingua: "ES", telefone: "34600000103", viagens: 2, ultimaViagem: "2026-11-23 07:15", canal: "DIRECTO", etiqueta: "AVALIAR_CHAMADA", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
   { ref: "C-0104", nome: "", lingua: "FR", telefone: "33600000104", viagens: 1, ultimaViagem: "2026-11-20", canal: "DIRECTO", etiqueta: "MORNO", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente: null } },
+];
+// as viagens concluídas ontem (26/11): o que o crmFila devolve com dia=2026-11-26
+const CLIENTES_ONTEM = [
+  { ref: "C-0201", nome: "Sophie Martin", lingua: "FR", telefone: "33600000201", viagens: 1, ultimaViagem: "2026-11-26", tipoViagem: "CHEGADA", viagemEm: "2026-11-26 08:20", novo: true, canal: "DIRECTO", etiqueta: "AVALIAR_CHAMADA", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
+  { ref: "C-0202", nome: "Hans Becker", lingua: "EN", telefone: "4915100000202", viagens: 2, ultimaViagem: "2026-11-26", tipoViagem: "PARTIDA", viagemEm: "2026-11-26 15:05", novo: false, canal: "OPERADORA", etiqueta: "RECUPERAR", nota: 2, notaEm: "2026-11-26 20:00", motivo: "o motorista não ajudou com as malas", produtos: [], ultimasOfertas: [], ultimaChamada: "2026-11-27 10:15", resultadoChamada: "NAO_ATENDEU", ligarEm: "", aSeguir: { ofertas, presente } },
 ];
 const RESULTADOS = ["NAO_ATENDEU", "LIGAR_DEPOIS", "INTERESSADO", "COMPROU", "NAO_QUER", "NUMERO_ERRADO"];
 
@@ -48,12 +56,18 @@ function crm(p) {
   }
   if (!p.cracha) return { ok: false, motivo: "sem_cracha", message: "Sem acesso." };
   if (p.cracha !== CRACHA) return { ok: false, motivo: "cracha", message: "Sem acesso." };
-  const achar = () => CLIENTES.find((c) => c.ref === p.ref);
+  const achar = () => [...CLIENTES, ...CLIENTES_ONTEM].find((c) => c.ref === p.ref);
   if (p.action === "crmFila") {
+    if (p.dia && p.dia !== HOJE && !backendSemDia) {
+      if (p.dia > HOJE) return { ok: false, motivo: "dia_futuro" };
+      const doDia = p.dia === "2026-11-26" ? CLIENTES_ONTEM : [];
+      return { ok: true, hoje: HOJE, dia: p.dia, modo: "dia", total: doDia.length, mostrados: doDia.length, foraDaFila: {}, clientes: doDia, quem: "Rita Assistente" };
+    }
     const clientes = CLIENTES.filter((c) => !ligadosHoje.has(c.ref));
     return {
       ok: true,
-      hoje: "2026-11-27",
+      hoje: HOJE,
+      ...(backendSemDia ? {} : { dia: HOJE, modo: "fila" }),
       total: clientes.length,
       mostrados: clientes.length,
       foraDaFila: { STOP: 1, NAO_QUER: 1, JA_CHAMADO_HOJE: ligadosHoje.size },
@@ -197,7 +211,7 @@ async function contadores(page) {
 
 async function escolherNaLista(page, ref) {
   await page.getByTestId("ver-lista").click();
-  await page.locator(`[data-testid="item-lista"][data-ref="${ref}"]`).click();
+  await page.locator(`[data-testid="item-lista"][data-ref="${ref}"]`).getByTestId("abrir-cliente").click();
   await page.locator(`[data-testid="proxima"][data-ref="${ref}"]`).waitFor();
 }
 
@@ -230,9 +244,13 @@ for (const ecra of ECRAS) {
         await page.goto(`${BASE}/assistente`);
         assert.equal(
           await page.evaluate(() => getComputedStyle(document.querySelector("main")).backgroundColor),
-          "rgb(241, 242, 244)",
-          "tema claro",
+          "rgb(10, 10, 10)",
+          "fundo escuro do /login",
         );
+        await page.getByTestId("codigo").waitFor();
+        assert.equal(await page.locator('img[alt="HUB Transfer"]').count(), 1, "o logótipo verdadeiro");
+        const entrarCaixa = await page.getByTestId("entrar").boundingBox();
+        assert.ok(entrarCaixa.height <= 52, `«Entrar» enorme: ${entrarCaixa.height}`);
         await foto("0-entrada");
         await page.getByTestId("codigo").fill("XXXX-0000-YYYY");
         await page.getByTestId("entrar").click();
@@ -264,7 +282,16 @@ for (const ecra of ECRAS) {
         const c = await proxima(page);
         assert.equal(await c.getAttribute("data-ref"), "C-0101");
         assert.equal(await page.getByTestId("nome").innerText(), "Marta", "só o primeiro nome");
-        assert.equal(limpo(await c.getByTestId("etiqueta").innerText()), "Gostou muito ⭐ — agradecer e propor");
+        assert.equal(limpo(await c.getByTestId("etiqueta").innerText()), "Gostou muito — agradecer e propor");
+        assert.equal(await c.getByTestId("temperatura").innerText(), "QUENTE");
+        assert.equal(await c.getByTestId("estrelas").getAttribute("aria-label"), "5 de 5 estrelas");
+        assert.equal(limpo(await c.getByTestId("tipo-viagem").innerText()), "Chegada");
+        assert.equal(await c.getByTestId("data-viagem").innerText(), "25/11/2026 09:40");
+        assert.equal(await c.getByTestId("cliente-novo").count(), 0, "3 viagens: não é cliente novo");
+        // o dia escolhido sempre visível: hoje
+        assert.match(limpo(await page.getByTestId("dia-atual").innerText()), /^sexta-feira, 27 de novembro$/i);
+        assert.equal(await page.getByTestId("dia-hoje").getAttribute("aria-pressed"), "true");
+        assert.equal(ultimo("crmFila").dia, undefined, "hoje: a fila, sem dia");
         const txt = await c.innerText();
         assert.match(txt, /Fala português/);
         assert.match(txt, /Viajou há 2 dias · 3 viagens connosco/);
@@ -279,11 +306,13 @@ for (const ecra of ECRAS) {
         for (const proibido of ["910000101", "351910000101", "Ribeiro", "C-0101"]) assert.ok(!tudo.includes(proibido), `no ecrã: ${proibido}`);
         assert.equal(ultimo("crmFila").cracha, CRACHA);
         await semDeslize(page, "principal");
-        if (ecra.nome === "iphone") {
-          const caixa = await ligar.boundingBox();
-          assert.ok(caixa.height >= 64, `botão Ligar pequeno: ${caixa.height}`);
-          assert.ok(caixa.width >= 300, `botão Ligar estreito: ${caixa.width}`);
-        }
+        // botões de tamanho normal: o Ligar fácil de tocar mas não enorme; o «Sair» pequeno
+        const caixa = await ligar.boundingBox();
+        assert.ok(caixa.height >= 44 && caixa.height <= 52, `botão Ligar: ${caixa.height}`);
+        if (ecra.nome === "iphone") assert.ok(caixa.width >= 300, `botão Ligar estreito: ${caixa.width}`);
+        const sair = await page.getByTestId("sair").boundingBox();
+        assert.ok(sair.height <= 40, `«Sair» enorme: ${sair.height}`);
+        for (const r of await page.locator('[data-testid^="resultado-"]').all()) assert.ok((await r.boundingBox()).height <= 48, "resultado enorme");
         await foto("1-principal");
       });
 
@@ -291,15 +320,19 @@ for (const ecra of ECRAS) {
         await page.getByTestId("ver-lista").click();
         const refs = await page.getByTestId("item-lista").evaluateAll((els) => els.map((e) => e.getAttribute("data-ref")));
         assert.deepEqual(refs, ["C-0101", "C-0102", "C-0103", "C-0104"]);
-        const etiquetas = (await page.getByTestId("lista").getByTestId("etiqueta").allInnerTexts()).map(limpo);
-        assert.deepEqual(etiquetas, [
-          "Gostou muito ⭐ — agradecer e propor",
-          "Ficou desiludido 🛠️ — pedir desculpa",
-          "Ainda não avaliou 📞 — perguntar a nota",
-          "Já viajou 🌤️ — saber como correu",
-        ]);
+        const temps = await page.getByTestId("lista").getByTestId("temperatura").allInnerTexts();
+        assert.deepEqual(temps, ["QUENTE", "RECUPERAR", "AVALIAR_CHAMADA", "MORNO"]);
+        const james = page.locator('[data-testid="item-lista"][data-ref="C-0102"]');
+        assert.equal(await james.getByTestId("estrelas").getAttribute("aria-label"), "3 de 5 estrelas");
+        assert.equal(limpo(await james.getByTestId("motivo-cliente").innerText()), "Motivo: «o atraso na recolha»");
+        assert.equal(limpo(await james.getByTestId("tipo-viagem").innerText()), "Partida");
+        assert.equal(await james.getByTestId("data-viagem").innerText(), "24/11/2026 18:10");
+        assert.equal(await james.getByTestId("cliente-novo").innerText(), "Cliente novo");
+        assert.equal(await james.getByTestId("ligar").getAttribute("href"), "tel:+447700900102");
+        assert.equal(await page.locator('[data-testid="item-lista"][data-ref="C-0101"]').getByTestId("motivo-cliente").count(), 0, "5 estrelas: sem motivo");
         assert.ok(!(await page.getByTestId("lista").innerText()).includes("Whitaker"));
         await semDeslize(page, "lista");
+        await foto("1b-lista-hoje");
         await page.getByTestId("voltar").click();
         await proxima(page);
 
@@ -419,6 +452,65 @@ for (const ecra of ECRAS) {
         await page.reload();
         await page.getByTestId("fila-vazia").waitFor();
         assert.equal((await contadores(page)).contagem, "4 de 4 chamadas");
+      });
+
+      await t.test("escolher o dia: ontem, o calendário, o backend antigo e voltar a hoje", async () => {
+        await page.getByTestId("dia-ontem").click();
+        await page.getByTestId("lista").waitFor();
+        assert.match(limpo(await page.getByTestId("dia-atual").innerText()), /^quinta-feira, 26 de novembro$/i);
+        assert.equal(await page.getByTestId("dia-ontem").getAttribute("aria-pressed"), "true");
+        assert.equal(ultimo("crmFila").dia, "2026-11-26");
+        assert.equal(await page.getByTestId("progresso").count(), 0, "o progresso do dia só em «Hoje»");
+        assert.match(await page.getByTestId("titulo-lista").innerText(), /Viagens concluídas · Ontem \(2\)/);
+        const refs = await page.getByTestId("item-lista").evaluateAll((els) => els.map((e) => e.getAttribute("data-ref")));
+        assert.deepEqual(refs, ["C-0201", "C-0202"]);
+        const sophie = page.locator('[data-testid="item-lista"][data-ref="C-0201"]');
+        assert.equal(await sophie.getByTestId("temperatura").innerText(), "AVALIAR_CHAMADA");
+        assert.equal(limpo(await sophie.getByTestId("tipo-viagem").innerText()), "Chegada");
+        assert.equal(await sophie.getByTestId("data-viagem").innerText(), "26/11/2026 08:20");
+        assert.equal(await sophie.getByTestId("cliente-novo").innerText(), "Cliente novo");
+        const hans = page.locator('[data-testid="item-lista"][data-ref="C-0202"]');
+        assert.equal(await hans.getByTestId("estrelas").getAttribute("aria-label"), "2 de 5 estrelas");
+        assert.match(await hans.getByTestId("motivo-cliente").innerText(), /o motorista não ajudou com as malas/);
+        assert.equal(limpo(await hans.getByTestId("tipo-viagem").innerText()), "Partida");
+        assert.match(await hans.getByTestId("ja-ligado").innerText(), /Já ligado: 27\/11\/2026 10:15 · Não atendeu/);
+        assert.equal(await hans.getByTestId("ligar").getAttribute("href"), "tel:+4915100000202");
+        await semDeslize(page, "ontem");
+        await foto("6-ontem-lista");
+        if (ecra.nome === "iphone") await foto("6b-ontem-ecra", false);
+
+        // abrir um cliente de ontem: o cartão, e volta à lista
+        await sophie.getByTestId("abrir-cliente").click();
+        await page.locator('[data-testid="proxima"][data-ref="C-0201"]').waitFor();
+        assert.equal(await page.getByTestId("nome").innerText(), "Sophie");
+        assert.match(limpo(await page.getByTestId("dia-atual").innerText()), /26 de novembro/, "o dia continua visível no cartão");
+        await foto("7-ontem-cliente", false);
+        await page.getByTestId("voltar-lista").click();
+        await page.getByTestId("lista").waitFor();
+
+        // o calendário: outro dia (sem viagens)
+        await page.getByTestId("dia-escolher").fill("2026-11-20");
+        await page.getByTestId("lista-vazia").waitFor();
+        assert.equal(ultimo("crmFila").dia, "2026-11-20");
+        assert.match(limpo(await page.getByTestId("dia-atual").innerText()), /^sexta-feira, 20 de novembro$/i);
+        assert.equal(await page.getByTestId("dia-calendario").getAttribute("aria-pressed"), "true");
+        assert.equal(await page.getByTestId("dia-escolher").getAttribute("max"), HOJE, "sem dias futuros");
+        // as setas: o dia seguinte
+        await page.getByTestId("dia-seguinte").click();
+        await page.waitForFunction(() => /21 de novembro/.test(document.querySelector('[data-testid="dia-atual"]')?.textContent || ""));
+
+        // o backend antigo (ignora o dia): avisa em vez de mostrar a fila de hoje como se fosse desse dia
+        backendSemDia = true;
+        await page.getByTestId("dia-ontem").click();
+        await page.getByTestId("erro-fila").waitFor();
+        assert.match(await page.getByTestId("erro-fila").innerText(), /ainda não mostra outros dias/);
+        assert.equal(await page.getByTestId("item-lista").count(), 0);
+        backendSemDia = false;
+
+        await page.getByTestId("dia-hoje").click();
+        await page.getByTestId("fila-vazia").waitFor();
+        assert.equal(await page.getByTestId("dia-seguinte").isDisabled(), true, "não há dias futuros");
+        assert.equal(await page.getByTestId("progresso").count(), 1);
       });
 
       await t.test("sair; sessão de mais de 12 h; crachá recusado", async () => {

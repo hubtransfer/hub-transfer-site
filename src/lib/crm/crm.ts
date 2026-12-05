@@ -33,6 +33,12 @@ export interface Cartao {
   resultadoChamada: string;
   ligarEm: string;
   aSeguir: { ofertas: Oferta[]; presente: { pct: number } | null };
+  /** 05/12: CHEGADA | PARTIDA | TOUR | TRANSFER (da viagem desse dia, ou da última concluída) */
+  tipoViagem?: string;
+  /** 05/12: «yyyy-MM-dd HH:mm» da viagem */
+  viagemEm?: string;
+  /** 05/12: primeira viagem connosco */
+  novo?: boolean;
 }
 
 export interface Evento {
@@ -55,6 +61,9 @@ export interface RespostaBase {
 
 export interface RespostaFila extends RespostaBase {
   hoje: string;
+  /** 05/12: o dia pedido e o modo («fila» = a fila de hoje; «dia» = as viagens concluídas desse dia). Um backend antigo não os manda. */
+  dia?: string;
+  modo?: "fila" | "dia";
   total: number;
   mostrados: number;
   foraDaFila: Record<string, number>;
@@ -146,6 +155,9 @@ export class CrmErro extends Error {
 
 const TEXTOS_ERRO: Record<string, string> = {
   rede: "Sem ligação ao sistema. Tente outra vez.",
+  tempo: "O sistema demorou demasiado a responder. Tente outra vez daqui a um minuto.",
+  dia_futuro: "Ainda não há viagens concluídas nesse dia.",
+  dia_invalido: "Esse dia não é válido. Escolha outro.",
   desligado: "O CRM está desligado neste momento.",
   cracha: "A sessão terminou. Entre outra vez com o seu código.",
   sem_cracha: "A sessão terminou. Entre outra vez com o seu código.",
@@ -183,7 +195,11 @@ export async function pedirCrm<T extends RespostaBase>(corpo: Record<string, unk
       body: JSON.stringify(corpo),
       cache: "no-store",
     });
-    r = (await res.json()) as RespostaBase;
+    try {
+      r = (await res.json()) as RespostaBase;
+    } catch {
+      r = { ok: false, motivo: res.status === 504 ? "tempo" : "rede" };
+    }
   } catch {
     r = { ok: false, motivo: "rede" };
   }
@@ -199,12 +215,18 @@ export const ehSessaoRecusada = (e: unknown) =>
 
 // ── Etiquetas, línguas, resultados ──────────────────────────────
 
-export const ETIQUETAS: Record<string, { emoji: string; texto: string; classe: string }> = {
-  QUENTE: { emoji: "⭐", texto: "QUENTE", classe: "bg-emerald-500/15 text-emerald-300 border-emerald-400/50" },
-  RECUPERAR: { emoji: "🛠️", texto: "RECUPERAR", classe: "bg-orange-500/15 text-orange-300 border-orange-400/50" },
-  AVALIAR_CHAMADA: { emoji: "📞", texto: "AVALIAR POR CHAMADA", classe: "bg-sky-500/15 text-sky-300 border-sky-400/50" },
-  MORNO: { emoji: "🌤️", texto: "MORNO", classe: "bg-zinc-500/20 text-zinc-300 border-zinc-400/40" },
+/** A temperatura do cliente, como vem do backend (tema escuro). */
+export const ETIQUETAS: Record<string, { texto: string; classe: string }> = {
+  LIGAR_AGORA: { texto: "LIGAR AGORA", classe: "bg-red-500/15 text-red-300 border-red-400/40" },
+  QUENTE: { texto: "QUENTE", classe: "bg-emerald-500/15 text-emerald-300 border-emerald-400/40" },
+  RECUPERAR: { texto: "RECUPERAR", classe: "bg-orange-500/15 text-orange-300 border-orange-400/40" },
+  AVALIAR_CHAMADA: { texto: "AVALIAR_CHAMADA", classe: "bg-sky-500/15 text-sky-300 border-sky-400/40" },
+  MORNO: { texto: "MORNO", classe: "bg-zinc-500/15 text-zinc-300 border-zinc-400/30" },
 };
+export const etiquetaUI = (e: string) => ETIQUETAS[String(e).toUpperCase()] || { texto: "SEM TEMPERATURA", classe: "bg-zinc-500/10 text-zinc-400 border-zinc-500/30" };
+
+/** O tipo de viagem em linguagem simples. */
+export const TIPOS_VIAGEM: Record<string, string> = { CHEGADA: "Chegada", PARTIDA: "Partida", TOUR: "Tour", TRANSFER: "Transfer" };
 
 export const BANDEIRAS: Record<string, string> = { PT: "🇵🇹", EN: "🇬🇧", ES: "🇪🇸", FR: "🇫🇷", IT: "🇮🇹" };
 export const NOMES_LINGUA: Record<string, string> = { PT: "Português", EN: "Inglês", ES: "Espanhol", FR: "Francês", IT: "Italiano" };
@@ -475,6 +497,29 @@ export function incentivo(feitas: number, meta: number): string {
 export function saudacao(agora = new Date()): string {
   const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", hour: "2-digit", hourCycle: "h23" }).format(agora));
   return h < 6 ? "Boa noite" : h < 13 ? "Bom dia" : h < 20 ? "Boa tarde" : "Boa noite";
+}
+
+/** «yyyy-MM-dd» + n dias (n pode ser negativo). */
+export function diaMais(dia: string, n: number): string {
+  const d = new Date(`${dia}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** «2026-12-05» → «sexta-feira, 5 de dezembro» (ou com o ano, se não for o deste ano). */
+export function diaPorExtenso(dia: string, hoje = hojeLisboa()): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return dia;
+  const d = new Date(`${dia}T12:00:00Z`);
+  const mesmoAno = dia.slice(0, 4) === hoje.slice(0, 4);
+  return new Intl.DateTimeFormat("pt-PT", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", ...(mesmoAno ? {} : { year: "numeric" }) }).format(d);
+}
+
+/** O nome curto do dia: «Hoje», «Ontem», «Anteontem» ou a data «03/12». */
+export function nomeDia(dia: string, hoje = hojeLisboa()): string {
+  if (dia === hoje) return "Hoje";
+  if (dia === diaMais(hoje, -1)) return "Ontem";
+  if (dia === diaMais(hoje, -2)) return "Anteontem";
+  return `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 }
 
 /** Hoje em Lisboa, «yyyy-MM-dd» (para o mínimo do campo «Ligar em»). */
