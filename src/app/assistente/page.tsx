@@ -271,17 +271,25 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [vista, setVista] = useState<"proxima" | "lista">("proxima");
   const [festa, setFesta] = useState<Festa | null>(null);
+  const [aMais, setAMais] = useState(false);
   const pedidoAtual = useRef(0);
   const ehHoje = diaSel === null;
   const diaVisto = diaSel || hoje;
 
+  // 05/12: o backend manda páginas de 50. «silencioso» (depois de gravar) pede de uma vez os que já estavam à vista (até 200);
+  // «fresco» (Procurar outra vez) pede ao backend que refaça a ordem em vez de a ler da memória de 5 min.
+  const jaVistos = useRef(0);
   const carregar = useCallback(
-    async (silencioso = false) => {
+    async (silencioso = false, fresco = false) => {
       const n = ++pedidoAtual.current;
       if (!silencioso) setACarregar(true);
       setErro("");
       try {
-        const r = await pedir<RespostaFila>(diaSel ? { action: "crmFila", dia: diaSel } : { action: "crmFila" });
+        const corpo: Record<string, unknown> = { action: "crmFila" };
+        if (diaSel) corpo.dia = diaSel;
+        if (fresco) corpo.fresco = 1;
+        if (silencioso && jaVistos.current > 50) corpo.max = Math.min(200, jaVistos.current);
+        const r = await pedir<RespostaFila>(corpo);
         if (n !== pedidoAtual.current) return; // entretanto escolheu outro dia
         if (r.hoje) setHoje(r.hoje);
         // um backend antigo ignora o «dia» e devolve a fila de hoje: não a mostrar como se fosse desse dia
@@ -290,6 +298,7 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
           setErro("O sistema ainda não mostra outros dias. Escolha «Hoje» ou tente mais tarde.");
           return;
         }
+        jaVistos.current = r.clientes?.length || 0;
         setDados(r);
       } catch (e) {
         if (n !== pedidoAtual.current) return;
@@ -300,6 +309,29 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
     },
     [pedir, diaSel],
   );
+
+  // 05/12: «Ver mais» — a página seguinte junta-se à lista (sem repetir ninguém)
+  const verMais = useCallback(async () => {
+    const desde = dados?.seguinte;
+    if (desde === null || desde === undefined || aMais) return;
+    const n = pedidoAtual.current;
+    setAMais(true);
+    try {
+      const r = await pedir<RespostaFila>(diaSel ? { action: "crmFila", dia: diaSel, desde } : { action: "crmFila", desde });
+      if (n !== pedidoAtual.current) return;
+      setDados((d) => {
+        if (!d) return r;
+        const vistos = new Set(d.clientes.map((c) => c.ref));
+        const clientes = [...d.clientes, ...(r.clientes || []).filter((c) => !vistos.has(c.ref))];
+        jaVistos.current = clientes.length;
+        return { ...d, clientes, mostrados: clientes.length, seguinte: r.seguinte ?? null, total: r.total ?? d.total };
+      });
+    } catch (e) {
+      if (n === pedidoAtual.current && !ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
+    } finally {
+      setAMais(false);
+    }
+  }, [dados?.seguinte, aMais, pedir, diaSel]);
 
   useEffect(() => {
     carregar();
@@ -338,7 +370,7 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
     return i > 0 ? [ord[i], ...ord.slice(0, i), ...ord.slice(i + 1)] : ord;
   }, [dados, dia.refs, saltados, escolhido, ehHoje]);
 
-  const p = dados?.placar;
+  const p = dados?.placar ?? dados?.resumo; // 05/12: o resumo do crmFila (a meta de 30 e as chamadas da equipa hoje)
   const feitas = p?.chamadas ?? Math.max(dia.chamadas, Number(dados?.foraDaFila?.JA_CHAMADO_HOJE) || 0);
   const porMostrar = Math.max(0, (dados?.total || 0) - (dados?.mostrados || 0));
   const meta = p?.meta ?? Math.max(1, Math.min(META_DIARIA, feitas + fila.length + porMostrar));
@@ -402,6 +434,12 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   };
 
   const atual = fila[0];
+  const haMais = dados?.seguinte !== null && dados?.seguinte !== undefined;
+
+  // Hoje: acabaram os desta página mas o backend tem mais → vai buscá-los sozinho (não dizer «não há mais ninguém»)
+  useEffect(() => {
+    if (ehHoje && dados && !fila.length && haMais && !aMais) verMais();
+  }, [ehHoje, dados, fila.length, haMais, aMais, verMais]);
   const nomeAssistente = primeiroNome(sessao.nome) || "assistente";
 
   return (
@@ -448,8 +486,13 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
           fila={fila}
           hoje={hoje}
           ehHoje={ehHoje}
-          titulo={ehHoje ? `Por ligar hoje (${fila.length})` : `Viagens concluídas · ${nomeDia(diaVisto, hoje)} (${fila.length})`}
+          titulo={
+            (ehHoje ? "Por ligar hoje" : `Viagens concluídas · ${nomeDia(diaVisto, hoje)}`) + ` (${fila.length}${haMais ? ` de ${dados.total}` : ""})`
+          }
           foraDaFila={dados.foraDaFila}
+          haMais={haMais}
+          aMais={aMais}
+          onVerMais={verMais}
           onVoltar={ehHoje ? fecharLista : undefined}
           onEscolher={abrirCartao}
         />
@@ -464,19 +507,25 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
           )}
           {atual ? (
             <ProximaChamada key={atual.ref} cliente={atual} hoje={hoje} ehHoje={ehHoje} pedir={pedir} onGravado={(res, r) => gravado(atual, res, r)} />
+          ) : haMais ? (
+            <div className={`${CARTAO} flex h-48 items-center justify-center text-sm text-[var(--fraco)]`} aria-label="A carregar">
+              <span className="mr-2 size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />
+              A carregar os clientes seguintes…
+            </div>
           ) : (
             <div data-testid="fila-vazia" className={`${CARTAO} flex flex-col items-center gap-2 p-8 text-center`}>
               <p className="text-lg font-semibold">Não há mais ninguém para ligar hoje</p>
               <p className="text-sm text-[var(--fraco)]">Bom trabalho. Se entrar alguém novo, aparece aqui.</p>
-              <button type="button" onClick={() => carregar()} disabled={aCarregar} className={`${BOTAO_LINHA} mt-3`}>
-                {aCarregar ? "A procurar…" : "Procurar outra vez"}
+              <button type="button" data-testid="procurar" onClick={() => carregar(false, true)} disabled={aCarregar || aMais} className={`${BOTAO_LINHA} mt-3`}>
+                {aCarregar || aMais ? "A procurar…" : "Procurar outra vez"}
               </button>
             </div>
           )}
           {ehHoje && (
             <div className="flex items-center justify-between gap-3 px-1 text-sm">
               <button type="button" data-testid="ver-lista" onClick={abrirLista} className="h-9 cursor-pointer font-semibold text-[var(--ouro)] hover:underline">
-                Ver a lista toda ({fila.length})
+                Ver a lista toda ({fila.length}
+                {haMais ? ` de ${dados.total}` : ""})
               </button>
               {fila.length > 1 && atual && (
                 <button
@@ -1141,6 +1190,7 @@ const FORA: Record<string, string> = {
   NUMERO_ERRADO: "número errado",
   numero_errado: "número errado",
   JA_CHAMADO_HOJE: "já ligados hoje",
+  morno_antigo: "sem viagem há mais de 60 dias",
   ja_ligou_hoje: "já ligados hoje",
   nao_cliente: "não são clientes",
   sem_viagem_concluida: "ainda sem viagem concluída",
@@ -1153,6 +1203,9 @@ function Lista({
   ehHoje,
   titulo,
   foraDaFila,
+  haMais = false,
+  aMais = false,
+  onVerMais,
   onVoltar,
   onEscolher,
 }: {
@@ -1161,6 +1214,9 @@ function Lista({
   ehHoje: boolean;
   titulo: string;
   foraDaFila: Record<string, number>;
+  haMais?: boolean;
+  aMais?: boolean;
+  onVerMais?: () => void;
   onVoltar?: () => void;
   onEscolher: (ref: string) => void;
 }) {
@@ -1209,6 +1265,11 @@ function Lista({
           );
         })}
       </ol>
+      {haMais && onVerMais && (
+        <button type="button" data-testid="ver-mais" onClick={onVerMais} disabled={aMais} className={`${BOTAO_LINHA} self-center`}>
+          {aMais ? "A carregar…" : "Ver mais 50"}
+        </button>
+      )}
       {fora.length > 0 && (
         <p className="px-1 text-xs text-[var(--dim)]">
           Fora da lista: {fora.map(([k, n]) => `${n} ${FORA[k] || k.toLowerCase().replace(/_/g, " ")}`).join(", ")}

@@ -70,6 +70,11 @@ export interface RespostaFila extends RespostaBase {
   clientes: Cartao[];
   /** opcional: os contadores do dia vindos do backend (mandam sobre os do aparelho) */
   placar?: PlacarBackend;
+  /** 05/12: o resumo do dia que o crmFila manda (chamadas, atendidas, vendas e a meta: 30 por omissão) */
+  resumo?: PlacarBackend;
+  /** 05/12: páginas de 50 — «desde» é o início desta página; «seguinte» o da próxima (null/ausente = não há mais) */
+  desde?: number;
+  seguinte?: number | null;
 }
 
 export interface RespostaCliente extends RespostaBase {

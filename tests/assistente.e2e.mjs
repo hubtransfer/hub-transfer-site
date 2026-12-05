@@ -21,6 +21,7 @@ const CRACHA = "cracha-falso-e2e";
 
 let modo = "ligado"; // ligado | ensaio
 let backendSemDia = false; // imita o Apps Script antigo, que ignora o «dia»
+let comResumo = false; // 05/12: o crmFila novo manda o «resumo» (a meta de 30)
 const HOJE = "2026-11-27";
 let falhas = 0;
 const recebidos = [];
@@ -42,6 +43,12 @@ const CLIENTES_ONTEM = [
   { ref: "C-0201", nome: "Sophie Martin", lingua: "FR", telefone: "33600000201", viagens: 1, ultimaViagem: "2026-11-26", tipoViagem: "CHEGADA", viagemEm: "2026-11-26 08:20", novo: true, canal: "DIRECTO", etiqueta: "AVALIAR_CHAMADA", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
   { ref: "C-0202", nome: "Hans Becker", lingua: "EN", telefone: "4915100000202", viagens: 2, ultimaViagem: "2026-11-26", tipoViagem: "PARTIDA", viagemEm: "2026-11-26 15:05", novo: false, canal: "OPERADORA", etiqueta: "RECUPERAR", nota: 2, notaEm: "2026-11-26 20:00", motivo: "o motorista não ajudou com as malas", produtos: [], ultimasOfertas: [], ultimaChamada: "2026-11-27 10:15", resultadoChamada: "NAO_ATENDEU", ligarEm: "", aSeguir: { ofertas, presente } },
 ];
+// 05/12: 25/11 com 60 viagens concluídas — o backend manda-as em páginas de 50 («desde» / «seguinte»)
+const CLIENTES_25 = Array.from({ length: 60 }, (_, i) => ({ ...CLIENTES_ONTEM[0], ref: `C-1${String(i).padStart(3, "0")}`, nome: `Cliente ${i + 1}`, telefone: `3360000${String(1000 + i)}`, viagemEm: "2026-11-25 10:00", ultimaViagem: "2026-11-25" }));
+const pagina = (lista, p) => {
+  const desde = Math.max(0, Number(p.desde) || 0), tam = Number(p.max) > 0 ? Math.min(200, Number(p.max)) : 50, fim = Math.min(lista.length, desde + tam);
+  return { total: lista.length, mostrados: fim - desde, desde, seguinte: fim < lista.length ? fim : null, clientes: lista.slice(desde, fim) };
+};
 const RESULTADOS = ["NAO_ATENDEU", "LIGAR_DEPOIS", "INTERESSADO", "COMPROU", "NAO_QUER", "NUMERO_ERRADO"];
 
 function crm(p) {
@@ -60,8 +67,8 @@ function crm(p) {
   if (p.action === "crmFila") {
     if (p.dia && p.dia !== HOJE && !backendSemDia) {
       if (p.dia > HOJE) return { ok: false, motivo: "dia_futuro" };
-      const doDia = p.dia === "2026-11-26" ? CLIENTES_ONTEM : [];
-      return { ok: true, hoje: HOJE, dia: p.dia, modo: "dia", total: doDia.length, mostrados: doDia.length, foraDaFila: {}, clientes: doDia, quem: "Rita Assistente" };
+      const doDia = p.dia === "2026-11-26" ? CLIENTES_ONTEM : p.dia === "2026-11-25" ? CLIENTES_25 : [];
+      return { ok: true, hoje: HOJE, dia: p.dia, modo: "dia", ...pagina(doDia, p), foraDaFila: {}, quem: "Rita Assistente" };
     }
     const clientes = CLIENTES.filter((c) => !ligadosHoje.has(c.ref));
     return {
@@ -70,8 +77,9 @@ function crm(p) {
       ...(backendSemDia ? {} : { dia: HOJE, modo: "fila" }),
       total: clientes.length,
       mostrados: clientes.length,
-      foraDaFila: { STOP: 1, NAO_QUER: 1, JA_CHAMADO_HOJE: ligadosHoje.size },
+      foraDaFila: { STOP: 1, NAO_QUER: 1, JA_CHAMADO_HOJE: ligadosHoje.size, ...(comResumo ? { morno_antigo: 7 } : {}) },
       clientes,
+      ...(comResumo ? { resumo: { chamadas: ligadosHoje.size, atendidas: 0, vendasHoje: 0, vendasSemana: 0, meta: 30 }, desde: 0, seguinte: null } : {}),
       quem: "Rita Assistente",
     };
   }
@@ -499,6 +507,20 @@ for (const ecra of ECRAS) {
         await page.getByTestId("dia-seguinte").click();
         await page.waitForFunction(() => /21 de novembro/.test(document.querySelector('[data-testid="dia-atual"]')?.textContent || ""));
 
+        // 05/12: páginas de 50 — 25/11 tem 60: «Ver mais 50» junta os 10 que faltam, sem repetir, e desaparece
+        await page.getByTestId("dia-escolher").fill("2026-11-25");
+        await page.getByTestId("ver-mais").waitFor();
+        assert.equal(await page.getByTestId("item-lista").count(), 50);
+        assert.match(await page.getByTestId("titulo-lista").innerText(), /\(50 de 60\)/);
+        await page.getByTestId("ver-mais").click();
+        await page.waitForFunction(() => document.querySelectorAll('[data-testid="item-lista"]').length === 60);
+        assert.equal(ultimo("crmFila").desde, 50);
+        assert.equal(ultimo("crmFila").dia, "2026-11-25");
+        assert.equal(await page.getByTestId("ver-mais").count(), 0, "no fim, sem «Ver mais»");
+        const refs25 = await page.getByTestId("item-lista").evaluateAll((els) => els.map((e) => e.getAttribute("data-ref")));
+        assert.equal(new Set(refs25).size, 60, "ninguém repetido");
+        await foto("8-ver-mais", false);
+
         // o backend antigo (ignora o dia): avisa em vez de mostrar a fila de hoje como se fosse desse dia
         backendSemDia = true;
         await page.getByTestId("dia-ontem").click();
@@ -507,10 +529,17 @@ for (const ecra of ECRAS) {
         assert.equal(await page.getByTestId("item-lista").count(), 0);
         backendSemDia = false;
 
+        comResumo = true; // 05/12: o crmFila novo manda o resumo (meta 30)
         await page.getByTestId("dia-hoje").click();
         await page.getByTestId("fila-vazia").waitFor();
         assert.equal(await page.getByTestId("dia-seguinte").isDisabled(), true, "não há dias futuros");
         assert.equal(await page.getByTestId("progresso").count(), 1);
+        assert.match(await page.getByTestId("contagem").innerText(), /de 30 chamadas/, "a meta vem do resumo do backend");
+        // «Procurar outra vez» pede a ordem refeita (fresco)
+        await page.getByTestId("procurar").click();
+        await page.waitForFunction(() => !/A procurar/.test(document.querySelector('[data-testid="procurar"]')?.textContent || ""));
+        assert.equal(ultimo("crmFila").fresco, 1);
+        comResumo = false;
       });
 
       await t.test("sair; sessão de mais de 12 h; crachá recusado", async () => {
