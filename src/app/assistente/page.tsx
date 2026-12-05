@@ -1191,6 +1191,7 @@ const FORA: Record<string, string> = {
   numero_errado: "número errado",
   JA_CHAMADO_HOJE: "já ligados hoje",
   morno_antigo: "sem viagem há mais de 60 dias",
+  sem_viagem_60_dias: "sem viagem nos últimos 60 dias",
   ja_ligou_hoje: "já ligados hoje",
   nao_cliente: "não são clientes",
   sem_viagem_concluida: "ainda sem viagem concluída",

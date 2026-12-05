@@ -77,7 +77,7 @@ function crm(p) {
       ...(backendSemDia ? {} : { dia: HOJE, modo: "fila" }),
       total: clientes.length,
       mostrados: clientes.length,
-      foraDaFila: { STOP: 1, NAO_QUER: 1, JA_CHAMADO_HOJE: ligadosHoje.size, ...(comResumo ? { morno_antigo: 7 } : {}) },
+      foraDaFila: { STOP: 1, NAO_QUER: 1, JA_CHAMADO_HOJE: ligadosHoje.size, ...(comResumo ? { sem_viagem_60_dias: 7 } : {}) },
       clientes,
       ...(comResumo ? { resumo: { chamadas: ligadosHoje.size, atendidas: 0, vendasHoje: 0, vendasSemana: 0, meta: 30 }, desde: 0, seguinte: null } : {}),
       quem: "Rita Assistente",
