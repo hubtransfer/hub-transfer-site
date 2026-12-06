@@ -19,6 +19,7 @@ import {
   Hand,
   MapPin,
   Mic,
+  Plane,
   Square,
   Phone,
   PhoneOff,
@@ -30,14 +31,15 @@ import {
 } from "lucide-react";
 import EquipaBotao from "@/components/shared/EquipaBotao";
 import {
-  BANDEIRAS,
   CrmErro,
   META_DIARIA,
   NOMES_LINGUA,
-  TIPOS_VIAGEM,
+  agoraLisboa,
   apagarSessao,
+  bandeiraDoCartao,
   contarChamada,
   dataPt,
+  diaHoraCurto,
   diaMais,
   diaPorExtenso,
   diasDesde,
@@ -56,6 +58,7 @@ import {
   pedirCrm,
   perfil,
   primeiroNome,
+  quandoViagem,
   saudacao,
   telHref,
   textoDias,
@@ -67,13 +70,12 @@ import {
   type RespostaCarrinho,
   type RespostaCliente,
   type RespostaFila,
-  type RespostaNotaVoz,
   type RespostaRegistar,
   type RespostaTranscrever,
   type Sessao,
   notaDeVoz,
 } from "@/lib/crm/crm";
-import { VOZ_MAX_S, audioParaEnviar, podeGravarVoz, relogioTxt, useGravador } from "@/lib/crm/voz";
+import { VOZ_MAX_S, audioParaEnviar, juntarTexto, podeGravarVoz, relogioTxt, useGravador } from "@/lib/crm/voz";
 
 // ── Peças de estilo (as do /login) ──────────────────────────────
 
@@ -278,6 +280,9 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   const [vista, setVista] = useState<"proxima" | "lista">("proxima");
   const [festa, setFesta] = useState<Festa | null>(null);
   const [aMais, setAMais] = useState(false);
+  // 06/12 (2): «Por ligar» e «Feitas» (só hoje). As feitas vêm do backend (toda a equipa) e as gravadas neste aparelho juntam-se logo.
+  const [aba, setAba] = useState<"por-ligar" | "feitas">("por-ligar");
+  const [feitasLocais, setFeitasLocais] = useState<Cartao[]>([]);
   const pedidoAtual = useRef(0);
   const ehHoje = diaSel === null;
   const diaVisto = diaSel || hoje;
@@ -305,7 +310,8 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
           return;
         }
         jaVistos.current = r.clientes?.length || 0;
-        setDados(r);
+        // o «Ver mais» não traz as feitas: um pedido sem elas guarda as que já havia
+        setDados((d) => (r.feitas === undefined && d?.feitas && r.modo !== "dia" ? { ...r, feitas: d.feitas } : r));
       } catch (e) {
         if (n !== pedidoAtual.current) return;
         if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
@@ -355,6 +361,7 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
     setErro("");
     setEscolhido(null);
     setSaltados([]);
+    setAba("por-ligar");
     setDiaSel(novo);
     setVista(novo ? "lista" : "proxima");
     window.scrollTo({ top: 0 });
@@ -376,6 +383,15 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
     return i > 0 ? [ord[i], ...ord.slice(0, i), ...ord.slice(i + 1)] : ord;
   }, [dados, dia.refs, saltados, escolhido, ehHoje]);
 
+  // 06/12 (2): as «Feitas» de hoje — as do backend e as gravadas neste aparelho (a mais recente de cada cliente), da mais recente para trás
+  const feitasHoje = useMemo(() => {
+    // o backend manda (é o registo oficial); as gravadas neste aparelho só enquanto o backend ainda não as trouxe — e só as de hoje
+    const m = new Map<string, Cartao>((dados?.feitas || []).map((c) => [c.ref, c]));
+    const hojeAqui = hojeLisboa();
+    for (const c of feitasLocais) if (!m.has(c.ref) && String(c.ultimaChamada).slice(0, 10) === hojeAqui) m.set(c.ref, c);
+    return [...m.values()].sort((a, b) => String(b.ultimaChamada).localeCompare(String(a.ultimaChamada)));
+  }, [dados?.feitas, feitasLocais]);
+
   const p = dados?.placar ?? dados?.resumo; // 05/12: o resumo do crmFila (a meta de 30 e as chamadas da equipa hoje)
   const feitas = p?.chamadas ?? Math.max(dia.chamadas, Number(dados?.foraDaFila?.JA_CHAMADO_HOJE) || 0);
   const porMostrar = Math.max(0, (dados?.total || 0) - (dados?.mostrados || 0));
@@ -388,6 +404,11 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
       novo = contarChamada(c.ref, resultado, hoje);
       setDia(novo);
       setSemana(vendasSemana(hoje));
+      // 06/12 (2): passa logo para as «Feitas», com a hora e o resultado
+      setFeitasLocais((f) => [
+        ...f.filter((x) => x.ref !== c.ref),
+        { ...c, ultimaChamada: agoraLisboa(), resultadoChamada: resultado, chamadaPor: primeiroNome(sessao.nome), etiqueta: r.etiqueta || c.etiqueta },
+      ]);
     } else if (ehHoje) {
       setSaltados((s) => [...s.filter((x) => x !== c.ref), c.ref]); // ensaio: nada gravado, vai para o fim
     }
@@ -471,6 +492,35 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
 
       {ehHoje && <Progresso feitas={feitas} meta={meta} {...contadores} pronto={!!dados} />}
 
+      {ehHoje && dados && (
+        <div role="tablist" aria-label="Chamadas de hoje" data-testid="abas" className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--linha)] bg-[var(--cartao)] p-1.5">
+          {(
+            [
+              { id: "por-ligar", t: "Por ligar", n: fila.length + porMostrar },
+              { id: "feitas", t: "Feitas", n: feitasHoje.length },
+            ] as const
+          ).map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              role="tab"
+              data-testid={`aba-${a.id}`}
+              aria-selected={aba === a.id}
+              onClick={() => {
+                setAba(a.id);
+                if (a.id === "feitas" && vista === "lista") fecharLista();
+                window.scrollTo({ top: 0 });
+              }}
+              className={`h-10 cursor-pointer rounded-lg text-[15px] font-semibold ${aba === a.id ? "bg-[var(--ouro)] text-[#0a0a0a]" : "text-[var(--fraco)] hover:text-[var(--texto)]"}`}
+            >
+              {a.t} <span className="crm-mono text-sm opacity-80">({a.n})</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {ehHoje && dados && aba === "feitas" && <Feitas feitas={feitasHoje} hoje={hoje} />}
+
       {erro && (
         <div role="alert" data-testid="erro-fila" className={`${CARTAO} flex flex-col items-start gap-3 border-[#C06060]/30 p-4 text-sm text-[var(--erro)]`}>
           {erro}
@@ -487,13 +537,13 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
         </div>
       )}
 
-      {dados && vista === "lista" && (
+      {dados && vista === "lista" && !(ehHoje && aba === "feitas") && (
         <Lista
           fila={fila}
           hoje={hoje}
           ehHoje={ehHoje}
           titulo={
-            (ehHoje ? "Por ligar hoje" : `Viagens concluídas · ${nomeDia(diaVisto, hoje)}`) + ` (${fila.length}${haMais ? ` de ${dados.total}` : ""})`
+            (ehHoje ? "Por ligar" : `Viagens concluídas · ${nomeDia(diaVisto, hoje)}`) + ` (${fila.length}${haMais ? ` de ${dados.total}` : ""})`
           }
           foraDaFila={dados.foraDaFila}
           haMais={haMais}
@@ -504,7 +554,7 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
         />
       )}
 
-      {dados && vista === "proxima" && (
+      {dados && vista === "proxima" && !(ehHoje && aba === "feitas") && (
         <>
           {!ehHoje && (
             <button type="button" data-testid="voltar-lista" onClick={voltarALista} className={`${BOTAO_PEQUENO} self-start`}>
@@ -521,7 +571,10 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
           ) : (
             <div data-testid="fila-vazia" className={`${CARTAO} flex flex-col items-center gap-2 p-8 text-center`}>
               <p className="text-lg font-semibold">Não há mais ninguém para ligar hoje</p>
-              <p className="text-sm text-[var(--fraco)]">Bom trabalho. Se entrar alguém novo, aparece aqui.</p>
+              <p className="text-sm text-[var(--fraco)]">
+                Bom trabalho. Cada cliente entra 1h30 depois da viagem (das 10:00 às 20:30).
+                {dados.porEntrar ? ` Ainda faltam entrar ${dados.porEntrar}.` : " Se entrar alguém novo, aparece aqui."}
+              </p>
               <button type="button" data-testid="procurar" onClick={() => carregar(false, true)} disabled={aCarregar || aMais} className={`${BOTAO_LINHA} mt-3`}>
                 {aCarregar || aMais ? "A procurar…" : "Procurar outra vez"}
               </button>
@@ -714,30 +767,43 @@ function Temperatura({ etiqueta }: { etiqueta: string }) {
 
 function Estrelas({ n }: { n: number }) {
   return (
-    <span data-testid="estrelas" role="img" aria-label={`${n} de 5 estrelas`} className="tracking-wider text-[var(--ouro)]">
+    <span data-testid="estrelas" role="img" aria-label={`${n} de 5 estrelas`} className="text-xl leading-none tracking-wider text-[var(--ouro)]">
       {"★".repeat(n)}
       <span className="text-[#3a3a3a]">{"★".repeat(Math.max(0, 5 - n))}</span>
     </span>
   );
 }
 
-function TipoViagem({ tipo }: { tipo?: string }) {
-  if (!tipo) return null;
-  const Icone = tipo === "CHEGADA" ? PlaneLanding : tipo === "PARTIDA" ? PlaneTakeoff : MapPin;
+/** 06/12 (2): a viagem bem visível — «Chegou hoje 14:20» / «Partiu ontem 21:10». */
+function QuandoViagem({ c, hoje, grande = false }: { c: Cartao; hoje: string; grande?: boolean }) {
+  const t = quandoViagem(c, hoje);
+  if (!t) return null;
+  const Icone = c.tipoViagem === "CHEGADA" ? PlaneLanding : c.tipoViagem === "PARTIDA" ? PlaneTakeoff : MapPin;
   return (
-    <span data-testid="tipo-viagem" className="inline-flex items-center gap-1">
-      <Icone aria-hidden className="size-4 text-[var(--fraco)]" />
-      {TIPOS_VIAGEM[tipo] || tipo}
-    </span>
+    <p data-testid="quando-viagem" className={`flex items-center gap-1.5 font-semibold text-[var(--texto)] ${grande ? "text-lg" : "text-[15px]"}`}>
+      <Icone aria-hidden className={`${grande ? "size-5" : "size-4"} shrink-0 text-[var(--ouro)]`} />
+      {t}
+    </p>
   );
 }
 
-/** As linhas de factos: estrelas + novo, o motivo, o tipo e a data. */
-function Factos({ c }: { c: Cartao }) {
-  const nota = typeof c.nota === "number" && c.nota > 0 ? c.nota : null;
-  const quando = dataPt(c.viagemEm || c.ultimaViagem);
+/** 06/12 (2): a volta ao aeroporto já reservada. */
+function VoltaReservada({ c }: { c: Cartao }) {
+  if (!c.voltaEm) return null;
   return (
-    <div className="flex flex-col gap-1.5 text-sm">
+    <p data-testid="volta-reservada" className="inline-flex w-fit items-center gap-1.5 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-2 py-1 text-sm font-medium text-emerald-300">
+      <Plane aria-hidden className="size-4" />
+      Volta já reservada · {diaHoraCurto(c.voltaEm)}
+    </p>
+  );
+}
+
+/** As linhas de factos: a viagem (bem visível), as estrelas + novo, o motivo (nota < 5) e a volta já reservada. */
+function Factos({ c, hoje, grande = false }: { c: Cartao; hoje: string; grande?: boolean }) {
+  const nota = typeof c.nota === "number" && c.nota > 0 ? c.nota : null;
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <QuandoViagem c={c} hoje={hoje} grande={grande} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {nota ? <Estrelas n={nota} /> : <span className="text-[var(--dim)]">Sem avaliação</span>}
         {c.novo && (
@@ -746,16 +812,25 @@ function Factos({ c }: { c: Cartao }) {
           </span>
         )}
       </div>
-      {nota && nota < 5 && c.motivo && (
-        <p data-testid="motivo-cliente" className="text-[var(--texto)]">
-          <span className="text-[var(--fraco)]">Motivo: </span>«{c.motivo}»
+      {nota && nota < 5 && (
+        <p data-testid="motivo-cliente" className="rounded-lg border-l-2 border-orange-400/70 bg-orange-500/10 px-3 py-2 text-[15px] text-[var(--texto)]">
+          <span className="font-semibold text-orange-300">Motivo: </span>
+          {c.motivo ? `«${c.motivo}»` : <span className="text-[var(--fraco)]">não ficou registado</span>}
         </p>
       )}
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--fraco)]">
-        <TipoViagem tipo={c.tipoViagem} />
-        {quando && <span data-testid="data-viagem">{quando}</span>}
-      </p>
+      <VoltaReservada c={c} />
     </div>
+  );
+}
+
+/** A bandeira (do país do telefone) e a língua. */
+function PaisLingua({ c }: { c: Cartao }) {
+  const { bandeira, pais } = bandeiraDoCartao(c);
+  return (
+    <span data-testid="pais-lingua" className="inline-flex items-center gap-1.5">
+      <span aria-hidden>{bandeira}</span>
+      {pais ? `${pais} · ` : ""}Fala {(NOMES_LINGUA[c.lingua] || String(c.lingua || "—")).toLowerCase()}
+    </span>
   );
 }
 
@@ -795,8 +870,6 @@ function ProximaChamada({
   const chave = fraseChave(c);
   const resultadosRef = useRef<HTMLElement>(null);
   const dias = textoDias(diasDesde(c.ultimaViagem, hoje));
-  // 06/12: uma nota por voz gravada (no cartão ou com a chamada) volta a ler o «O que já aconteceu»
-  const [versaoHist, setVersaoHist] = useState(0);
 
   return (
     <article data-testid="proxima" data-ref={c.ref} className="crm-cartao-entra flex flex-col gap-3">
@@ -810,15 +883,14 @@ function ProximaChamada({
             {nome || "Cliente sem nome"}
           </h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-[var(--fraco)]">
-            <span aria-hidden>{BANDEIRAS[c.lingua] || "🌐"}</span>
-            Fala {(NOMES_LINGUA[c.lingua] || String(c.lingua || "—")).toLowerCase()}
+            <PaisLingua c={c} />
             <span aria-hidden>·</span>
             <span data-testid="etiqueta">
               {pf.titulo} — {pf.accao}
             </span>
           </p>
         </div>
-        <Factos c={c} />
+        <Factos c={c} hoje={hoje} grande />
         <ul className="flex flex-col gap-1 text-sm text-[var(--fraco)]" data-testid="factos">
           {dias && (
             <li>
@@ -844,7 +916,6 @@ function ProximaChamada({
           }}
         />
         {!telHref(c.telefone) && <p className="text-sm text-[var(--fraco)]">Sem número. Registe «Número errado».</p>}
-        <NotaVoz refCliente={c.ref} pedir={pedir} modo="cartao" onGravada={() => setVersaoHist((v) => v + 1)} />
       </div>
 
       <section data-testid="guiao" className={`${CARTAO} p-4 sm:p-5`} aria-labelledby="t-guiao">
@@ -863,7 +934,7 @@ function ProximaChamada({
         </ol>
         <div data-testid="frase-chave" lang={chave.lang} className="mt-4 rounded-lg border-l-2 border-[var(--ouro)] bg-[var(--ouro-suave)] px-4 py-3">
           <p lang="pt-PT" className="text-xs text-[var(--fraco)]">
-            {BANDEIRAS[chave.lingua]} A frase-chave, em {(NOMES_LINGUA[chave.lingua] || chave.lingua).toLowerCase()}
+            A frase-chave, em {(NOMES_LINGUA[chave.lingua] || chave.lingua).toLowerCase()}
           </p>
           <p className="mt-1 text-base leading-snug font-medium">
             {chave.ola} {chave.frase}
@@ -883,7 +954,7 @@ function ProximaChamada({
         nome={nome}
       />
 
-      <Historico refCliente={c.ref} pedir={pedir} versao={versaoHist} />
+      <Historico refCliente={c.ref} pedir={pedir} />
     </article>
   );
 }
@@ -917,8 +988,7 @@ function Registar({
   const [motivo, setMotivo] = useState("");
   const [aceitaLink, setAceitaLink] = useState(false);
   const [nota, setNota] = useState("");
-  const [comNota, setComNota] = useState(false);
-  const [notaVoz, setNotaVoz] = useState("");
+  const [usouVoz, setUsouVoz] = useState(false);
   const [vozOcupada, setVozOcupada] = useState(false);
   const [aEnviar, setAEnviar] = useState(false);
   const [erro, setErro] = useState("");
@@ -941,8 +1011,12 @@ function Registar({
     const corpo: Record<string, unknown> = { action: "crmRegistar", ref: c.ref, resultado };
     if (resultado === "LIGAR_DEPOIS") corpo.ligarEm = ligarEm;
     if (produto && falaProduto) corpo.produto = produto;
-    if (nota.trim()) corpo.nota = nota.trim();
-    if (notaVoz.trim()) corpo.notaVoz = notaVoz.trim();
+    // 06/12 (2): uma caixa só. Escrita e curta → a nota da chamada; ditada (ou mais de 300 caracteres) → a nota por voz do diário
+    const texto = nota.trim();
+    if (texto) {
+      if (usouVoz || texto.length > 300) corpo.notaVoz = texto;
+      else corpo.nota = texto;
+    }
     if (atendeu && avaliacao) {
       corpo.avaliacao = avaliacao;
       if (avaliacao < 5 && motivo.trim()) corpo.motivo = motivo.trim();
@@ -1112,33 +1186,26 @@ function Registar({
             </fieldset>
           )}
 
-          {comNota ? (
-            <label className="flex flex-col gap-1.5">
-              <span className="text-sm font-semibold">Nota</span>
-              <textarea
-                data-testid="nota"
-                value={nota}
-                maxLength={300}
-                onChange={(e) => setNota(e.target.value)}
-                rows={3}
-                placeholder="O que ficou combinado…"
-                className={`${CAMPO} py-2`}
-              />
-            </label>
-          ) : (
-            <button type="button" data-testid="abrir-nota" onClick={() => setComNota(true)} className="h-9 cursor-pointer self-start text-sm font-medium text-[var(--ouro)] hover:underline">
-              + Escrever uma nota
-            </button>
-          )}
+        </div>
+      )}
 
-          <NotaVoz refCliente={c.ref} pedir={pedir} modo="chamada" onTexto={setNotaVoz} onOcupada={setVozOcupada} />
+      {/* 06/12 (2): a nota — sempre visível; o microfone dentro da caixa (o texto ditado junta-se ao escrito) */}
+      <NotaCaixa
+        valor={nota}
+        onValor={setNota}
+        refCliente={c.ref}
+        pedir={pedir}
+        onDitado={() => setUsouVoz(true)}
+        onOcupada={setVozOcupada}
+      />
 
+      {resultado && (
+        <div className="mt-4 flex flex-col gap-3">
           {erro && (
             <p role="alert" data-testid="erro-registar" className="text-sm text-[var(--erro)]">
               {erro}
             </p>
           )}
-
           <button type="button" data-testid="gravar" disabled={!podeEnviar} onClick={enviar} className={`${BOTAO_OURO} h-12 w-full font-bold`}>
             {aEnviar ? "A gravar…" : "Gravar e seguir"}
           </button>
@@ -1148,75 +1215,73 @@ function Registar({
   );
 }
 
-// ── A nota por voz (06/12) ───────────────────────────────────────
-// A assistente dita o resumo DEPOIS de desligar (a chamada com o cliente nunca é gravada). O áudio vai ao backend, a Gemini
-// transcreve-o na língua em que ela falou, e o texto volta para ela confirmar ou corrigir ANTES de gravar.
-// «cartao»: grava logo no diário (crmNotaVoz). «chamada»: o texto segue com o «Gravar e seguir» (crmRegistar, notaVoz).
-// Em ensaio nada é gravado.
+// ── A nota (06/12, 2): uma caixa de texto sempre visível, com o microfone dentro ─────────
+// A assistente escreve, ou carrega no microfone e dita o resumo DEPOIS de desligar (a chamada com o cliente nunca é gravada).
+// Até 5 minutos: o áudio vai em partes de 90 s (o limite da Vercel é 4,5 MB por pedido), a Gemini transcreve cada uma na língua em
+// que ela falou, e o texto junta-se ao que já estava escrito — para ela ler e corrigir antes do «Gravar e seguir». Nada se grava antes.
 
-type FaseVoz = "inicio" | "a-transcrever" | "rever" | "a-guardar" | "feito";
-
-function NotaVoz({
+function NotaCaixa({
+  valor,
+  onValor,
   refCliente,
   pedir,
-  modo,
-  onTexto,
+  onDitado,
   onOcupada,
-  onGravada,
 }: {
+  valor: string;
+  onValor: (t: string) => void;
   refCliente: string;
   pedir: Pedir;
-  modo: "cartao" | "chamada";
-  onTexto?: (t: string) => void;
+  onDitado?: () => void;
   onOcupada?: (b: boolean) => void;
-  onGravada?: () => void;
 }) {
-  const [fase, setFase] = useState<FaseVoz>("inicio");
-  const [texto, setTexto] = useState("");
+  const [aTranscrever, setATranscrever] = useState<{ feitas: number; total: number } | null>(null);
   const [erro, setErro] = useState("");
-  const [ensaio, setEnsaio] = useState(false);
   const [pode] = useState(podeGravarVoz);
+  const atual = useRef(valor);
+  useEffect(() => {
+    atual.current = valor;
+  }, [valor]);
 
   const g = useGravador(async (blob) => {
-    if (!blob) {
-      setFase("inicio");
-      return;
-    }
-    setFase("a-transcrever");
+    if (!blob) return;
     try {
       const a = await audioParaEnviar(blob);
       if (a.segundos !== null && a.segundos < 1) {
         setErro("A gravação ficou muito curta. Carregue no microfone e fale.");
-        setFase("inicio");
         return;
       }
-      const r = await pedir<RespostaTranscrever>({ action: "crmTranscrever", ref: refCliente, audio: a.audio, mime: a.mime });
-      const t = String(r.texto || "").trim();
+      setATranscrever({ feitas: 0, total: a.partes.length });
+      // as partes vão ao mesmo tempo; os textos juntam-se pela ordem em que foram ditas
+      const textos = await Promise.all(
+        a.partes.map(async (x) => {
+          const r = await pedir<RespostaTranscrever>({ action: "crmTranscrever", ref: refCliente, audio: x.audio, mime: x.mime });
+          setATranscrever((t) => (t ? { ...t, feitas: t.feitas + 1 } : t));
+          return String(r.texto || "").trim();
+        }),
+      );
+      const t = textos.filter(Boolean).join(" ");
       if (!t) {
         setErro("Não se percebeu nada. Grave outra vez, mais perto do telemóvel.");
-        setFase("inicio");
         return;
       }
-      setTexto(t);
-      onTexto?.(t);
-      setFase("rever");
+      onValor(juntarTexto(atual.current, t));
+      onDitado?.();
     } catch (e) {
       if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Não foi possível ler a gravação. Tente outra vez ou escreva a nota.");
-      setFase("inicio");
+    } finally {
+      setATranscrever(null);
     }
   });
 
   const aGravar = g.estado === "a-gravar";
-  const ocupada = aGravar || fase === "a-transcrever" || fase === "a-guardar";
+  const ocupada = aGravar || !!aTranscrever;
   useEffect(() => {
     onOcupada?.(ocupada);
   }, [ocupada, onOcupada]);
 
-  if (!pode) return null;
-
   const comecar = async () => {
     setErro("");
-    setEnsaio(false);
     try {
       await g.comecar();
     } catch (e) {
@@ -1231,98 +1296,56 @@ function NotaVoz({
     }
   };
 
-  const descartar = () => {
-    setTexto("");
-    onTexto?.("");
-    setErro("");
-    setFase("inicio");
-  };
-
-  const guardar = async () => {
-    const t = texto.trim();
-    if (!t || fase === "a-guardar") return;
-    setFase("a-guardar");
-    setErro("");
-    try {
-      const r = await pedir<RespostaNotaVoz>({ action: "crmNotaVoz", ref: refCliente, texto: t });
-      setEnsaio(r.ensaio === true);
-      setTexto("");
-      setFase("feito");
-      onGravada?.();
-    } catch (e) {
-      if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
-      setFase("rever");
-    }
-  };
-
-  const CAIXA = modo === "cartao" ? "border-t border-[var(--linha)] pt-4" : "";
-
   return (
-    <div data-testid={`nota-voz-${modo}`} className={`flex flex-col gap-2 ${CAIXA}`}>
+    <div data-testid="nota-caixa" className="mt-4 flex flex-col gap-1.5 border-t border-[var(--linha)] pt-4">
+      <label htmlFor={`nota-${refCliente}`} className="text-sm font-semibold">
+        Nota
+      </label>
+      <div className="relative">
+        <textarea
+          id={`nota-${refCliente}`}
+          data-testid="nota"
+          value={valor}
+          maxLength={4000}
+          onChange={(e) => onValor(e.target.value)}
+          rows={4}
+          readOnly={!!aTranscrever}
+          placeholder={pode ? "Escreva, ou carregue no microfone e dite o resumo…" : "O que ficou combinado…"}
+          className="w-full rounded-lg border border-[var(--linha)] bg-white/[0.06] py-2 pr-14 pl-3 text-base text-[var(--texto)] placeholder:text-[#666] focus:border-[var(--ouro)] focus:outline-none"
+        />
+        {pode && (
+          <button
+            type="button"
+            data-testid={aGravar ? "voz-parar" : "voz-gravar-audio"}
+            aria-label={aGravar ? "Parar a gravação" : "Ditar a nota"}
+            onClick={aGravar ? g.parar : comecar}
+            disabled={!!aTranscrever}
+            className={`absolute right-2 bottom-3 flex size-10 cursor-pointer items-center justify-center rounded-full transition disabled:cursor-wait disabled:opacity-50 ${
+              aGravar ? "bg-red-500 text-white" : "bg-[var(--ouro)] text-[#0a0a0a] hover:bg-[var(--ouro-hover)]"
+            }`}
+          >
+            {aGravar ? <Square aria-hidden className="size-4 fill-current" /> : <Mic aria-hidden className="size-5" />}
+          </button>
+        )}
+      </div>
       {aGravar ? (
-        <div className="flex flex-wrap items-center gap-3" role="status" aria-live="polite">
-          <span className="flex items-center gap-2 text-sm font-semibold">
+        <p className="flex flex-wrap items-center gap-3 text-sm" role="status" aria-live="polite" data-testid="voz-a-gravar">
+          <span className="flex items-center gap-2 font-semibold">
             <span aria-hidden className="size-2.5 animate-pulse rounded-full bg-red-500" />
             A gravar <span className="crm-mono">{relogioTxt(g.segundos)}</span>
             <span className="font-normal text-[var(--dim)]">/ {relogioTxt(VOZ_MAX_S)}</span>
           </span>
-          <button type="button" data-testid="voz-parar" onClick={g.parar} className={`${BOTAO_OURO} h-9 px-3 text-sm`}>
-            <Square aria-hidden className="size-3.5 fill-current" />
-            Parar
-          </button>
-          <button type="button" data-testid="voz-cancelar" onClick={g.cancelar} className="h-9 cursor-pointer text-sm text-[var(--fraco)] hover:underline">
+          <button type="button" data-testid="voz-cancelar" onClick={g.cancelar} className="h-8 cursor-pointer text-[var(--fraco)] hover:underline">
             Cancelar
           </button>
-        </div>
-      ) : fase === "a-transcrever" ? (
-        <p role="status" data-testid="voz-a-transcrever" className="flex items-center gap-2 text-sm text-[var(--fraco)]">
-          <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />A transcrever…
         </p>
-      ) : fase === "rever" || fase === "a-guardar" ? (
-        <label className="flex flex-col gap-1.5">
-          <span className="flex items-center gap-1.5 text-sm font-semibold">
-            <Mic aria-hidden className="size-4 text-[var(--ouro)]" />
-            Nota por voz — confirme ou corrija o texto
-          </span>
-          <textarea
-            data-testid="voz-texto"
-            value={texto}
-            maxLength={1000}
-            rows={4}
-            onChange={(e) => {
-              setTexto(e.target.value);
-              onTexto?.(e.target.value);
-            }}
-            className="w-full rounded-lg border border-[var(--linha)] bg-white/[0.06] px-3 py-2 text-base text-[var(--texto)] focus:border-[var(--ouro)] focus:outline-none"
-          />
-          <span className="flex flex-wrap items-center gap-2">
-            {modo === "cartao" ? (
-              <button type="button" data-testid="voz-gravar" disabled={!texto.trim() || fase === "a-guardar"} onClick={guardar} className={`${BOTAO_OURO} h-9 px-3 text-sm`}>
-                {fase === "a-guardar" ? "A gravar…" : "Gravar no diário"}
-              </button>
-            ) : (
-              <span className="text-xs text-[var(--fraco)]">Vai para o diário com «Gravar e seguir».</span>
-            )}
-            <button type="button" data-testid="voz-descartar" disabled={fase === "a-guardar"} onClick={descartar} className="h-9 cursor-pointer px-1 text-sm text-[var(--fraco)] hover:underline">
-              Descartar
-            </button>
-          </span>
-        </label>
+      ) : aTranscrever ? (
+        <p role="status" data-testid="voz-a-transcrever" className="flex items-center gap-2 text-sm text-[var(--fraco)]">
+          <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />
+          A transcrever{aTranscrever.total > 1 ? ` (${aTranscrever.feitas} de ${aTranscrever.total} partes)` : ""}…
+        </p>
       ) : (
-        <div className="flex flex-col gap-1.5">
-          {fase === "feito" && (
-            <p role="status" data-testid="voz-feito" className="text-sm font-medium text-[var(--ouro)]">
-              {ensaio ? "Ensaio: a nota por voz não foi gravada." : "Nota por voz gravada no diário."}
-            </p>
-          )}
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <button type="button" data-testid="voz-gravar-audio" onClick={comecar} className={`${BOTAO_PEQUENO} self-start`}>
-              <Mic aria-hidden className="size-4" />
-              {fase === "feito" ? "Outra nota por voz" : "Nota por voz"}
-            </button>
-            <span className="text-xs text-[var(--dim)]">Dite o resumo depois de desligar. A chamada não é gravada.</span>
-          </span>
-        </div>
+        pode && <p className="text-xs text-[var(--dim)]">Dite o resumo depois de desligar (até 5 min). A chamada não é gravada.</p>
       )}
       {erro && (
         <p role="alert" data-testid="voz-erro" className="text-sm text-[var(--erro)]">
@@ -1469,14 +1492,14 @@ function Lista({
               <div className="flex items-start justify-between gap-3">
                 <button type="button" data-testid="abrir-cliente" onClick={() => onEscolher(c.ref)} className="min-w-0 cursor-pointer text-left">
                   <span className="block truncate text-base font-semibold hover:text-[var(--ouro)]">
-                    {nome} <span aria-hidden>{BANDEIRAS[c.lingua] || "🌐"}</span>
+                    {nome} <span aria-hidden>{bandeiraDoCartao(c).bandeira}</span>
                   </span>
                   {ehHoje && i === 0 && <span className="text-xs text-[var(--fraco)]">a seguir</span>}
                 </button>
                 <Temperatura etiqueta={c.etiqueta} />
               </div>
               <div className="mt-2 flex items-end justify-between gap-3">
-                <Factos c={c} />
+                <Factos c={c} hoje={hoje} />
                 <BotaoLigar c={c} onClick={() => onEscolher(c.ref)} />
               </div>
               {!ehHoje && c.ultimaChamada && (
@@ -1499,6 +1522,46 @@ function Lista({
         <p className="px-1 text-xs text-[var(--dim)]">
           Fora da lista: {fora.map(([k, n]) => `${n} ${FORA[k] || k.toLowerCase().replace(/_/g, " ")}`).join(", ")}
         </p>
+      )}
+    </section>
+  );
+}
+
+// ── As «Feitas» de hoje (06/12, 2) ───────────────────────────────
+
+function Feitas({ feitas, hoje }: { feitas: Cartao[]; hoje: string }) {
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="t-feitas" data-testid="feitas">
+      <h1 id="t-feitas" className="text-lg font-semibold tracking-tight">
+        Feitas hoje ({feitas.length})
+      </h1>
+      {feitas.length === 0 ? (
+        <p data-testid="feitas-vazia" className={`${CARTAO} p-6 text-center text-sm text-[var(--fraco)]`}>
+          Ainda não há chamadas gravadas hoje.
+        </p>
+      ) : (
+        <ol className="flex flex-col gap-2.5">
+          {feitas.map((c) => (
+            <li key={c.ref} data-testid="item-feita" data-ref={c.ref} className={`${CARTAO} p-4`}>
+              <div className="flex items-start justify-between gap-3">
+                <p className="min-w-0 truncate text-base font-semibold">
+                  {primeiroNome(c.nome) || "Cliente sem nome"} <span aria-hidden>{bandeiraDoCartao(c).bandeira}</span>
+                </p>
+                <Temperatura etiqueta={c.etiqueta} />
+              </div>
+              <p data-testid="feita-resultado" className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[15px]">
+                <Check aria-hidden className="size-4 text-[var(--ouro)]" />
+                <span className="crm-mono font-semibold">{String(c.ultimaChamada).slice(11, 16)}</span>
+                <span className="font-semibold">{textoResultado(c.resultadoChamada)}</span>
+                {c.chamadaPor && <span className="text-sm text-[var(--fraco)]">· {c.chamadaPor}</span>}
+              </p>
+              <div className="mt-2 flex items-end justify-between gap-3">
+                <Factos c={c} hoje={hoje} />
+                <BotaoLigar c={c} rotulo="Ligar outra vez" />
+              </div>
+            </li>
+          ))}
+        </ol>
       )}
     </section>
   );

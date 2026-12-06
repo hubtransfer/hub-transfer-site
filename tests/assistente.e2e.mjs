@@ -26,6 +26,7 @@ const HOJE = "2026-11-27";
 let falhas = 0;
 const recebidos = [];
 const ligadosHoje = new Set(); // como o verdadeiro: quem já foi ligado hoje sai da fila
+const feitasBack = new Map(); // 06/12 (2): as «Feitas» de hoje (ref → {quando, resultado}), como o crmFila verdadeiro as manda
 const notasVoz = []; // 06/12: as notas por voz gravadas (fora do ensaio) — voltam no «O que já aconteceu»
 const TRANSCRITO = "Quer mesa no sábado para dois, perto do hotel.";
 
@@ -39,7 +40,7 @@ const CLIENTES = [
   { ref: "C-0102", nome: "James Whitaker", lingua: "EN", telefone: "447700900102", viagens: 1, ultimaViagem: "2026-11-24 18:10", canal: "OPERADORA", tipoViagem: "PARTIDA", viagemEm: "2026-11-24 18:10", novo: true, etiqueta: "RECUPERAR", nota: 3, notaEm: "2026-11-24 21:00", motivo: "o atraso na recolha", produtos: [], ultimasOfertas: [{ produto: "MESA", em: "2026-11-24 19:00", resultado: "sem resposta" }], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
   // 06/12: uma palavra só na ficha (pode ser o apelido) → o backend manda nomeFrase vazio: a frase-chave sai sem nome
   { ref: "C-0103", nome: "Lucía", nomeFrase: "", lingua: "ES", telefone: "34600000103", viagens: 2, ultimaViagem: "2026-11-23 07:15", canal: "DIRECTO", etiqueta: "AVALIAR_CHAMADA", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
-  { ref: "C-0104", nome: "", lingua: "FR", telefone: "33600000104", viagens: 1, ultimaViagem: "2026-11-20", canal: "DIRECTO", etiqueta: "MORNO", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente: null } },
+  { ref: "C-0104", nome: "", lingua: "FR", telefone: "33600000104", viagens: 1, ultimaViagem: "2026-11-20", voltaEm: "2026-11-30 07:15", canal: "DIRECTO", etiqueta: "MORNO", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente: null } },
 ];
 // as viagens concluídas ontem (26/11): o que o crmFila devolve com dia=2026-11-26
 const CLIENTES_ONTEM = [
@@ -74,9 +75,14 @@ function crm(p) {
       return { ok: true, hoje: HOJE, dia: p.dia, modo: "dia", ...pagina(doDia, p), foraDaFila: {}, quem: "Rita Assistente" };
     }
     const clientes = CLIENTES.filter((c) => !ligadosHoje.has(c.ref));
+    const feitas = Number(p.desde) > 0 ? undefined : [...feitasBack.entries()]
+      .map(([ref, f]) => ({ ...[...CLIENTES, ...CLIENTES_ONTEM].find((c) => c.ref === ref), ultimaChamada: f.quando, resultadoChamada: f.resultado, chamadaPor: "Rita" }))
+      .sort((a, b) => b.ultimaChamada.localeCompare(a.ultimaChamada));
     return {
       ok: true,
       hoje: HOJE,
+      ...(feitas ? { feitas } : {}),
+      porEntrar: 2,
       ...(backendSemDia ? {} : { dia: HOJE, modo: "fila" }),
       total: clientes.length,
       mostrados: clientes.length,
@@ -115,6 +121,7 @@ function crm(p) {
     const link = p.avaliacao === 5 && p.aceitaLink ? { ok: true, motivo: "na fila" } : null;
     if (modo === "ensaio") return { ok: true, ensaio: true, gravaria: { ficha: {}, eventos: ["CHAMADA"], link: !!link }, etiqueta, avisos: [] };
     ligadosHoje.add(c.ref);
+    feitasBack.set(c.ref, { quando: `${HOJE} 10:${String(10 + feitasBack.size).padStart(2, "0")}`, resultado: p.resultado });
     return { ok: true, etiqueta, link, avisos: [] };
   }
   if (p.action === "crmTranscrever") {
@@ -256,8 +263,8 @@ test("a página e a rota nunca são indexadas; a rota só aceita as acções do 
   const n = recebidos.length;
   await fetch(`${BASE}/api/assistente`, { method: "POST", body: "não é json" });
   assert.equal(recebidos.length, n, "nada chega ao backend");
-  // 06/12: só o crmTranscrever (o áudio) pode passar dos 8 kB
-  const grande = await fetch(`${BASE}/api/assistente`, { method: "POST", body: JSON.stringify({ action: "crmNotaVoz", cracha: CRACHA, ref: "C-0101", texto: "x".repeat(9000) }) });
+  // 06/12: só o crmTranscrever (o áudio) pode passar dos 16 kB (06/12, 2: a nota ditada de 5 min cabe nos 16 kB)
+  const grande = await fetch(`${BASE}/api/assistente`, { method: "POST", body: JSON.stringify({ action: "crmNotaVoz", cracha: CRACHA, ref: "C-0101", texto: "x".repeat(17000) }) });
   assert.equal(grande.status, 400);
   const audio = await fetch(`${BASE}/api/assistente`, { method: "POST", body: JSON.stringify({ action: "crmTranscrever", cracha: CRACHA, ref: "C-0101", mime: "audio/wav", audio: "UklGR" + "A".repeat(20000) }) });
   assert.equal((await audio.json()).texto, TRANSCRITO);
@@ -274,6 +281,7 @@ for (const ecra of ECRAS) {
       modo = "ligado";
       falhas = 0;
       ligadosHoje.clear();
+      feitasBack.clear();
 
       await t.test("entrada: código errado, depois certo", async () => {
         await page.goto(`${BASE}/assistente`);
@@ -320,15 +328,16 @@ for (const ecra of ECRAS) {
         assert.equal(limpo(await c.getByTestId("etiqueta").innerText()), "Gostou muito — agradecer e propor");
         assert.equal(await c.getByTestId("temperatura").innerText(), "QUENTE");
         assert.equal(await c.getByTestId("estrelas").getAttribute("aria-label"), "5 de 5 estrelas");
-        assert.equal(limpo(await c.getByTestId("tipo-viagem").innerText()), "Chegada");
-        assert.equal(await c.getByTestId("data-viagem").innerText(), "25/11/2026 09:40");
+        // 06/12 (2): a viagem bem visível
+        assert.equal(limpo(await c.getByTestId("quando-viagem").innerText()), "Chegou anteontem 09:40");
         assert.equal(await c.getByTestId("cliente-novo").count(), 0, "3 viagens: não é cliente novo");
         // o dia escolhido sempre visível: hoje
         assert.match(limpo(await page.getByTestId("dia-atual").innerText()), /^sexta-feira, 27 de novembro$/i);
         assert.equal(await page.getByTestId("dia-hoje").getAttribute("aria-pressed"), "true");
         assert.equal(ultimo("crmFila").dia, undefined, "hoje: a fila, sem dia");
         const txt = await c.innerText();
-        assert.match(txt, /Fala português/);
+        // 06/12 (2): a bandeira é a do PAÍS do telefone (+351), e a língua a do backend
+        assert.match(limpo(await c.getByTestId("pais-lingua").innerText()), /^🇵🇹 Portugal · Fala português$/);
         assert.match(txt, /Viajou há 2 dias · 3 viagens connosco/);
         assert.match(txt, /Já comprou: Transfer/);
         assert.match(txt, /Agradeça as 5 estrelas\./);
@@ -363,8 +372,8 @@ for (const ecra of ECRAS) {
         const james = page.locator('[data-testid="item-lista"][data-ref="C-0102"]');
         assert.equal(await james.getByTestId("estrelas").getAttribute("aria-label"), "3 de 5 estrelas");
         assert.equal(limpo(await james.getByTestId("motivo-cliente").innerText()), "Motivo: «o atraso na recolha»");
-        assert.equal(limpo(await james.getByTestId("tipo-viagem").innerText()), "Partida");
-        assert.equal(await james.getByTestId("data-viagem").innerText(), "24/11/2026 18:10");
+        assert.equal(limpo(await james.getByTestId("quando-viagem").innerText()), "Partiu a 24/11 18:10");
+        assert.match(await james.innerText(), /🇬🇧/, "a bandeira do país do telefone (+44)");
         assert.equal(await james.getByTestId("cliente-novo").innerText(), "Cliente novo");
         assert.equal(await james.getByTestId("ligar").getAttribute("href"), "tel:+447700900102");
         assert.equal(await page.locator('[data-testid="item-lista"][data-ref="C-0101"]').getByTestId("motivo-cliente").count(), 0, "5 estrelas: sem motivo");
@@ -376,6 +385,8 @@ for (const ecra of ECRAS) {
 
         await escolherNaLista(page, "C-0102");
         assert.equal(await page.getByTestId("nome").innerText(), "James");
+        assert.equal(limpo(await page.getByTestId("pais-lingua").innerText()), "🇬🇧 Reino Unido · Fala inglês");
+        assert.equal(await page.getByTestId("volta-reservada").count(), 0);
         assert.match(await page.getByTestId("guiao").innerText(), /Peça desculpa por «o atraso na recolha»\./);
         assert.match(await page.getByTestId("frase-chave").innerText(), /Hello James, this is HUB Transfer\. We're very sorry\. We'd like to offer you 10% off your next booking\./);
         assert.equal(await page.getByTestId("frase-chave").getAttribute("lang"), "en");
@@ -389,6 +400,11 @@ for (const ecra of ECRAS) {
         await escolherNaLista(page, "C-0104");
         assert.equal(await page.getByTestId("nome").innerText(), "Cliente sem nome");
         assert.match(await page.getByTestId("frase-chave").innerText(), /Bonjour, ici HUB Transfer\. Comment s'est passé votre séjour à Lisbonne \?/);
+        // 06/12 (2): a volta já reservada — no cartão, e o guião não a propõe
+        assert.equal(limpo(await page.getByTestId("volta-reservada").innerText()), "Volta já reservada · 30/11 07:15");
+        const g4 = await page.getByTestId("guiao").innerText();
+        assert.match(g4, /a volta ao aeroporto já está reservada: não a proponha/);
+        assert.ok(!/proponha levar e buscar/.test(g4), "com a volta reservada, o guião não sugere o transporte");
 
         // o histórico só se pede quando se abre
         const antes = recebidos.filter((r) => r.action === "crmCliente").length;
@@ -455,7 +471,7 @@ for (const ecra of ECRAS) {
         await page.getByTestId("motivo").fill("carro pequeno para as malas");
         assert.equal(await page.getByTestId("aceita-link").count(), 0, "o link só aparece com 5");
         await page.getByTestId("produto-TOUR_SINTRA").click();
-        await page.getByTestId("abrir-nota").click();
+        // 06/12 (2): a caixa da nota está sempre à vista
         await page.getByTestId("nota").fill("volta em março");
         await page.getByTestId("gravar").click();
         await celebrar(page, /Chamada gravada/);
@@ -479,6 +495,7 @@ for (const ecra of ECRAS) {
         const p = ultimo("crmRegistar");
         assert.deepEqual({ ref: p.ref, avaliacao: p.avaliacao, aceitaLink: p.aceitaLink, motivo: p.motivo }, { ref: "C-0103", avaliacao: 5, aceitaLink: true, motivo: undefined });
         await page.getByTestId("fila-vazia").waitFor();
+        assert.match(await page.getByTestId("fila-vazia").innerText(), /1h30 depois da viagem[\s\S]*Ainda faltam entrar 2\./);
         assert.deepEqual(await contadores(page), {
           contagem: "4 de 4 chamadas",
           incentivo: "Meta cumprida 🎉",
@@ -488,6 +505,21 @@ for (const ecra of ECRAS) {
         });
         await semDeslize(page, "meta");
         await foto("5-meta-cumprida");
+        // 06/12 (2): as duas abas — «Feitas» com a hora e o resultado, a mais recente primeiro
+        assert.equal(limpo(await page.getByTestId("aba-feitas").innerText()), "Feitas (4)");
+        assert.equal(limpo(await page.getByTestId("aba-por-ligar").innerText()), "Por ligar (0)");
+        await page.getByTestId("aba-feitas").click();
+        await page.getByTestId("feitas").waitFor();
+        const fe = await page.getByTestId("item-feita").evaluateAll((els) => els.map((e) => e.getAttribute("data-ref")));
+        assert.deepEqual(fe, ["C-0103", "C-0104", "C-0101", "C-0102"]);
+        const f1 = page.locator('[data-testid="item-feita"][data-ref="C-0103"]');
+        assert.match(limpo(await f1.getByTestId("feita-resultado").innerText()), /^10:13 Comprou · Rita$/);
+        assert.match(limpo(await page.locator('[data-testid="item-feita"][data-ref="C-0101"]').getByTestId("feita-resultado").innerText()), /^10:11 Ligar depois/);
+        assert.equal(await page.getByTestId("proxima").count(), 0, "nas «Feitas» não há a próxima chamada");
+        await semDeslize(page, "feitas");
+        await foto("5b-feitas");
+        await page.getByTestId("aba-por-ligar").click();
+        await page.getByTestId("fila-vazia").waitFor();
         // a contagem fica neste aparelho depois de recarregar
         await page.reload();
         await page.getByTestId("fila-vazia").waitFor();
@@ -501,18 +533,19 @@ for (const ecra of ECRAS) {
         assert.equal(await page.getByTestId("dia-ontem").getAttribute("aria-pressed"), "true");
         assert.equal(ultimo("crmFila").dia, "2026-11-26");
         assert.equal(await page.getByTestId("progresso").count(), 0, "o progresso do dia só em «Hoje»");
+        assert.equal(await page.getByTestId("abas").count(), 0, "as abas «Por ligar»/«Feitas» só em «Hoje»");
         assert.match(await page.getByTestId("titulo-lista").innerText(), /Viagens concluídas · Ontem \(2\)/);
         const refs = await page.getByTestId("item-lista").evaluateAll((els) => els.map((e) => e.getAttribute("data-ref")));
         assert.deepEqual(refs, ["C-0201", "C-0202"]);
         const sophie = page.locator('[data-testid="item-lista"][data-ref="C-0201"]');
         assert.equal(await sophie.getByTestId("temperatura").innerText(), "AVALIAR_CHAMADA");
-        assert.equal(limpo(await sophie.getByTestId("tipo-viagem").innerText()), "Chegada");
-        assert.equal(await sophie.getByTestId("data-viagem").innerText(), "26/11/2026 08:20");
+        assert.equal(limpo(await sophie.getByTestId("quando-viagem").innerText()), "Chegou ontem 08:20");
         assert.equal(await sophie.getByTestId("cliente-novo").innerText(), "Cliente novo");
         const hans = page.locator('[data-testid="item-lista"][data-ref="C-0202"]');
         assert.equal(await hans.getByTestId("estrelas").getAttribute("aria-label"), "2 de 5 estrelas");
         assert.match(await hans.getByTestId("motivo-cliente").innerText(), /o motorista não ajudou com as malas/);
-        assert.equal(limpo(await hans.getByTestId("tipo-viagem").innerText()), "Partida");
+        assert.equal(limpo(await hans.getByTestId("quando-viagem").innerText()), "Partiu ontem 15:05");
+        assert.match(await hans.innerText(), /🇩🇪/, "+49 → a bandeira alemã (a língua continua inglês)");
         assert.match(await hans.getByTestId("ja-ligado").innerText(), /Já ligado: 27\/11\/2026 10:15 · Não atendeu/);
         assert.equal(await hans.getByTestId("ligar").getAttribute("href"), "tel:+4915100000202");
         await semDeslize(page, "ontem");
@@ -599,14 +632,14 @@ for (const ecra of ECRAS) {
   });
 }
 
-// ── 06/12: a nota por voz ────────────────────────────────────────────────────────────────
-// O microfone é falso (os dois motores): o «MediaRecorder» devolve um WAV verdadeiro de 1,5 s (um tom), que o site
-// descodifica, passa a 16 kHz mono e manda em base64 — o caminho todo, menos a Gemini (o backend falso devolve o texto).
+// ── 06/12: a nota por voz (06/12, 2: uma caixa de texto sempre à vista, com o microfone dentro; até 5 min em partes) ──
+// O microfone é falso (os dois motores): o «MediaRecorder» devolve um WAV verdadeiro (um tom; 1,5 s, ou window.__micSegundos), que o
+// site descodifica, passa a 16 kHz mono, parte em bocados de 90 s e manda em base64 — o caminho todo, menos a Gemini.
 
 async function microfoneFalso(ctx) {
   await ctx.addInitScript(() => {
-    const wavTom = () => {
-      const taxa = 16000, n = taxa * 1.5, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const wavTom = (seg) => {
+      const taxa = 16000, n = Math.round(taxa * seg), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
       const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
       w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
       v.setUint32(24, taxa, true); v.setUint32(28, taxa * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
@@ -614,13 +647,14 @@ async function microfoneFalso(ctx) {
       return new Blob([buf], { type: "audio/wav" });
     };
     window.__micLigado = 0;
+    window.__micSegundos = 1.5;
     class GravadorFalso {
       constructor() { this.state = "inactive"; this.mimeType = "audio/wav"; }
       start() { this.state = "recording"; }
       stop() {
         if (this.state === "inactive") return;
         this.state = "inactive";
-        setTimeout(() => { this.ondataavailable?.({ data: wavTom() }); this.onstop?.(); }, 20);
+        setTimeout(() => { this.ondataavailable?.({ data: wavTom(window.__micSegundos) }); this.onstop?.(); }, 20);
       }
     }
     window.MediaRecorder = GravadorFalso;
@@ -641,6 +675,7 @@ for (const ecra of ECRAS) {
       modo = "ligado";
       falhas = 0;
       ligadosHoje.clear();
+      feitasBack.clear();
       notasVoz.length = 0;
       await page.goto(`${BASE}/assistente`);
       await page.evaluate(() => sessionStorage.clear());
@@ -649,23 +684,31 @@ for (const ecra of ECRAS) {
       await page.getByTestId("entrar").click();
       const c = await proxima(page);
       assert.equal(await c.getAttribute("data-ref"), "C-0101");
+      const reg = page.getByTestId("registar");
 
-      await t.test("no cartão: gravar, ver o texto, corrigir e gravar no diário", async () => {
-        const cartao = page.getByTestId("nota-voz-cartao");
-        assert.match(await cartao.innerText(), /A chamada não é gravada/);
+      await t.test("a caixa da nota está sempre à vista, com o microfone dentro; já não há nota por voz à parte no cartão", async () => {
+        assert.equal(await page.getByTestId("nota-voz-cartao").count(), 0);
+        await reg.getByTestId("nota").waitFor();
+        assert.equal(await reg.getByTestId("gravar").count(), 0, "sem resultado não há «Gravar e seguir»");
+        const caixa = await reg.getByTestId("nota").boundingBox(), mic = await reg.getByTestId("voz-gravar-audio").boundingBox();
+        assert.ok(mic.x >= caixa.x && mic.x + mic.width <= caixa.x + caixa.width + 1 && mic.y >= caixa.y && mic.y + mic.height <= caixa.y + caixa.height + 1, "o microfone está dentro da caixa");
+        assert.match(await reg.innerText(), /A chamada não é gravada/);
+      });
+
+      await t.test("escrever, ditar: o texto ditado junta-se ao escrito (nada se grava antes do «Gravar e seguir»)", async () => {
+        await reg.getByTestId("nota").fill("Nota escrita.");
         const nT = quantos("crmTranscrever");
-        await cartao.getByTestId("voz-gravar-audio").click();
-        await cartao.getByTestId("voz-parar").waitFor();
-        assert.match(limpo(await cartao.innerText()), /A gravar 0:0\d \/ 1:30/);
+        await reg.getByTestId("voz-gravar-audio").click();
+        await reg.getByTestId("voz-parar").waitFor();
+        assert.match(limpo(await reg.getByTestId("voz-a-gravar").innerText()), /A gravar 0:0\d \/ 5:00/);
         await foto("1-a-gravar", false);
         await page.waitForTimeout(400);
-        await cartao.getByTestId("voz-parar").click();
-        const caixa = cartao.getByTestId("voz-texto");
-        await caixa.waitFor();
-        assert.equal(await caixa.inputValue(), TRANSCRITO, "o texto aparece ANTES de gravar");
+        await reg.getByTestId("voz-parar").click();
+        await page.waitForFunction((t) => document.querySelector('[data-testid="nota"]')?.value.includes(t), TRANSCRITO);
+        assert.equal(await reg.getByTestId("nota").inputValue(), `Nota escrita. ${TRANSCRITO}`);
         assert.equal(await page.evaluate(() => window.__micLigado), 0, "o microfone desliga-se ao parar");
-        const tr = ultimo("crmTranscrever");
         assert.equal(quantos("crmTranscrever"), nT + 1);
+        const tr = ultimo("crmTranscrever");
         assert.equal(tr.mime, "audio/wav");
         assert.equal(tr.ref, "C-0101");
         assert.equal(tr.cracha, CRACHA);
@@ -676,72 +719,52 @@ for (const ecra of ECRAS) {
         const seg = (bytes.length - 44) / 2 / 16000;
         assert.ok(seg > 1.3 && seg < 1.7, `duração ${seg}`);
         assert.equal(notasVoz.length, 0, "transcrever não grava nada");
-        await foto("2-rever", false);
-        await caixa.fill("Quer mesa no sábado para dois. Corrigido pela Rita.");
-        await cartao.getByTestId("voz-gravar").click();
-        await cartao.getByTestId("voz-feito").waitFor();
-        assert.match(await cartao.getByTestId("voz-feito").innerText(), /Nota por voz gravada no diário\./);
-        assert.equal(ultimo("crmNotaVoz").texto, "Quer mesa no sábado para dois. Corrigido pela Rita.", "grava o texto corrigido");
-        assert.deepEqual(notasVoz, [{ ref: "C-0101", texto: "Quer mesa no sábado para dois. Corrigido pela Rita." }]);
-        await page.getByTestId("historico").locator("summary").click();
-        const ev = page.getByTestId("evento-voz").first();
-        await ev.waitFor();
-        const txt = limpo(await ev.innerText());
-        assert.match(txt, /27\/11\/2026/);
-        assert.match(txt, /Nota por voz · Rita Assistente/);
-        assert.match(txt, /Quer mesa no sábado para dois\. Corrigido pela Rita\./);
-        await semDeslize(page, "nota por voz");
-        await foto("3-diario");
+        await foto("2-texto-junto", false);
       });
 
-      await t.test("cancelar a meio: nada vai ao backend", async () => {
-        const cartao = page.getByTestId("nota-voz-cartao");
-        const nT = quantos("crmTranscrever");
-        await cartao.getByTestId("voz-gravar-audio").click();
-        await cartao.getByTestId("voz-cancelar").click();
-        await cartao.getByTestId("voz-gravar-audio").waitFor();
+      await t.test("cancelar a meio: nada vai ao backend e o texto fica", async () => {
+        const nT = quantos("crmTranscrever"), antes = await reg.getByTestId("nota").inputValue();
+        await reg.getByTestId("voz-gravar-audio").click();
+        await reg.getByTestId("voz-cancelar").click();
+        await reg.getByTestId("voz-gravar-audio").waitFor();
         await page.waitForTimeout(300);
         assert.equal(quantos("crmTranscrever"), nT);
         assert.equal(await page.evaluate(() => window.__micLigado), 0);
+        assert.equal(await reg.getByTestId("nota").inputValue(), antes);
       });
 
-      await t.test("em ensaio a nota por voz não grava", async () => {
-        modo = "ensaio";
-        const cartao = page.getByTestId("nota-voz-cartao");
-        await cartao.getByTestId("voz-gravar-audio").click();
-        await cartao.getByTestId("voz-parar").click();
-        await cartao.getByTestId("voz-texto").waitFor();
-        await cartao.getByTestId("voz-gravar").click();
-        await cartao.getByTestId("voz-feito").waitFor();
-        assert.match(await cartao.getByTestId("voz-feito").innerText(), /Ensaio: a nota por voz não foi gravada\./);
-        await page.getByTestId("faixa-ensaio").waitFor();
-        assert.equal(notasVoz.length, 1, "nada novo no diário");
-        modo = "ligado";
+      await t.test("uma nota de 2 min 30 vai em 2 partes (abaixo dos 4,5 MB da Vercel) e os textos juntam-se pela ordem", async () => {
+        await page.evaluate(() => { window.__micSegundos = 150; });
+        const nT = quantos("crmTranscrever");
+        await reg.getByTestId("voz-gravar-audio").click();
+        await reg.getByTestId("voz-parar").click();
+        await page.waitForFunction((n) => (document.querySelector('[data-testid="nota"]')?.value.match(/Quer mesa/g) || []).length === n, 3, { timeout: 30000 }).catch(async (e) => {
+          const err = await reg.getByTestId("voz-erro").count() ? await reg.getByTestId("voz-erro").innerText() : "(sem erro)";
+          throw new Error(`${e.message} · erro no ecrã: ${err} · pedidos: ${quantos("crmTranscrever") - nT} · tamanhos: ${recebidos.filter((r) => r.action === "crmTranscrever").slice(-2).map((r) => String(r.audio || "").length).join(",")}`);
+        });
+        assert.equal(quantos("crmTranscrever"), nT + 2, "duas partes");
+        const partes = recebidos.filter((r) => r.action === "crmTranscrever").slice(-2).map((r) => (Buffer.from(r.audio, "base64").length - 44) / 2 / 16000);
+        assert.deepEqual(partes.map(Math.round).sort((a, b) => b - a), [90, 60]);
+        for (const r of recebidos.filter((x) => x.action === "crmTranscrever").slice(-2)) assert.ok(JSON.stringify(r).length < 4_300_000, "cada parte cabe num pedido");
+        await page.evaluate(() => { window.__micSegundos = 1.5; });
       });
 
-      await t.test("no «Como correu a chamada?»: a nota por voz segue com o «Gravar e seguir», ao lado da escrita", async () => {
-        const reg = page.getByTestId("registar");
+      await t.test("«Gravar e seguir»: a nota ditada vai inteira no crmRegistar (notaVoz), sem pedido à parte", async () => {
+        await reg.getByTestId("nota").fill(`Nota escrita. ${TRANSCRITO} Ligar sexta.`);
         await reg.getByTestId("resultado-INTERESSADO").click();
-        await reg.getByTestId("abrir-nota").click();
-        await reg.getByTestId("nota").fill("Nota escrita.");
-        const voz = reg.getByTestId("nota-voz-chamada");
-        await voz.getByTestId("voz-gravar-audio").click();
-        await voz.getByTestId("voz-parar").waitFor();
+        await reg.getByTestId("voz-gravar-audio").click();
         await page.waitForFunction(() => document.querySelector('[data-testid="gravar"]')?.disabled === true, null, { timeout: 3000 }); // a gravar: o «Gravar e seguir» espera
-        await voz.getByTestId("voz-parar").click();
-        const caixa = voz.getByTestId("voz-texto");
-        await caixa.waitFor();
-        assert.match(await voz.innerText(), /Vai para o diário com «Gravar e seguir»/);
-        assert.equal(await voz.getByTestId("voz-gravar").count(), 0, "aqui não há gravar à parte");
-        await caixa.fill(`${TRANSCRITO} Ligar sexta.`);
+        await reg.getByTestId("voz-cancelar").click();
+        await page.waitForFunction(() => document.querySelector('[data-testid="gravar"]')?.disabled === false, null, { timeout: 3000 });
         const nN = quantos("crmNotaVoz");
         await reg.getByTestId("gravar").click();
         await celebrar(page, /Chamada gravada|Vamos à próxima/);
         const r = ultimo("crmRegistar");
         assert.equal(r.ref, "C-0101");
-        assert.equal(r.nota, "Nota escrita.");
-        assert.equal(r.notaVoz, `${TRANSCRITO} Ligar sexta.`);
+        assert.equal(r.notaVoz, `Nota escrita. ${TRANSCRITO} Ligar sexta.`);
+        assert.equal(r.nota, undefined, "ditada: vai como nota por voz");
         assert.equal(quantos("crmNotaVoz"), nN, "vai no crmRegistar, não num pedido à parte");
+        await semDeslize(page, "nota");
       });
     } finally {
       await browser.close();

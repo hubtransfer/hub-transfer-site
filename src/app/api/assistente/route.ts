@@ -5,13 +5,13 @@
 // Só passam as acções do CRM. Nada do corpo é escrito nos registos (o código de entrada,
 // as notas das chamadas e o áudio da nota por voz nunca aparecem nos logs da Vercel).
 // 06/12: a nota por voz — o crmTranscrever leva o áudio (WAV em base64, uns 3 MB no máximo;
-// as outras acções continuam limitadas a 8 kB) e o crmNotaVoz o texto já corrigido.
+// as outras acções continuam limitadas a 16 kB — a nota ditada de 5 min) e o crmNotaVoz o texto já corrigido.
 
 import { HUB_CENTRAL_URL } from "@/lib/trips";
 
 const GAS_URL = process.env.GAS_WEBAPP_URL || HUB_CENTRAL_URL;
 const ACCOES = new Set(["crmEntrar", "crmFila", "crmCliente", "crmRegistar", "crmCarrinho", "crmTranscrever", "crmNotaVoz"]);
-const MAX_CORPO = 8_000;
+const MAX_CORPO = 16_000; // 06/12 (2): a nota ditada pode ter até 4000 caracteres
 const MAX_AUDIO = 4_300_000; // a Vercel aceita até 4,5 MB por pedido
 
 export const dynamic = "force-dynamic";

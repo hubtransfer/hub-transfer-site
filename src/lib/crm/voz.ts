@@ -9,8 +9,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** O máximo de uma nota por voz (s). 90 s a 16 kHz ≈ 2,9 MB de WAV (3,8 MB em base64), abaixo dos 4,5 MB da Vercel. */
-export const VOZ_MAX_S = 90;
+/**
+ * 06/12 (2): até 5 minutos. A Vercel só aceita 4,5 MB por pedido: o áudio vai em partes de VOZ_PARTE_S segundos
+ * (90 s a 16 kHz ≈ 2,9 MB de WAV, 3,8 MB em base64), cada uma transcrita à parte; os textos juntam-se pela ordem.
+ */
+export const VOZ_MAX_S = 300;
+export const VOZ_PARTE_S = 90;
 export const VOZ_TAXA = 16_000;
 
 export const podeGravarVoz = () =>
@@ -62,6 +66,50 @@ export function wav(amostras: Float32Array, taxa = VOZ_TAXA): Uint8Array {
   return new Uint8Array(buf);
 }
 
+/** PURA (06/12, 2): o som em partes de «parteS» segundos (a última pode ser mais curta; um resto de menos de 1 s junta-se à anterior). */
+export function partir(amostras: Float32Array, taxa = VOZ_TAXA, parteS = VOZ_PARTE_S): Float32Array[] {
+  const n = Math.max(1, Math.floor(taxa * parteS));
+  const out: Float32Array[] = [];
+  for (let i = 0; i < amostras.length; i += n) out.push(amostras.subarray(i, Math.min(amostras.length, i + n)));
+  if (out.length > 1 && out[out.length - 1].length < taxa) {
+    const a = out[out.length - 2], b = out[out.length - 1], j = new Float32Array(a.length + b.length);
+    j.set(a);
+    j.set(b, a.length);
+    out.splice(out.length - 2, 2, j);
+  }
+  return out;
+}
+
+/** PURA (06/12, 2): junta o texto ditado ao que já está escrito (um espaço, ou uma linha nova se o escrito já acabar numa). */
+export function juntarTexto(escrito: string, ditado: string): string {
+  const a = String(escrito || "").replace(/\s+$/, ""), b = String(ditado || "").trim();
+  if (!b) return String(escrito || "");
+  if (!a) return b;
+  return /\n\s*$/.test(String(escrito)) ? `${a}\n${b}` : `${a} ${b}`;
+}
+
+/** PURA (06/12, 2): um WAV PCM de 16 bits → os canais em Float32 e a taxa; null se não for desse formato. */
+export function lerWavPcm(b: Uint8Array): { canais: Float32Array[]; taxa: number } | null {
+  if (b.length < 44) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const txt = (o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+  if (txt(0) !== "RIFF" || txt(8) !== "WAVE") return null;
+  let o = 12, fmt: { nc: number; taxa: number; bits: number; tipo: number } | null = null;
+  while (o + 8 <= b.length) {
+    const id = txt(o), tam = v.getUint32(o + 4, true), ini = o + 8;
+    if (id === "fmt ") fmt = { tipo: v.getUint16(ini, true), nc: v.getUint16(ini + 2, true), taxa: v.getUint32(ini + 4, true), bits: v.getUint16(ini + 14, true) };
+    if (id === "data") {
+      if (!fmt || fmt.tipo !== 1 || fmt.bits !== 16 || fmt.nc < 1) return null;
+      const fim = Math.min(b.length, ini + tam), n = Math.floor((fim - ini) / (2 * fmt.nc));
+      const canais = Array.from({ length: fmt.nc }, () => new Float32Array(n));
+      for (let i = 0; i < n; i++) for (let c = 0; c < fmt.nc; c++) canais[c][i] = v.getInt16(ini + (i * fmt.nc + c) * 2, true) / 0x8000;
+      return { canais, taxa: fmt.taxa };
+    }
+    o = ini + tam + (tam % 2);
+  }
+  return null;
+}
+
 /** PURA: bytes → base64 (aos bocados, para não rebentar a pilha com 3 MB). */
 export function base64(b: Uint8Array): string {
   let s = "";
@@ -74,18 +122,31 @@ const MIMES_DIRECTOS = ["audio/wav", "audio/x-wav", "audio/ogg", "audio/mpeg", "
 const MAX_DIRECTO = 3_000_000;
 
 /**
- * O que o microfone gravou (webm, mp4, ogg…) → WAV 16 kHz mono em base64. «segundos» = null quando não se sabe.
- * Sem Web Audio (raro), segue tal e qual se já for um formato que a Gemini lê; senão erro «sem_audio».
+ * O que o microfone gravou (webm, mp4, ogg…) → partes de WAV 16 kHz mono em base64 (06/12, 2: até 5 min, partes de 90 s).
+ * «segundos» = null quando não se sabe. Sem Web Audio (raro), segue tal e qual numa parte só, se já for um formato que a Gemini lê e
+ * couber; senão erro «sem_audio».
  */
-export async function audioParaEnviar(blob: Blob): Promise<{ audio: string; mime: string; segundos: number | null }> {
+export async function audioParaEnviar(blob: Blob): Promise<{ partes: { audio: string; mime: string }[]; segundos: number | null }> {
   const W = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
   const AC = W.AudioContext || W.webkitAudioContext;
   if (!AC) {
     const mime = String(blob.type || "").toLowerCase().split(";")[0].trim();
+    // um WAV PCM lê-se à mão (sem Web Audio): passa a 16 kHz mono e parte-se como os outros
+    const pcm = mime === "audio/wav" || mime === "audio/x-wav" ? lerWavPcm(new Uint8Array(await blob.arrayBuffer())) : null;
+    if (pcm) {
+      const mono = reduzirMono(pcm.canais, pcm.taxa);
+      return { partes: partir(mono).map((x) => ({ audio: base64(wav(x)), mime: "audio/wav" })), segundos: Math.round(mono.length / VOZ_TAXA) };
+    }
     if (!MIMES_DIRECTOS.includes(mime) || blob.size > MAX_DIRECTO) throw new Error("sem_audio");
-    return { audio: base64(new Uint8Array(await blob.arrayBuffer())), mime: mime === "audio/x-wav" ? "audio/wav" : mime, segundos: null };
+    return { partes: [{ audio: base64(new Uint8Array(await blob.arrayBuffer())), mime: mime === "audio/x-wav" ? "audio/wav" : mime }], segundos: null };
   }
-  const ctx = new AC();
+  // descodificar logo a 16 kHz poupa memória (5 min a 48 kHz seriam 57 MB); os navegadores antigos não aceitam a taxa → a de sempre
+  let ctx: AudioContext;
+  try {
+    ctx = new AC({ sampleRate: VOZ_TAXA });
+  } catch {
+    ctx = new AC();
+  }
   try {
     const dados = await blob.arrayBuffer();
     const a = await new Promise<AudioBuffer>((ok, ko) => {
@@ -94,7 +155,7 @@ export async function audioParaEnviar(blob: Blob): Promise<{ audio: string; mime
     });
     const canais = Array.from({ length: a.numberOfChannels }, (_, i) => a.getChannelData(i));
     const mono = reduzirMono(canais, a.sampleRate);
-    return { audio: base64(wav(mono)), mime: "audio/wav", segundos: Math.round(mono.length / VOZ_TAXA) };
+    return { partes: partir(mono).map((x) => ({ audio: base64(wav(x)), mime: "audio/wav" })), segundos: Math.round(mono.length / VOZ_TAXA) };
   } finally {
     ctx.close().catch(() => {});
   }

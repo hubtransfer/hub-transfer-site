@@ -41,6 +41,10 @@ export interface Cartao {
   novo?: boolean;
   /** 06/12: o nome da frase-chave (o primeiro nome; vazio se a ficha só tiver um apelido) */
   nomeFrase?: string;
+  /** 06/12 (2): a volta ao aeroporto já reservada, «yyyy-MM-dd HH:mm» (vazio = não há) */
+  voltaEm?: string;
+  /** 06/12 (2): nas «Feitas» — quem ligou (o nome do crachá) */
+  chamadaPor?: string;
 }
 
 export interface Evento {
@@ -77,6 +81,10 @@ export interface RespostaFila extends RespostaBase {
   /** 05/12: páginas de 50 — «desde» é o início desta página; «seguinte» o da próxima (null/ausente = não há mais) */
   desde?: number;
   seguinte?: number | null;
+  /** 06/12 (2): as chamadas feitas hoje (toda a equipa), só na 1.ª página da fila de hoje; a hora em «ultimaChamada» */
+  feitas?: Cartao[];
+  /** 06/12 (2): quantos ainda não chegaram à hora de entrar (1h30 depois da viagem) */
+  porEntrar?: number;
 }
 
 export interface RespostaCliente extends RespostaBase {
@@ -253,6 +261,79 @@ export const etiquetaUI = (e: string) => ETIQUETAS[String(e).toUpperCase()] || {
 /** O tipo de viagem em linguagem simples. */
 export const TIPOS_VIAGEM: Record<string, string> = { CHEGADA: "Chegada", PARTIDA: "Partida", TOUR: "Tour", TRANSFER: "Transfer" };
 
+// ── 06/12 (2): o país pelo indicativo do telefone (a bandeira é a do PAÍS; a língua vem do backend) ──
+// [ISO, nome]. +1 → EUA (o Canadá partilha o +1). Do prefixo mais longo para o mais curto.
+const INDICATIVOS: Record<string, [string, string]> = {
+  "1": ["US", "EUA"], "1787": ["PR", "Porto Rico"], "1939": ["PR", "Porto Rico"], "1809": ["DO", "Rep. Dominicana"], "1829": ["DO", "Rep. Dominicana"], "1849": ["DO", "Rep. Dominicana"],
+  "7": ["RU", "Rússia"], "76": ["KZ", "Cazaquistão"], "77": ["KZ", "Cazaquistão"],
+  "20": ["EG", "Egipto"], "27": ["ZA", "África do Sul"], "30": ["GR", "Grécia"], "31": ["NL", "Países Baixos"], "32": ["BE", "Bélgica"], "33": ["FR", "França"],
+  "34": ["ES", "Espanha"], "36": ["HU", "Hungria"], "39": ["IT", "Itália"], "40": ["RO", "Roménia"], "41": ["CH", "Suíça"], "43": ["AT", "Áustria"],
+  "44": ["GB", "Reino Unido"], "45": ["DK", "Dinamarca"], "46": ["SE", "Suécia"], "47": ["NO", "Noruega"], "48": ["PL", "Polónia"], "49": ["DE", "Alemanha"],
+  "51": ["PE", "Peru"], "52": ["MX", "México"], "53": ["CU", "Cuba"], "54": ["AR", "Argentina"], "55": ["BR", "Brasil"], "56": ["CL", "Chile"], "57": ["CO", "Colômbia"],
+  "58": ["VE", "Venezuela"], "60": ["MY", "Malásia"], "61": ["AU", "Austrália"], "62": ["ID", "Indonésia"], "63": ["PH", "Filipinas"], "64": ["NZ", "Nova Zelândia"],
+  "65": ["SG", "Singapura"], "66": ["TH", "Tailândia"], "81": ["JP", "Japão"], "82": ["KR", "Coreia do Sul"], "84": ["VN", "Vietname"], "86": ["CN", "China"],
+  "90": ["TR", "Turquia"], "91": ["IN", "Índia"], "92": ["PK", "Paquistão"], "94": ["LK", "Sri Lanka"], "98": ["IR", "Irão"],
+  "212": ["MA", "Marrocos"], "213": ["DZ", "Argélia"], "216": ["TN", "Tunísia"], "218": ["LY", "Líbia"], "221": ["SN", "Senegal"], "225": ["CI", "Costa do Marfim"],
+  "233": ["GH", "Gana"], "234": ["NG", "Nigéria"], "237": ["CM", "Camarões"], "238": ["CV", "Cabo Verde"], "239": ["ST", "São Tomé e Príncipe"], "244": ["AO", "Angola"],
+  "245": ["GW", "Guiné-Bissau"], "254": ["KE", "Quénia"], "258": ["MZ", "Moçambique"], "351": ["PT", "Portugal"], "352": ["LU", "Luxemburgo"], "353": ["IE", "Irlanda"],
+  "354": ["IS", "Islândia"], "355": ["AL", "Albânia"], "356": ["MT", "Malta"], "357": ["CY", "Chipre"], "358": ["FI", "Finlândia"], "359": ["BG", "Bulgária"],
+  "370": ["LT", "Lituânia"], "371": ["LV", "Letónia"], "372": ["EE", "Estónia"], "373": ["MD", "Moldávia"], "374": ["AM", "Arménia"], "375": ["BY", "Bielorrússia"],
+  "376": ["AD", "Andorra"], "377": ["MC", "Mónaco"], "378": ["SM", "São Marino"], "380": ["UA", "Ucrânia"], "381": ["RS", "Sérvia"], "382": ["ME", "Montenegro"],
+  "385": ["HR", "Croácia"], "386": ["SI", "Eslovénia"], "387": ["BA", "Bósnia"], "389": ["MK", "Macedónia do Norte"], "420": ["CZ", "Chéquia"], "421": ["SK", "Eslováquia"],
+  "423": ["LI", "Listenstaine"], "502": ["GT", "Guatemala"], "503": ["SV", "El Salvador"], "504": ["HN", "Honduras"], "505": ["NI", "Nicarágua"], "506": ["CR", "Costa Rica"],
+  "507": ["PA", "Panamá"], "509": ["HT", "Haiti"], "591": ["BO", "Bolívia"], "593": ["EC", "Equador"], "595": ["PY", "Paraguai"], "598": ["UY", "Uruguai"],
+  "670": ["TL", "Timor-Leste"], "852": ["HK", "Hong Kong"], "853": ["MO", "Macau"], "880": ["BD", "Bangladesh"], "886": ["TW", "Taiwan"], "961": ["LB", "Líbano"],
+  "962": ["JO", "Jordânia"], "965": ["KW", "Kuwait"], "966": ["SA", "Arábia Saudita"], "971": ["AE", "Emirados Árabes"], "972": ["IL", "Israel"], "973": ["BH", "Barém"],
+  "974": ["QA", "Catar"], "995": ["GE", "Geórgia"], "998": ["UZ", "Usbequistão"],
+};
+
+/** PURA: o país do telefone pelo indicativo → {iso, nome}; null se não houver indicativo. 9 algarismos a começar por 2 ou 9 → Portugal. */
+export function paisDoTelefone(tel: string): { iso: string; nome: string } | null {
+  let d = String(tel || "").replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.length === 9 && /^[29]/.test(d)) return { iso: "PT", nome: "Portugal" };
+  if (d.length <= 9) return null;
+  for (let n = 4; n >= 1; n--) {
+    const x = INDICATIVOS[d.slice(0, n)];
+    if (x) return { iso: x[0], nome: x[1] };
+  }
+  return null;
+}
+
+/** PURA: «BR» → 🇧🇷. */
+export const bandeiraDoPais = (iso: string) =>
+  /^[A-Z]{2}$/i.test(iso) ? String.fromCodePoint(...iso.toUpperCase().split("").map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "🌐";
+
+/** A bandeira do cartão: a do país do telefone; sem indicativo, 🌐 (nunca a da língua). */
+export const bandeiraDoCartao = (c: Pick<Cartao, "telefone">) => {
+  const p = paisDoTelefone(c.telefone);
+  return { bandeira: p ? bandeiraDoPais(p.iso) : "🌐", pais: p?.nome || "" };
+};
+
+/** 06/12 (2): «Chegou hoje 14:20» / «Partiu ontem 21:10» / «Viajou a 03/12 09:00» — o tipo e a data da viagem, para ver logo. */
+export function quandoViagem(c: Pick<Cartao, "tipoViagem" | "viagemEm" | "ultimaViagem">, hoje = hojeLisboa()): string {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(String(c.viagemEm || c.ultimaViagem || ""));
+  if (!m) return "";
+  const verbo = c.tipoViagem === "CHEGADA" ? "Chegou" : c.tipoViagem === "PARTIDA" ? "Partiu" : c.tipoViagem === "TOUR" ? "Tour" : "Viajou";
+  const dia = m[1] === hoje ? "hoje" : m[1] === diaMais(hoje, -1) ? "ontem" : m[1] === diaMais(hoje, -2) ? "anteontem" : `a ${m[1].slice(8, 10)}/${m[1].slice(5, 7)}`;
+  return `${verbo} ${dia}${m[2] ? ` ${m[2]}` : ""}`;
+}
+
+/** 06/12 (2): «yyyy-MM-dd HH:mm» → «dd/MM HH:mm». */
+export const diaHoraCurto = (s: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(String(s || ""));
+  return m ? `${m[3]}/${m[2]}${m[4] ? ` ${m[4]}` : ""}` : String(s || "");
+};
+
+/** Agora em Lisboa, «yyyy-MM-dd HH:mm» (a hora das chamadas gravadas neste aparelho). */
+export function agoraLisboa(agora = new Date()): string {
+  const p: Record<string, string> = {};
+  new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(agora)
+    .forEach((x) => (p[x.type] = x.value));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+}
+
 export const BANDEIRAS: Record<string, string> = { PT: "🇵🇹", EN: "🇬🇧", ES: "🇪🇸", FR: "🇫🇷", IT: "🇮🇹" };
 export const NOMES_LINGUA: Record<string, string> = { PT: "Português", EN: "Inglês", ES: "Espanhol", FR: "Francês", IT: "Italiano" };
 
@@ -377,7 +458,10 @@ export const nomeProduto = (p: string) =>
 export function guiaoCurto(c: Cartao, oferta?: Oferta | null): string[] {
   const pct = c.aSeguir?.presente?.pct || 10;
   // 06/12: o passo 3 (QUENTE e os outros) — a mesa é oferecida; o transporte é que se vende
-  const proposta = "Ofereça a reserva gratuita num bom restaurante; depois proponha levar e buscar (pago).";
+  // 06/12 (2): com a volta ao aeroporto já reservada, o guião não sugere esse transporte
+  const proposta = c.voltaEm
+    ? "Ofereça a reserva gratuita num bom restaurante (a volta ao aeroporto já está reservada: não a proponha)."
+    : "Ofereça a reserva gratuita num bom restaurante; depois proponha levar e buscar (pago).";
   switch (String(c.etiqueta).toUpperCase()) {
     case "QUENTE":
       return ["Agradeça as 5 estrelas.", "Peça a nota no Google: o link vai pelo WhatsApp e demora 10 segundos.", proposta];
