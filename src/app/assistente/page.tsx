@@ -18,6 +18,8 @@ import {
   ChevronRight,
   Hand,
   MapPin,
+  Mic,
+  Square,
   Phone,
   PhoneOff,
   PlaneLanding,
@@ -65,9 +67,13 @@ import {
   type RespostaCarrinho,
   type RespostaCliente,
   type RespostaFila,
+  type RespostaNotaVoz,
   type RespostaRegistar,
+  type RespostaTranscrever,
   type Sessao,
+  notaDeVoz,
 } from "@/lib/crm/crm";
+import { VOZ_MAX_S, audioParaEnviar, podeGravarVoz, relogioTxt, useGravador } from "@/lib/crm/voz";
 
 // ── Peças de estilo (as do /login) ──────────────────────────────
 
@@ -132,7 +138,7 @@ export default function PaginaAssistente() {
         const r = await pedirCrm<T>({ ...corpo, cracha: sessao?.cracha || "" });
         // a faixa segue a última gravação: aparece num ensaio e sai quando volta a gravar a sério
         if (r.ensaio === true) setEnsaio(true);
-        else if (corpo.action === "crmRegistar" || corpo.action === "crmCarrinho") setEnsaio(false);
+        else if (corpo.action === "crmRegistar" || corpo.action === "crmCarrinho" || corpo.action === "crmNotaVoz") setEnsaio(false);
         return r;
       } catch (e) {
         if (ehSessaoRecusada(e)) sair((e as CrmErro).message);
@@ -789,6 +795,8 @@ function ProximaChamada({
   const chave = fraseChave(c);
   const resultadosRef = useRef<HTMLElement>(null);
   const dias = textoDias(diasDesde(c.ultimaViagem, hoje));
+  // 06/12: uma nota por voz gravada (no cartão ou com a chamada) volta a ler o «O que já aconteceu»
+  const [versaoHist, setVersaoHist] = useState(0);
 
   return (
     <article data-testid="proxima" data-ref={c.ref} className="crm-cartao-entra flex flex-col gap-3">
@@ -836,6 +844,7 @@ function ProximaChamada({
           }}
         />
         {!telHref(c.telefone) && <p className="text-sm text-[var(--fraco)]">Sem número. Registe «Número errado».</p>}
+        <NotaVoz refCliente={c.ref} pedir={pedir} modo="cartao" onGravada={() => setVersaoHist((v) => v + 1)} />
       </div>
 
       <section data-testid="guiao" className={`${CARTAO} p-4 sm:p-5`} aria-labelledby="t-guiao">
@@ -874,7 +883,7 @@ function ProximaChamada({
         nome={nome}
       />
 
-      <Historico refCliente={c.ref} pedir={pedir} />
+      <Historico refCliente={c.ref} pedir={pedir} versao={versaoHist} />
     </article>
   );
 }
@@ -909,6 +918,8 @@ function Registar({
   const [aceitaLink, setAceitaLink] = useState(false);
   const [nota, setNota] = useState("");
   const [comNota, setComNota] = useState(false);
+  const [notaVoz, setNotaVoz] = useState("");
+  const [vozOcupada, setVozOcupada] = useState(false);
   const [aEnviar, setAEnviar] = useState(false);
   const [erro, setErro] = useState("");
   const [carrinho, setCarrinho] = useState<RespostaCarrinho | null>(null);
@@ -920,7 +931,8 @@ function Registar({
   const atendeu = !!resultado && resultado !== "NAO_ATENDEU" && resultado !== "NUMERO_ERRADO";
   const falaProduto = resultado === "COMPROU" || resultado === "INTERESSADO";
 
-  const podeEnviar = !!resultado && (resultado !== "LIGAR_DEPOIS" || !!ligarEm) && !aEnviar;
+  // a gravar ou a transcrever a nota por voz: espera (senão a nota perdia-se ao passar ao cliente seguinte)
+  const podeEnviar = !!resultado && (resultado !== "LIGAR_DEPOIS" || !!ligarEm) && !aEnviar && !vozOcupada;
 
   const enviar = async () => {
     if (!podeEnviar) return;
@@ -930,6 +942,7 @@ function Registar({
     if (resultado === "LIGAR_DEPOIS") corpo.ligarEm = ligarEm;
     if (produto && falaProduto) corpo.produto = produto;
     if (nota.trim()) corpo.nota = nota.trim();
+    if (notaVoz.trim()) corpo.notaVoz = notaVoz.trim();
     if (atendeu && avaliacao) {
       corpo.avaliacao = avaliacao;
       if (avaliacao < 5 && motivo.trim()) corpo.motivo = motivo.trim();
@@ -1118,6 +1131,8 @@ function Registar({
             </button>
           )}
 
+          <NotaVoz refCliente={c.ref} pedir={pedir} modo="chamada" onTexto={setNotaVoz} onOcupada={setVozOcupada} />
+
           {erro && (
             <p role="alert" data-testid="erro-registar" className="text-sm text-[var(--erro)]">
               {erro}
@@ -1133,26 +1148,223 @@ function Registar({
   );
 }
 
-// ── O que já aconteceu (só quando se abre) ───────────────────────
+// ── A nota por voz (06/12) ───────────────────────────────────────
+// A assistente dita o resumo DEPOIS de desligar (a chamada com o cliente nunca é gravada). O áudio vai ao backend, a Gemini
+// transcreve-o na língua em que ela falou, e o texto volta para ela confirmar ou corrigir ANTES de gravar.
+// «cartao»: grava logo no diário (crmNotaVoz). «chamada»: o texto segue com o «Gravar e seguir» (crmRegistar, notaVoz).
+// Em ensaio nada é gravado.
 
-function Historico({ refCliente, pedir }: { refCliente: string; pedir: Pedir }) {
-  const [dados, setDados] = useState<RespostaCliente | null>(null);
+type FaseVoz = "inicio" | "a-transcrever" | "rever" | "a-guardar" | "feito";
+
+function NotaVoz({
+  refCliente,
+  pedir,
+  modo,
+  onTexto,
+  onOcupada,
+  onGravada,
+}: {
+  refCliente: string;
+  pedir: Pedir;
+  modo: "cartao" | "chamada";
+  onTexto?: (t: string) => void;
+  onOcupada?: (b: boolean) => void;
+  onGravada?: () => void;
+}) {
+  const [fase, setFase] = useState<FaseVoz>("inicio");
+  const [texto, setTexto] = useState("");
   const [erro, setErro] = useState("");
-  const pedido = useRef(false);
+  const [ensaio, setEnsaio] = useState(false);
+  const [pode] = useState(podeGravarVoz);
 
-  const abrir = async (aberto: boolean) => {
-    if (!aberto || pedido.current) return;
-    pedido.current = true;
+  const g = useGravador(async (blob) => {
+    if (!blob) {
+      setFase("inicio");
+      return;
+    }
+    setFase("a-transcrever");
     try {
-      setDados(await pedir<RespostaCliente>({ action: "crmCliente", ref: refCliente }));
+      const a = await audioParaEnviar(blob);
+      if (a.segundos !== null && a.segundos < 1) {
+        setErro("A gravação ficou muito curta. Carregue no microfone e fale.");
+        setFase("inicio");
+        return;
+      }
+      const r = await pedir<RespostaTranscrever>({ action: "crmTranscrever", ref: refCliente, audio: a.audio, mime: a.mime });
+      const t = String(r.texto || "").trim();
+      if (!t) {
+        setErro("Não se percebeu nada. Grave outra vez, mais perto do telemóvel.");
+        setFase("inicio");
+        return;
+      }
+      setTexto(t);
+      onTexto?.(t);
+      setFase("rever");
     } catch (e) {
-      pedido.current = false;
-      if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
+      if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Não foi possível ler a gravação. Tente outra vez ou escreva a nota.");
+      setFase("inicio");
+    }
+  });
+
+  const aGravar = g.estado === "a-gravar";
+  const ocupada = aGravar || fase === "a-transcrever" || fase === "a-guardar";
+  useEffect(() => {
+    onOcupada?.(ocupada);
+  }, [ocupada, onOcupada]);
+
+  if (!pode) return null;
+
+  const comecar = async () => {
+    setErro("");
+    setEnsaio(false);
+    try {
+      await g.comecar();
+    } catch (e) {
+      const n = e instanceof Error ? e.name : "";
+      setErro(
+        n === "NotAllowedError" || n === "SecurityError"
+          ? "Sem acesso ao microfone. Autorize o microfone para este site nas definições do navegador."
+          : n === "NotFoundError"
+            ? "Não há microfone neste aparelho."
+            : "Não foi possível ligar o microfone.",
+      );
     }
   };
 
+  const descartar = () => {
+    setTexto("");
+    onTexto?.("");
+    setErro("");
+    setFase("inicio");
+  };
+
+  const guardar = async () => {
+    const t = texto.trim();
+    if (!t || fase === "a-guardar") return;
+    setFase("a-guardar");
+    setErro("");
+    try {
+      const r = await pedir<RespostaNotaVoz>({ action: "crmNotaVoz", ref: refCliente, texto: t });
+      setEnsaio(r.ensaio === true);
+      setTexto("");
+      setFase("feito");
+      onGravada?.();
+    } catch (e) {
+      if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
+      setFase("rever");
+    }
+  };
+
+  const CAIXA = modo === "cartao" ? "border-t border-[var(--linha)] pt-4" : "";
+
   return (
-    <details data-testid="historico" className={`${CARTAO} group px-4 sm:px-5`} onToggle={(e) => abrir((e.currentTarget as HTMLDetailsElement).open)}>
+    <div data-testid={`nota-voz-${modo}`} className={`flex flex-col gap-2 ${CAIXA}`}>
+      {aGravar ? (
+        <div className="flex flex-wrap items-center gap-3" role="status" aria-live="polite">
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <span aria-hidden className="size-2.5 animate-pulse rounded-full bg-red-500" />
+            A gravar <span className="crm-mono">{relogioTxt(g.segundos)}</span>
+            <span className="font-normal text-[var(--dim)]">/ {relogioTxt(VOZ_MAX_S)}</span>
+          </span>
+          <button type="button" data-testid="voz-parar" onClick={g.parar} className={`${BOTAO_OURO} h-9 px-3 text-sm`}>
+            <Square aria-hidden className="size-3.5 fill-current" />
+            Parar
+          </button>
+          <button type="button" data-testid="voz-cancelar" onClick={g.cancelar} className="h-9 cursor-pointer text-sm text-[var(--fraco)] hover:underline">
+            Cancelar
+          </button>
+        </div>
+      ) : fase === "a-transcrever" ? (
+        <p role="status" data-testid="voz-a-transcrever" className="flex items-center gap-2 text-sm text-[var(--fraco)]">
+          <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />A transcrever…
+        </p>
+      ) : fase === "rever" || fase === "a-guardar" ? (
+        <label className="flex flex-col gap-1.5">
+          <span className="flex items-center gap-1.5 text-sm font-semibold">
+            <Mic aria-hidden className="size-4 text-[var(--ouro)]" />
+            Nota por voz — confirme ou corrija o texto
+          </span>
+          <textarea
+            data-testid="voz-texto"
+            value={texto}
+            maxLength={1000}
+            rows={4}
+            onChange={(e) => {
+              setTexto(e.target.value);
+              onTexto?.(e.target.value);
+            }}
+            className="w-full rounded-lg border border-[var(--linha)] bg-white/[0.06] px-3 py-2 text-base text-[var(--texto)] focus:border-[var(--ouro)] focus:outline-none"
+          />
+          <span className="flex flex-wrap items-center gap-2">
+            {modo === "cartao" ? (
+              <button type="button" data-testid="voz-gravar" disabled={!texto.trim() || fase === "a-guardar"} onClick={guardar} className={`${BOTAO_OURO} h-9 px-3 text-sm`}>
+                {fase === "a-guardar" ? "A gravar…" : "Gravar no diário"}
+              </button>
+            ) : (
+              <span className="text-xs text-[var(--fraco)]">Vai para o diário com «Gravar e seguir».</span>
+            )}
+            <button type="button" data-testid="voz-descartar" disabled={fase === "a-guardar"} onClick={descartar} className="h-9 cursor-pointer px-1 text-sm text-[var(--fraco)] hover:underline">
+              Descartar
+            </button>
+          </span>
+        </label>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {fase === "feito" && (
+            <p role="status" data-testid="voz-feito" className="text-sm font-medium text-[var(--ouro)]">
+              {ensaio ? "Ensaio: a nota por voz não foi gravada." : "Nota por voz gravada no diário."}
+            </p>
+          )}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <button type="button" data-testid="voz-gravar-audio" onClick={comecar} className={`${BOTAO_PEQUENO} self-start`}>
+              <Mic aria-hidden className="size-4" />
+              {fase === "feito" ? "Outra nota por voz" : "Nota por voz"}
+            </button>
+            <span className="text-xs text-[var(--dim)]">Dite o resumo depois de desligar. A chamada não é gravada.</span>
+          </span>
+        </div>
+      )}
+      {erro && (
+        <p role="alert" data-testid="voz-erro" className="text-sm text-[var(--erro)]">
+          {erro}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ── O que já aconteceu (só quando se abre) ───────────────────────
+
+function Historico({ refCliente, pedir, versao = 0 }: { refCliente: string; pedir: Pedir; versao?: number }) {
+  const [dados, setDados] = useState<RespostaCliente | null>(null);
+  const [erro, setErro] = useState("");
+  const pedido = useRef(false);
+  const caixa = useRef<HTMLDetailsElement>(null);
+
+  const abrir = useCallback(
+    async (aberto: boolean) => {
+      if (!aberto || pedido.current) return;
+      pedido.current = true;
+      setErro("");
+      try {
+        setDados(await pedir<RespostaCliente>({ action: "crmCliente", ref: refCliente }));
+      } catch (e) {
+        pedido.current = false;
+        if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
+      }
+    },
+    [pedir, refCliente],
+  );
+
+  // 06/12: gravou-se uma nota por voz — da próxima vez que abrir (ou já, se estiver aberto) lê outra vez
+  useEffect(() => {
+    if (!versao) return;
+    pedido.current = false;
+    if (caixa.current?.open) abrir(true);
+  }, [versao, abrir]);
+
+  return (
+    <details ref={caixa} data-testid="historico" className={`${CARTAO} group px-4 sm:px-5`} onToggle={(e) => abrir((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="flex h-12 cursor-pointer list-none items-center justify-between text-sm font-semibold">
         O que já aconteceu
         <ChevronRight aria-hidden className="size-4 text-[var(--fraco)] transition group-open:rotate-90" />
@@ -1163,12 +1375,24 @@ function Historico({ refCliente, pedir }: { refCliente: string; pedir: Pedir }) 
         {dados &&
           (dados.eventos.length ? (
             <ol data-testid="eventos" className="flex flex-col gap-2.5">
-              {dados.eventos.map((e, i) => (
-                <li key={i} className="border-l-2 border-[var(--linha)] pl-3">
-                  <p className="crm-mono text-[11px] text-[var(--dim)]">{dataPt(e.quando)}</p>
-                  <p className="text-sm">{eventoSimples(e)}</p>
-                </li>
-              ))}
+              {dados.eventos.map((e, i) => {
+                const voz = notaDeVoz(e);
+                return voz ? (
+                  <li key={i} data-testid="evento-voz" className="border-l-2 border-[var(--ouro)]/60 pl-3">
+                    <p className="crm-mono text-[11px] text-[var(--dim)]">{dataPt(e.quando)}</p>
+                    <p className="flex items-center gap-1.5 text-sm font-medium">
+                      <Mic aria-hidden className="size-3.5 text-[var(--ouro)]" />
+                      Nota por voz{voz.quem ? ` · ${voz.quem}` : ""}
+                    </p>
+                    <p className="mt-0.5 text-sm whitespace-pre-line text-[var(--fraco)]">{voz.texto}</p>
+                  </li>
+                ) : (
+                  <li key={i} className="border-l-2 border-[var(--linha)] pl-3">
+                    <p className="crm-mono text-[11px] text-[var(--dim)]">{dataPt(e.quando)}</p>
+                    <p className="text-sm">{eventoSimples(e)}</p>
+                  </li>
+                );
+              })}
             </ol>
           ) : (
             <p className="text-sm text-[var(--fraco)]">Ainda nada registado.</p>

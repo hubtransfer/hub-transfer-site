@@ -26,6 +26,8 @@ const HOJE = "2026-11-27";
 let falhas = 0;
 const recebidos = [];
 const ligadosHoje = new Set(); // como o verdadeiro: quem já foi ligado hoje sai da fila
+const notasVoz = []; // 06/12: as notas por voz gravadas (fora do ensaio) — voltam no «O que já aconteceu»
+const TRANSCRITO = "Quer mesa no sábado para dois, perto do hotel.";
 
 const presente = { pct: 10 };
 const ofertas = [
@@ -33,9 +35,10 @@ const ofertas = [
   { codigo: "TOUR_SINTRA", nome: "Tour a Sintra", tipo: "TOUR", momento: "dia livre" },
 ];
 const CLIENTES = [
-  { ref: "C-0101", nome: "Marta Ribeiro Lopes", lingua: "PT", telefone: "351910000101", viagens: 3, ultimaViagem: "2026-11-25 09:40", canal: "DIRECTO", tipoViagem: "CHEGADA", viagemEm: "2026-11-25 09:40", novo: false, etiqueta: "QUENTE", nota: 5, notaEm: "2026-11-25 12:00", motivo: "", produtos: ["TRANSFER"], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente: null } },
+  { ref: "C-0101", nome: "Marta Ribeiro Lopes", nomeFrase: "Marta", lingua: "PT", telefone: "351910000101", viagens: 3, ultimaViagem: "2026-11-25 09:40", canal: "DIRECTO", tipoViagem: "CHEGADA", viagemEm: "2026-11-25 09:40", novo: false, etiqueta: "QUENTE", nota: 5, notaEm: "2026-11-25 12:00", motivo: "", produtos: ["TRANSFER"], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente: null } },
   { ref: "C-0102", nome: "James Whitaker", lingua: "EN", telefone: "447700900102", viagens: 1, ultimaViagem: "2026-11-24 18:10", canal: "OPERADORA", tipoViagem: "PARTIDA", viagemEm: "2026-11-24 18:10", novo: true, etiqueta: "RECUPERAR", nota: 3, notaEm: "2026-11-24 21:00", motivo: "o atraso na recolha", produtos: [], ultimasOfertas: [{ produto: "MESA", em: "2026-11-24 19:00", resultado: "sem resposta" }], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
-  { ref: "C-0103", nome: "Lucía", lingua: "ES", telefone: "34600000103", viagens: 2, ultimaViagem: "2026-11-23 07:15", canal: "DIRECTO", etiqueta: "AVALIAR_CHAMADA", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
+  // 06/12: uma palavra só na ficha (pode ser o apelido) → o backend manda nomeFrase vazio: a frase-chave sai sem nome
+  { ref: "C-0103", nome: "Lucía", nomeFrase: "", lingua: "ES", telefone: "34600000103", viagens: 2, ultimaViagem: "2026-11-23 07:15", canal: "DIRECTO", etiqueta: "AVALIAR_CHAMADA", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
   { ref: "C-0104", nome: "", lingua: "FR", telefone: "33600000104", viagens: 1, ultimaViagem: "2026-11-20", canal: "DIRECTO", etiqueta: "MORNO", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente: null } },
 ];
 // as viagens concluídas ontem (26/11): o que o crmFila devolve com dia=2026-11-26
@@ -93,6 +96,10 @@ function crm(p) {
       quem: "Rita Assistente",
       ficha: { "Ref C": c.ref, Nome: c.nome || "—", Idioma: c.lingua },
       eventos: [
+        ...notasVoz
+          .filter((n) => n.ref === c.ref)
+          .reverse()
+          .map((n) => ({ quando: "2026-11-27 12:00", viagem: "", tipo: "NOTA_VOZ", produto: "", resultado: "nota por voz", quem: "humano", resumo: `Rita Assistente: ${n.texto}` })),
         { quando: "2026-11-24 21:00", viagem: "V-9001", tipo: "AVALIACAO", produto: "", resultado: "3/5", quem: "cliente", resumo: "" },
         { quando: "2026-11-24 19:00", viagem: "V-9001", tipo: "OFERTA", produto: "MESA", resultado: "", quem: "IA", resumo: "" },
         { quando: "2026-11-24 18:10", viagem: "V-9001", tipo: "NO_LOCAL", produto: "", resultado: "", quem: "sistema", resumo: "" },
@@ -109,6 +116,20 @@ function crm(p) {
     if (modo === "ensaio") return { ok: true, ensaio: true, gravaria: { ficha: {}, eventos: ["CHAMADA"], link: !!link }, etiqueta, avisos: [] };
     ligadosHoje.add(c.ref);
     return { ok: true, etiqueta, link, avisos: [] };
+  }
+  if (p.action === "crmTranscrever") {
+    // como o verdadeiro: só WAV (o site converte), nunca grava nada
+    if (!/^UklGR/.test(String(p.audio || ""))) return { ok: false, motivo: "audio_invalido" };
+    if (p.mime !== "audio/wav") return { ok: false, motivo: "audio_formato" };
+    return { ok: true, texto: TRANSCRITO, vazio: false };
+  }
+  if (p.action === "crmNotaVoz") {
+    const c = achar();
+    if (!c) return { ok: false, motivo: "cliente_nao_encontrado" };
+    if (!String(p.texto || "").trim()) return { ok: false, motivo: "nota_vazia" };
+    if (modo === "ensaio") return { ok: true, ensaio: true, gravaria: { eventos: ["NOTA_VOZ"] } };
+    notasVoz.push({ ref: c.ref, texto: String(p.texto).trim() });
+    return { ok: true, quem: "Rita Assistente" };
   }
   if (p.action === "crmCarrinho") {
     if (!achar()) return { ok: false, motivo: "cliente_nao_encontrado" };
@@ -235,6 +256,12 @@ test("a página e a rota nunca são indexadas; a rota só aceita as acções do 
   const n = recebidos.length;
   await fetch(`${BASE}/api/assistente`, { method: "POST", body: "não é json" });
   assert.equal(recebidos.length, n, "nada chega ao backend");
+  // 06/12: só o crmTranscrever (o áudio) pode passar dos 8 kB
+  const grande = await fetch(`${BASE}/api/assistente`, { method: "POST", body: JSON.stringify({ action: "crmNotaVoz", cracha: CRACHA, ref: "C-0101", texto: "x".repeat(9000) }) });
+  assert.equal(grande.status, 400);
+  const audio = await fetch(`${BASE}/api/assistente`, { method: "POST", body: JSON.stringify({ action: "crmTranscrever", cracha: CRACHA, ref: "C-0101", mime: "audio/wav", audio: "UklGR" + "A".repeat(20000) }) });
+  assert.equal((await audio.json()).texto, TRANSCRITO);
+  assert.equal(recebidos.length, n + 1, "só o áudio chegou ao backend");
 });
 
 for (const ecra of ECRAS) {
@@ -305,6 +332,9 @@ for (const ecra of ECRAS) {
         assert.match(txt, /Viajou há 2 dias · 3 viagens connosco/);
         assert.match(txt, /Já comprou: Transfer/);
         assert.match(txt, /Agradeça as 5 estrelas\./);
+        // 06/12: o passo 3 — a mesa oferecida, o transporte vendido
+        assert.match(txt, /Ofereça a reserva gratuita num bom restaurante; depois proponha levar e buscar \(pago\)\./);
+        assert.ok(!/Proponha: uma mesa para jantar/.test(txt), "o passo 3 antigo saiu");
         assert.match(await page.getByTestId("frase-chave").innerText(), /Olá Marta, fala da HUB Transfer\. Posso mandar-lhe o link para deixar as 5 estrelas no Google\?/);
         // o telefone só no botão Ligar; nada de apelido nem ref no ecrã
         const ligar = page.getByTestId("ligar");
@@ -351,7 +381,9 @@ for (const ecra of ECRAS) {
         assert.equal(await page.getByTestId("frase-chave").getAttribute("lang"), "en");
 
         await escolherNaLista(page, "C-0103");
-        assert.match(await page.getByTestId("frase-chave").innerText(), /Hola Lucía, le llamo de HUB Transfer\. Del 1 al 5, ¿qué tal fue su viaje con nosotros\?/);
+        // 06/12: só uma palavra na ficha (pode ser o apelido) → sem nome na frase-chave; o cartão continua a mostrar «Lucía»
+        assert.match(await page.getByTestId("frase-chave").innerText(), /Hola, le llamo de HUB Transfer\. Del 1 al 5, ¿qué tal fue su viaje con nosotros\?/);
+        assert.equal(await page.getByTestId("nome").innerText(), "Lucía");
         assert.match(await page.getByTestId("proxima").innerText(), /Ainda não comprou nada/);
 
         await escolherNaLista(page, "C-0104");
@@ -560,6 +592,156 @@ for (const ecra of ECRAS) {
         await page.getByTestId("codigo").waitFor();
         assert.match(await page.locator("main").innerText(), /A sessão terminou/);
         assert.equal(await page.evaluate(() => sessionStorage.getItem("hub_crm_sessao")), null);
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+// ── 06/12: a nota por voz ────────────────────────────────────────────────────────────────
+// O microfone é falso (os dois motores): o «MediaRecorder» devolve um WAV verdadeiro de 1,5 s (um tom), que o site
+// descodifica, passa a 16 kHz mono e manda em base64 — o caminho todo, menos a Gemini (o backend falso devolve o texto).
+
+async function microfoneFalso(ctx) {
+  await ctx.addInitScript(() => {
+    const wavTom = () => {
+      const taxa = 16000, n = taxa * 1.5, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+      const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, taxa, true); v.setUint32(28, taxa * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin((2 * Math.PI * 440 * i) / taxa) * 8000), true);
+      return new Blob([buf], { type: "audio/wav" });
+    };
+    window.__micLigado = 0;
+    class GravadorFalso {
+      constructor() { this.state = "inactive"; this.mimeType = "audio/wav"; }
+      start() { this.state = "recording"; }
+      stop() {
+        if (this.state === "inactive") return;
+        this.state = "inactive";
+        setTimeout(() => { this.ondataavailable?.({ data: wavTom() }); this.onstop?.(); }, 20);
+      }
+    }
+    window.MediaRecorder = GravadorFalso;
+    const fluxo = { getTracks: () => [{ stop: () => { window.__micLigado--; } }] };
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => { window.__micLigado++; return fluxo; } } });
+  });
+}
+
+for (const ecra of ECRAS) {
+  test(`nota por voz · ${ecra.nome}`, async (t) => {
+    const browser = await ecra.motor.launch();
+    const ctx = await browser.newContext(ecra.ctx);
+    await microfoneFalso(ctx);
+    const page = await ctx.newPage();
+    const foto = async (nome, inteira = true) => CAPTURAS && page.screenshot({ path: `${CAPTURAS}/${ecra.nome}-voz-${nome}.png`, fullPage: inteira });
+    const quantos = (accao) => recebidos.filter((r) => r.action === accao).length;
+    try {
+      modo = "ligado";
+      falhas = 0;
+      ligadosHoje.clear();
+      notasVoz.length = 0;
+      await page.goto(`${BASE}/assistente`);
+      await page.evaluate(() => sessionStorage.clear());
+      await page.reload();
+      await page.getByTestId("codigo").fill(CODIGO);
+      await page.getByTestId("entrar").click();
+      const c = await proxima(page);
+      assert.equal(await c.getAttribute("data-ref"), "C-0101");
+
+      await t.test("no cartão: gravar, ver o texto, corrigir e gravar no diário", async () => {
+        const cartao = page.getByTestId("nota-voz-cartao");
+        assert.match(await cartao.innerText(), /A chamada não é gravada/);
+        const nT = quantos("crmTranscrever");
+        await cartao.getByTestId("voz-gravar-audio").click();
+        await cartao.getByTestId("voz-parar").waitFor();
+        assert.match(limpo(await cartao.innerText()), /A gravar 0:0\d \/ 1:30/);
+        await foto("1-a-gravar", false);
+        await page.waitForTimeout(400);
+        await cartao.getByTestId("voz-parar").click();
+        const caixa = cartao.getByTestId("voz-texto");
+        await caixa.waitFor();
+        assert.equal(await caixa.inputValue(), TRANSCRITO, "o texto aparece ANTES de gravar");
+        assert.equal(await page.evaluate(() => window.__micLigado), 0, "o microfone desliga-se ao parar");
+        const tr = ultimo("crmTranscrever");
+        assert.equal(quantos("crmTranscrever"), nT + 1);
+        assert.equal(tr.mime, "audio/wav");
+        assert.equal(tr.ref, "C-0101");
+        assert.equal(tr.cracha, CRACHA);
+        const bytes = Buffer.from(tr.audio, "base64");
+        assert.equal(bytes.subarray(0, 4).toString(), "RIFF");
+        assert.equal(bytes.readUInt32LE(24), 16000, "16 kHz");
+        assert.equal(bytes.readUInt16LE(22), 1, "mono");
+        const seg = (bytes.length - 44) / 2 / 16000;
+        assert.ok(seg > 1.3 && seg < 1.7, `duração ${seg}`);
+        assert.equal(notasVoz.length, 0, "transcrever não grava nada");
+        await foto("2-rever", false);
+        await caixa.fill("Quer mesa no sábado para dois. Corrigido pela Rita.");
+        await cartao.getByTestId("voz-gravar").click();
+        await cartao.getByTestId("voz-feito").waitFor();
+        assert.match(await cartao.getByTestId("voz-feito").innerText(), /Nota por voz gravada no diário\./);
+        assert.equal(ultimo("crmNotaVoz").texto, "Quer mesa no sábado para dois. Corrigido pela Rita.", "grava o texto corrigido");
+        assert.deepEqual(notasVoz, [{ ref: "C-0101", texto: "Quer mesa no sábado para dois. Corrigido pela Rita." }]);
+        await page.getByTestId("historico").locator("summary").click();
+        const ev = page.getByTestId("evento-voz").first();
+        await ev.waitFor();
+        const txt = limpo(await ev.innerText());
+        assert.match(txt, /27\/11\/2026/);
+        assert.match(txt, /Nota por voz · Rita Assistente/);
+        assert.match(txt, /Quer mesa no sábado para dois\. Corrigido pela Rita\./);
+        await semDeslize(page, "nota por voz");
+        await foto("3-diario");
+      });
+
+      await t.test("cancelar a meio: nada vai ao backend", async () => {
+        const cartao = page.getByTestId("nota-voz-cartao");
+        const nT = quantos("crmTranscrever");
+        await cartao.getByTestId("voz-gravar-audio").click();
+        await cartao.getByTestId("voz-cancelar").click();
+        await cartao.getByTestId("voz-gravar-audio").waitFor();
+        await page.waitForTimeout(300);
+        assert.equal(quantos("crmTranscrever"), nT);
+        assert.equal(await page.evaluate(() => window.__micLigado), 0);
+      });
+
+      await t.test("em ensaio a nota por voz não grava", async () => {
+        modo = "ensaio";
+        const cartao = page.getByTestId("nota-voz-cartao");
+        await cartao.getByTestId("voz-gravar-audio").click();
+        await cartao.getByTestId("voz-parar").click();
+        await cartao.getByTestId("voz-texto").waitFor();
+        await cartao.getByTestId("voz-gravar").click();
+        await cartao.getByTestId("voz-feito").waitFor();
+        assert.match(await cartao.getByTestId("voz-feito").innerText(), /Ensaio: a nota por voz não foi gravada\./);
+        await page.getByTestId("faixa-ensaio").waitFor();
+        assert.equal(notasVoz.length, 1, "nada novo no diário");
+        modo = "ligado";
+      });
+
+      await t.test("no «Como correu a chamada?»: a nota por voz segue com o «Gravar e seguir», ao lado da escrita", async () => {
+        const reg = page.getByTestId("registar");
+        await reg.getByTestId("resultado-INTERESSADO").click();
+        await reg.getByTestId("abrir-nota").click();
+        await reg.getByTestId("nota").fill("Nota escrita.");
+        const voz = reg.getByTestId("nota-voz-chamada");
+        await voz.getByTestId("voz-gravar-audio").click();
+        await voz.getByTestId("voz-parar").waitFor();
+        await page.waitForFunction(() => document.querySelector('[data-testid="gravar"]')?.disabled === true, null, { timeout: 3000 }); // a gravar: o «Gravar e seguir» espera
+        await voz.getByTestId("voz-parar").click();
+        const caixa = voz.getByTestId("voz-texto");
+        await caixa.waitFor();
+        assert.match(await voz.innerText(), /Vai para o diário com «Gravar e seguir»/);
+        assert.equal(await voz.getByTestId("voz-gravar").count(), 0, "aqui não há gravar à parte");
+        await caixa.fill(`${TRANSCRITO} Ligar sexta.`);
+        const nN = quantos("crmNotaVoz");
+        await reg.getByTestId("gravar").click();
+        await celebrar(page, /Chamada gravada|Vamos à próxima/);
+        const r = ultimo("crmRegistar");
+        assert.equal(r.ref, "C-0101");
+        assert.equal(r.nota, "Nota escrita.");
+        assert.equal(r.notaVoz, `${TRANSCRITO} Ligar sexta.`);
+        assert.equal(quantos("crmNotaVoz"), nN, "vai no crmRegistar, não num pedido à parte");
       });
     } finally {
       await browser.close();

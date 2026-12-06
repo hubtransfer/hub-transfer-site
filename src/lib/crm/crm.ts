@@ -39,6 +39,8 @@ export interface Cartao {
   viagemEm?: string;
   /** 05/12: primeira viagem connosco */
   novo?: boolean;
+  /** 06/12: o nome da frase-chave (o primeiro nome; vazio se a ficha só tiver um apelido) */
+  nomeFrase?: string;
 }
 
 export interface Evento {
@@ -90,6 +92,18 @@ export interface RespostaRegistar extends RespostaBase {
   avisos?: string[];
   gravaria?: unknown;
   aceites?: string[];
+}
+
+/** 06/12: a nota por voz — o texto transcrito (nada gravado ainda) */
+export interface RespostaTranscrever extends RespostaBase {
+  texto: string;
+  vazio?: boolean;
+}
+
+/** 06/12: a nota por voz gravada no diário (em ensaio: «ensaio», nada gravado) */
+export interface RespostaNotaVoz extends RespostaBase {
+  quem?: string;
+  quando?: string;
 }
 
 export interface RespostaCarrinho extends RespostaBase {
@@ -180,6 +194,12 @@ const TEXTOS_ERRO: Record<string, string> = {
   nao_oferecer: "Não se pode oferecer a este cliente (pediu STOP ou já comprou).",
   desconto_invalido: "Desconto inválido.",
   ocupado: "O sistema está ocupado. Tente outra vez daqui a pouco.",
+  audio_invalido: "Não se ouviu nada. Grave outra vez.",
+  audio_longo: "A gravação é demasiado longa. Grave um resumo mais curto.",
+  audio_formato: "Este telemóvel gravou num formato que não se consegue ler. Escreva a nota.",
+  sem_transcricao: "A transcrição está desligada. Escreva a nota.",
+  transcricao_falhou: "Não foi possível transcrever. Tente outra vez ou escreva a nota.",
+  nota_vazia: "A nota está vazia.",
   erro: "Erro no sistema. Tente outra vez.",
 };
 
@@ -283,7 +303,16 @@ const TIPOS_EVENTO: Record<string, string> = {
   VIAGEM_CRIADA: "Viagem marcada",
   NO_LOCAL: "O motorista chegou ao local",
   CHAMADA: "Chamada da assistente",
+  NOTA_VOZ: "Nota por voz",
 };
+
+/** 06/12: a nota por voz no diário vem como «Nome: texto» — separa quem gravou do texto. Outros eventos → null. */
+export function notaDeVoz(e: Evento): { quem: string; texto: string } | null {
+  if (String(e.tipo).toUpperCase() !== "NOTA_VOZ") return null;
+  const r = String(e.resumo || "");
+  const i = r.indexOf(": ");
+  return i > 0 && i <= 30 ? { quem: r.slice(0, i), texto: r.slice(i + 2) } : { quem: "", texto: r };
+}
 
 export function eventoSimples(e: Evento): string {
   const base = TIPOS_EVENTO[String(e.tipo).toUpperCase()] || String(e.tipo || "Registo");
@@ -347,10 +376,11 @@ export const nomeProduto = (p: string) =>
 /** Três passos curtos, em PT, só para esta etiqueta. */
 export function guiaoCurto(c: Cartao, oferta?: Oferta | null): string[] {
   const pct = c.aSeguir?.presente?.pct || 10;
-  const proposta = oferta?.nome || "uma mesa para jantar, com transporte à porta";
+  // 06/12: o passo 3 (QUENTE e os outros) — a mesa é oferecida; o transporte é que se vende
+  const proposta = "Ofereça a reserva gratuita num bom restaurante; depois proponha levar e buscar (pago).";
   switch (String(c.etiqueta).toUpperCase()) {
     case "QUENTE":
-      return ["Agradeça as 5 estrelas.", "Peça a nota no Google: o link vai pelo WhatsApp e demora 10 segundos.", `Proponha: ${proposta}.`];
+      return ["Agradeça as 5 estrelas.", "Peça a nota no Google: o link vai pelo WhatsApp e demora 10 segundos.", proposta];
     case "RECUPERAR":
       return [
         c.motivo ? `Peça desculpa por «${c.motivo}».` : "Peça desculpa pelo que correu mal.",
@@ -364,7 +394,7 @@ export function guiaoCurto(c: Cartao, oferta?: Oferta | null): string[] {
         `Nota 5: peça o Google. Nota baixa: peça desculpa e ofereça ${pct}%.`,
       ];
     default:
-      return ["Pergunte como correu a viagem e a estadia.", "Peça a nota, de 1 a 5.", `Proponha: ${proposta}.`];
+      return ["Pergunte como correu a viagem e a estadia.", "Peça a nota, de 1 a 5.", proposta];
   }
 }
 
@@ -411,10 +441,16 @@ const CHAVE: Record<string, Frases> = {
 
 const LANG_HTML: Record<string, string> = { PT: "pt-PT", EN: "en", ES: "es", FR: "fr", IT: "it" };
 
+/**
+ * 06/12: o nome da frase-chave. O backend manda «nomeFrase»: o primeiro nome, ou vazio se a ficha só tiver um apelido
+ * («Hello, this is HUB Transfer…» — melhor sem nome do que tratar alguém pelo apelido). Um backend antigo não o manda: o primeiro nome.
+ */
+export const nomeDaFrase = (c: Pick<Cartao, "nome" | "nomeFrase">) => (typeof c.nomeFrase === "string" ? c.nomeFrase.trim() : primeiroNome(c.nome));
+
 /** A frase-chave na língua do cliente (cumprimento + pedido). Línguas desconhecidas → inglês. */
 export function fraseChave(c: Cartao): { lingua: string; lang: string; ola: string; frase: string } {
   const l = (["PT", "EN", "ES", "FR", "IT"].includes(String(c.lingua)) ? c.lingua : "EN") as keyof Frases;
-  const nome = primeiroNome(c.nome);
+  const nome = nomeDaFrase(c);
   const pct = String(c.aSeguir?.presente?.pct || 10);
   const ola = nome ? OLA[l].replace("{nome}", nome) : OLA[l].replace(" {nome}", "");
   const frases = CHAVE[String(c.etiqueta).toUpperCase()] || CHAVE.MORNO;
