@@ -1,26 +1,51 @@
 "use client";
 
-// /assistente — o CRM da assistente. E21: tema claro e o ecrã principal é «a próxima chamada».
-// Em cima: saudação, a estrada do dia («6 de 20 chamadas») e três contadores.
-// No meio: UM cliente, o botão «Ligar agora», o guião curto da etiqueta e os resultados.
-// Ao gravar: celebração curta e passa sozinho ao cliente seguinte. «Ver a lista toda» fica pequeno.
+// /assistente — o CRM da assistente.
+// 05/12: a identidade do /login (escuro, amarelo da HUB, o logótipo e a letra do site), botões de tamanho normal e o dia escolhido
+// sempre visível no topo: Hoje (a fila de hoje, «a próxima chamada»), Ontem, Anteontem e um calendário (as viagens concluídas nesse dia).
+// Em cada cliente: a temperatura, as estrelas, o motivo (nota < 5), chegada ou partida, a data, «cliente novo» e o botão Ligar.
 // O telefone só existe no href do botão Ligar; o nome só aparece pelo primeiro nome.
 // O crachá vive só no sessionStorage e acaba ao fim de 12 h (ou no botão «Sair»).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Ban, CalendarClock, Check, ChevronLeft, Hand, Phone, PhoneOff, ShoppingBag, ThumbsUp, type LucideIcon } from "lucide-react";
+import Image from "next/image";
+import {
+  Ban,
+  CalendarClock,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Hand,
+  MapPin,
+  Mic,
+  Plane,
+  Square,
+  Phone,
+  PhoneOff,
+  PlaneLanding,
+  PlaneTakeoff,
+  ShoppingBag,
+  ThumbsUp,
+  type LucideIcon,
+} from "lucide-react";
 import EquipaBotao from "@/components/shared/EquipaBotao";
 import {
-  BANDEIRAS,
   CrmErro,
   META_DIARIA,
   NOMES_LINGUA,
+  agoraLisboa,
   apagarSessao,
+  bandeiraDoCartao,
   contarChamada,
+  dataPt,
+  diaHoraCurto,
+  diaMais,
+  diaPorExtenso,
   diasDesde,
   ehSessaoRecusada,
+  etiquetaUI,
   eventoSimples,
-  dataPt,
   fraseChave,
   gravarSessao,
   guiaoCurto,
@@ -28,13 +53,16 @@ import {
   incentivo,
   lerDia,
   lerSessao,
+  nomeDia,
   nomeProduto,
   pedirCrm,
   perfil,
   primeiroNome,
+  quandoViagem,
   saudacao,
   telHref,
   textoDias,
+  textoResultado,
   vendasSemana,
   type Cartao,
   type Dia,
@@ -43,17 +71,22 @@ import {
   type RespostaCliente,
   type RespostaFila,
   type RespostaRegistar,
+  type RespostaTranscrever,
   type Sessao,
+  notaDeVoz,
 } from "@/lib/crm/crm";
+import { VOZ_MAX_S, audioParaEnviar, juntarTexto, podeGravarVoz, relogioTxt, useGravador } from "@/lib/crm/voz";
 
-// ── Peças de estilo (tema claro) ────────────────────────────────
+// ── Peças de estilo (as do /login) ──────────────────────────────
 
-const FOCO = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#0b0c0c]";
-const BOTAO = `inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl px-5 text-lg font-semibold transition active:scale-[0.98] disabled:opacity-40 ${FOCO}`;
-const BOTAO_AMARELO = `${BOTAO} bg-[var(--amarelo)] text-[var(--asfalto)] shadow-[0_2px_0_#c9a91f]`;
-const BOTAO_ESCURO = `${BOTAO} bg-[var(--asfalto)] text-white`;
-const BOTAO_LINHA = `${BOTAO} border border-[var(--linha)] bg-white text-[var(--asfalto)]`;
-const PLACA = "rounded-[22px] bg-white shadow-[var(--sombra)]";
+const BOTAO = "inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40";
+const BOTAO_OURO = `${BOTAO} bg-[var(--ouro)] text-[#0a0a0a] hover:bg-[var(--ouro-hover)]`;
+const BOTAO_LINHA = `${BOTAO} border border-[var(--linha)] bg-white/[0.03] text-[var(--texto)] hover:border-[var(--ouro)]/50`;
+const BOTAO_PEQUENO = "inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--linha)] px-3 text-sm font-medium text-[var(--fraco)] transition hover:border-[var(--ouro)]/50 hover:text-[var(--texto)]";
+const CARTAO = "rounded-xl border border-[var(--linha)] bg-[var(--cartao)]";
+const ROTULO = "crm-mono text-[10px] font-medium tracking-[0.18em] text-[var(--ouro)] uppercase";
+const ESCOLHA = (sel: boolean) =>
+  sel ? "border-[var(--ouro)] bg-[var(--ouro-suave)] text-[var(--ouro)]" : "border-[var(--linha)] bg-white/[0.03] text-[var(--texto)] hover:border-[#3a3a3a]";
 
 interface ResultadoUI {
   codigo: string;
@@ -107,7 +140,7 @@ export default function PaginaAssistente() {
         const r = await pedirCrm<T>({ ...corpo, cracha: sessao?.cracha || "" });
         // a faixa segue a última gravação: aparece num ensaio e sai quando volta a gravar a sério
         if (r.ensaio === true) setEnsaio(true);
-        else if (corpo.action === "crmRegistar" || corpo.action === "crmCarrinho") setEnsaio(false);
+        else if (corpo.action === "crmRegistar" || corpo.action === "crmCarrinho" || corpo.action === "crmNotaVoz") setEnsaio(false);
         return r;
       } catch (e) {
         if (ehSessaoRecusada(e)) sair((e as CrmErro).message);
@@ -118,13 +151,14 @@ export default function PaginaAssistente() {
   );
 
   return (
-    <main className="crm pb-[max(2rem,env(safe-area-inset-bottom))]">
+    <main className="crm relative pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <div className="crm-brilho" aria-hidden />
       {ensaio && (
-        <div data-testid="faixa-ensaio" role="status" className="sticky top-0 z-30 bg-[var(--amarelo)] px-4 py-3 text-center text-base font-bold">
-          ⚠️ Modo de ensaio: nada foi gravado
+        <div data-testid="faixa-ensaio" role="status" className="sticky top-0 z-40 bg-[var(--ouro)] px-4 py-2 text-center text-sm font-bold text-[#0a0a0a]">
+          Modo de ensaio: nada foi gravado
         </div>
       )}
-      <div className="mx-auto w-full max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))]">
+      <div className="relative mx-auto w-full max-w-2xl px-4 pt-[max(1rem,env(safe-area-inset-top))]">
         {!pronto ? null : !sessao ? (
           <Entrada
             aviso={aviso}
@@ -143,16 +177,16 @@ export default function PaginaAssistente() {
 
 // ── Entrada ──────────────────────────────────────────────────────
 
-function Logo() {
+function Logo({ grande = false }: { grande?: boolean }) {
   return (
-    <p className="crm-display flex items-center gap-2 text-xl font-extrabold">
-      <span aria-hidden className="flex gap-1">
-        <span className="size-2 rounded-full bg-[var(--amarelo)]" />
-        <span className="size-2 rounded-full bg-[var(--amarelo)]" />
-        <span className="size-2 rounded-full bg-[var(--amarelo)]" />
-      </span>
-      HUB Transfer
-    </p>
+    <Image
+      src="/images/logo.png"
+      alt="HUB Transfer"
+      width={200}
+      height={56}
+      priority
+      className={grande ? "mx-auto h-14 w-auto" : "h-8 w-auto"}
+    />
   );
 }
 
@@ -178,39 +212,43 @@ function Entrada({ aviso, onEntrar }: { aviso: string; onEntrar: (s: Sessao) => 
   };
 
   return (
-    <section className="flex min-h-[85dvh] flex-col justify-center gap-6">
-      <div>
-        <Logo />
-        <h1 className="crm-display mt-4 text-5xl leading-none font-extrabold">As chamadas de hoje</h1>
-        <p className="mt-3 text-[var(--sinal)]">Escreva o código que recebeu para começar.</p>
+    <section className="mx-auto flex min-h-[85dvh] w-full max-w-sm flex-col justify-center gap-8">
+      <div className="space-y-3 text-center">
+        <Logo grande />
+        <p className="text-sm tracking-[0.2em] text-[var(--fraco)] uppercase">CRM da assistente</p>
       </div>
       {aviso && (
-        <p role="status" className={`${PLACA} p-4 text-[var(--sinal)]`}>
+        <p role="status" className="rounded-lg border border-[var(--linha)] bg-[var(--cartao)] px-4 py-3 text-center text-sm text-[var(--fraco)]">
           {aviso}
         </p>
       )}
-      <form onSubmit={entrar} className={`${PLACA} flex flex-col gap-4 p-5`}>
-        <label htmlFor="codigo" className="text-lg font-semibold">
-          Código
-        </label>
-        <input
-          id="codigo"
-          data-testid="codigo"
-          value={codigo}
-          onChange={(e) => setCodigo(e.target.value)}
-          autoComplete="one-time-code"
-          autoCapitalize="characters"
-          spellCheck={false}
-          inputMode="text"
-          placeholder="XXXX-XXXX-XXXX"
-          className="min-h-16 rounded-2xl border-2 border-[var(--linha)] bg-[var(--betao)] px-4 text-2xl tracking-widest placeholder:text-[#b4b9bf] focus:border-[var(--asfalto)] focus:outline-none"
-        />
+      <form onSubmit={entrar} className="space-y-4">
+        <div>
+          <label htmlFor="codigo" className={`mb-1.5 block ${ROTULO}`}>
+            Código de acesso
+          </label>
+          <input
+            id="codigo"
+            data-testid="codigo"
+            value={codigo}
+            onChange={(e) => {
+              setCodigo(e.target.value);
+              setErro("");
+            }}
+            autoComplete="one-time-code"
+            autoCapitalize="characters"
+            spellCheck={false}
+            inputMode="text"
+            placeholder="XXXX-XXXX-XXXX"
+            className="h-12 w-full rounded-lg border border-[var(--linha)] bg-white/[0.06] px-4 text-base tracking-widest text-[var(--texto)] placeholder:text-[#666] focus:border-[var(--ouro)] focus:outline-none"
+          />
+        </div>
         {erro && (
-          <p data-testid="erro-entrada" role="alert" className="text-lg font-semibold text-[#b42318]">
+          <p data-testid="erro-entrada" role="alert" className="rounded-lg border border-[#C06060]/20 bg-[#C06060]/10 px-4 py-3 text-center text-sm text-[var(--erro)]">
             {erro}
           </p>
         )}
-        <button type="submit" data-testid="entrar" disabled={!codigo.trim() || aEnviar} className={BOTAO_AMARELO}>
+        <button type="submit" data-testid="entrar" disabled={!codigo.trim() || aEnviar} className={`${BOTAO_OURO} h-12 w-full font-bold`}>
           {aEnviar ? "A entrar…" : "Entrar"}
         </button>
       </form>
@@ -218,7 +256,7 @@ function Entrada({ aviso, onEntrar }: { aviso: string; onEntrar: (s: Sessao) => 
   );
 }
 
-// ── Painel: progresso + próxima chamada (ou a lista) ─────────────
+// ── Painel: o dia escolhido + a próxima chamada (hoje) ou a lista (outros dias) ──
 
 interface Festa {
   resultado: string;
@@ -229,6 +267,9 @@ interface Festa {
 }
 
 function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSair: () => void }) {
+  const [hoje, setHoje] = useState(() => hojeLisboa());
+  /** o dia escolhido; null = hoje (a fila) */
+  const [diaSel, setDiaSel] = useState<string | null>(null);
   const [dados, setDados] = useState<RespostaFila | null>(null);
   const [erro, setErro] = useState("");
   const [aCarregar, setACarregar] = useState(true);
@@ -238,22 +279,71 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [vista, setVista] = useState<"proxima" | "lista">("proxima");
   const [festa, setFesta] = useState<Festa | null>(null);
-  const hoje = dados?.hoje || hojeLisboa();
+  const [aMais, setAMais] = useState(false);
+  // 06/12 (2): «Por ligar» e «Feitas» (só hoje). As feitas vêm do backend (toda a equipa) e as gravadas neste aparelho juntam-se logo.
+  const [aba, setAba] = useState<"por-ligar" | "feitas">("por-ligar");
+  const [feitasLocais, setFeitasLocais] = useState<Cartao[]>([]);
+  const pedidoAtual = useRef(0);
+  const ehHoje = diaSel === null;
+  const diaVisto = diaSel || hoje;
 
+  // 05/12: o backend manda páginas de 50. «silencioso» (depois de gravar) pede de uma vez os que já estavam à vista (até 200);
+  // «fresco» (Procurar outra vez) pede ao backend que refaça a ordem em vez de a ler da memória de 5 min.
+  const jaVistos = useRef(0);
   const carregar = useCallback(
-    async (silencioso = false) => {
+    async (silencioso = false, fresco = false) => {
+      const n = ++pedidoAtual.current;
       if (!silencioso) setACarregar(true);
       setErro("");
       try {
-        setDados(await pedir<RespostaFila>({ action: "crmFila" }));
+        const corpo: Record<string, unknown> = { action: "crmFila" };
+        if (diaSel) corpo.dia = diaSel;
+        if (fresco) corpo.fresco = 1;
+        if (silencioso && jaVistos.current > 50) corpo.max = Math.min(200, jaVistos.current);
+        const r = await pedir<RespostaFila>(corpo);
+        if (n !== pedidoAtual.current) return; // entretanto escolheu outro dia
+        if (r.hoje) setHoje(r.hoje);
+        // um backend antigo ignora o «dia» e devolve a fila de hoje: não a mostrar como se fosse desse dia
+        if (diaSel && r.modo !== "dia") {
+          setDados(null);
+          setErro("O sistema ainda não mostra outros dias. Escolha «Hoje» ou tente mais tarde.");
+          return;
+        }
+        jaVistos.current = r.clientes?.length || 0;
+        // o «Ver mais» não traz as feitas: um pedido sem elas guarda as que já havia
+        setDados((d) => (r.feitas === undefined && d?.feitas && r.modo !== "dia" ? { ...r, feitas: d.feitas } : r));
       } catch (e) {
+        if (n !== pedidoAtual.current) return;
         if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
       } finally {
-        setACarregar(false);
+        if (n === pedidoAtual.current) setACarregar(false);
       }
     },
-    [pedir],
+    [pedir, diaSel],
   );
+
+  // 05/12: «Ver mais» — a página seguinte junta-se à lista (sem repetir ninguém)
+  const verMais = useCallback(async () => {
+    const desde = dados?.seguinte;
+    if (desde === null || desde === undefined || aMais) return;
+    const n = pedidoAtual.current;
+    setAMais(true);
+    try {
+      const r = await pedir<RespostaFila>(diaSel ? { action: "crmFila", dia: diaSel, desde } : { action: "crmFila", desde });
+      if (n !== pedidoAtual.current) return;
+      setDados((d) => {
+        if (!d) return r;
+        const vistos = new Set(d.clientes.map((c) => c.ref));
+        const clientes = [...d.clientes, ...(r.clientes || []).filter((c) => !vistos.has(c.ref))];
+        jaVistos.current = clientes.length;
+        return { ...d, clientes, mostrados: clientes.length, seguinte: r.seguinte ?? null, total: r.total ?? d.total };
+      });
+    } catch (e) {
+      if (n === pedidoAtual.current && !ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
+    } finally {
+      setAMais(false);
+    }
+  }, [dados?.seguinte, aMais, pedir, diaSel]);
 
   useEffect(() => {
     carregar();
@@ -264,22 +354,45 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
     setSemana(vendasSemana(hoje));
   }, [hoje]);
 
-  // O botão «voltar» do telemóvel fecha a lista.
+  const escolherDia = (d: string | null) => {
+    const novo = d === null || d >= hoje ? null : d;
+    if (novo === diaSel) return;
+    setDados(null);
+    setErro("");
+    setEscolhido(null);
+    setSaltados([]);
+    setAba("por-ligar");
+    setDiaSel(novo);
+    setVista(novo ? "lista" : "proxima");
+    window.scrollTo({ top: 0 });
+  };
+
+  // O botão «voltar» do telemóvel: hoje fecha a lista; noutro dia fecha o cartão e volta à lista.
   useEffect(() => {
-    const voltar = () => setVista("proxima");
+    const voltar = () => setVista(diaSel ? "lista" : "proxima");
     window.addEventListener("popstate", voltar);
     return () => window.removeEventListener("popstate", voltar);
-  }, []);
+  }, [diaSel]);
 
-  // A fila: sem quem já foi ligado hoje neste aparelho; os saltados vão para o fim; o escolhido na lista vai à frente.
+  // A fila: hoje, sem quem já foi ligado neste aparelho; os saltados vão para o fim; o escolhido na lista vai à frente.
   const fila = useMemo(() => {
-    const base = (dados?.clientes || []).filter((c) => !dia.refs.includes(c.ref));
+    const todos = dados?.clientes || [];
+    const base = ehHoje ? todos.filter((c) => !dia.refs.includes(c.ref)) : todos;
     const ord = [...base.filter((c) => !saltados.includes(c.ref)), ...saltados.map((r) => base.find((c) => c.ref === r)).filter((c): c is Cartao => !!c)];
     const i = escolhido ? ord.findIndex((c) => c.ref === escolhido) : -1;
     return i > 0 ? [ord[i], ...ord.slice(0, i), ...ord.slice(i + 1)] : ord;
-  }, [dados, dia.refs, saltados, escolhido]);
+  }, [dados, dia.refs, saltados, escolhido, ehHoje]);
 
-  const p = dados?.placar;
+  // 06/12 (2): as «Feitas» de hoje — as do backend e as gravadas neste aparelho (a mais recente de cada cliente), da mais recente para trás
+  const feitasHoje = useMemo(() => {
+    // o backend manda (é o registo oficial); as gravadas neste aparelho só enquanto o backend ainda não as trouxe — e só as de hoje
+    const m = new Map<string, Cartao>((dados?.feitas || []).map((c) => [c.ref, c]));
+    const hojeAqui = hojeLisboa();
+    for (const c of feitasLocais) if (!m.has(c.ref) && String(c.ultimaChamada).slice(0, 10) === hojeAqui) m.set(c.ref, c);
+    return [...m.values()].sort((a, b) => String(b.ultimaChamada).localeCompare(String(a.ultimaChamada)));
+  }, [dados?.feitas, feitasLocais]);
+
+  const p = dados?.placar ?? dados?.resumo; // 05/12: o resumo do crmFila (a meta de 30 e as chamadas da equipa hoje)
   const feitas = p?.chamadas ?? Math.max(dia.chamadas, Number(dados?.foraDaFila?.JA_CHAMADO_HOJE) || 0);
   const porMostrar = Math.max(0, (dados?.total || 0) - (dados?.mostrados || 0));
   const meta = p?.meta ?? Math.max(1, Math.min(META_DIARIA, feitas + fila.length + porMostrar));
@@ -291,7 +404,12 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
       novo = contarChamada(c.ref, resultado, hoje);
       setDia(novo);
       setSemana(vendasSemana(hoje));
-    } else {
+      // 06/12 (2): passa logo para as «Feitas», com a hora e o resultado
+      setFeitasLocais((f) => [
+        ...f.filter((x) => x.ref !== c.ref),
+        { ...c, ultimaChamada: agoraLisboa(), resultadoChamada: resultado, chamadaPor: primeiroNome(sessao.nome), etiqueta: r.etiqueta || c.etiqueta },
+      ]);
+    } else if (ehHoje) {
       setSaltados((s) => [...s.filter((x) => x !== c.ref), c.ref]); // ensaio: nada gravado, vai para o fim
     }
     const feitasDepois = p?.chamadas !== undefined ? p.chamadas + 1 : Math.max(novo.chamadas, feitas + (r.ensaio ? 0 : 1));
@@ -299,23 +417,24 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
     setFesta({
       resultado,
       ensaio: !!r.ensaio,
-      meta: !r.ensaio && feitas < meta && feitasDepois >= meta,
+      meta: ehHoje && !r.ensaio && feitas < meta && feitasDepois >= meta,
       link: r.link ? (r.link.ok ? "O link do Google vai pelo WhatsApp." : "O link do Google não saiu.") : "",
       avisos: r.avisos || [],
     });
   };
 
-  // A festa dura pouco e depois segue sozinha para o cliente seguinte.
+  // A festa dura pouco e depois segue sozinha (hoje: o cliente seguinte; outro dia: volta à lista).
   useEffect(() => {
     if (!festa) return;
     const ms = festa.meta ? 2600 : festa.resultado === "COMPROU" ? 2200 : 1300;
     const t = setTimeout(() => {
       setFesta(null);
+      if (diaSel) setVista("lista");
       carregar(true);
       window.scrollTo({ top: 0 });
     }, ms);
     return () => clearTimeout(t);
-  }, [festa, carregar]);
+  }, [festa, carregar, diaSel]);
 
   const abrirLista = () => {
     window.history.pushState({ lista: 1 }, "");
@@ -326,30 +445,84 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
     if (window.history.state?.lista) window.history.back();
     else setVista("proxima");
   };
+  // Noutro dia: a lista é o ecrã principal; tocar num cliente abre o cartão dele.
+  const abrirCartao = (ref: string) => {
+    setEscolhido(ref);
+    setSaltados((s) => s.filter((x) => x !== ref));
+    if (diaSel) {
+      window.history.pushState({ cartao: 1 }, "");
+      setVista("proxima");
+      window.scrollTo(0, 0);
+    } else fecharLista();
+  };
+  const voltarALista = () => {
+    if (window.history.state?.cartao) window.history.back();
+    else setVista("lista");
+  };
 
   const atual = fila[0];
+  const haMais = dados?.seguinte !== null && dados?.seguinte !== undefined;
+
+  // Hoje: acabaram os desta página mas o backend tem mais → vai buscá-los sozinho (não dizer «não há mais ninguém»)
+  useEffect(() => {
+    if (ehHoje && dados && !fila.length && haMais && !aMais) verMais();
+  }, [ehHoje, dados, fila.length, haMais, aMais, verMais]);
+  const nomeAssistente = primeiroNome(sessao.nome) || "assistente";
 
   return (
-    <div className="flex flex-col gap-4 pt-2">
+    <div className="flex flex-col gap-4 pt-1">
       <header className="flex items-center justify-between gap-3">
-        <div>
-          <Logo />
-          <p data-testid="saudacao" className="crm-display mt-1 text-3xl leading-tight font-bold">
-            {saudacao()}, {primeiroNome(sessao.nome) || "assistente"}
-          </p>
+        <Logo />
+        <div className="flex items-center gap-3">
+          <span className="hidden text-sm text-[var(--fraco)] sm:inline">{nomeAssistente}</span>
+          <button type="button" data-testid="sair" onClick={onSair} className={BOTAO_PEQUENO}>
+            Sair
+          </button>
         </div>
-        <button type="button" data-testid="sair" onClick={onSair} className={`${BOTAO_LINHA} min-h-11 shrink-0 px-4 text-base`}>
-          Sair
-        </button>
       </header>
 
-      {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do painel admin */}
-      <EquipaBotao cracha={sessao.cracha} tema="claro" />
+      <p data-testid="saudacao" className="text-xl font-semibold tracking-tight">
+        {saudacao()}, {nomeAssistente}
+      </p>
 
-      <Progresso feitas={feitas} meta={meta} {...contadores} pronto={!!dados} />
+      <BarraDia hoje={hoje} dia={diaVisto} ehHoje={ehHoje} onEscolher={escolherDia} />
+
+      {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do painel admin */}
+      <EquipaBotao cracha={sessao.cracha} tema="escuro" />
+
+      {ehHoje && <Progresso feitas={feitas} meta={meta} {...contadores} pronto={!!dados} />}
+
+      {ehHoje && dados && (
+        <div role="tablist" aria-label="Chamadas de hoje" data-testid="abas" className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--linha)] bg-[var(--cartao)] p-1.5">
+          {(
+            [
+              { id: "por-ligar", t: "Por ligar", n: fila.length + porMostrar },
+              { id: "feitas", t: "Feitas", n: feitasHoje.length },
+            ] as const
+          ).map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              role="tab"
+              data-testid={`aba-${a.id}`}
+              aria-selected={aba === a.id}
+              onClick={() => {
+                setAba(a.id);
+                if (a.id === "feitas" && vista === "lista") fecharLista();
+                window.scrollTo({ top: 0 });
+              }}
+              className={`h-10 cursor-pointer rounded-lg text-[15px] font-semibold ${aba === a.id ? "bg-[var(--ouro)] text-[#0a0a0a]" : "text-[var(--fraco)] hover:text-[var(--texto)]"}`}
+            >
+              {a.t} <span className="crm-mono text-sm opacity-80">({a.n})</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {ehHoje && dados && aba === "feitas" && <Feitas feitas={feitasHoje} hoje={hoje} />}
 
       {erro && (
-        <div role="alert" className={`${PLACA} flex flex-col gap-3 border-2 border-[#f3c1bb] p-4 text-lg text-[#b42318]`}>
+        <div role="alert" data-testid="erro-fila" className={`${CARTAO} flex flex-col items-start gap-3 border-[#C06060]/30 p-4 text-sm text-[var(--erro)]`}>
           {erro}
           <button type="button" onClick={() => carregar()} className={BOTAO_LINHA}>
             Tentar outra vez
@@ -357,53 +530,74 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
         </div>
       )}
 
-      {!dados && aCarregar && !erro && <div className={`${PLACA} h-80 animate-pulse`} aria-label="A carregar" />}
+      {!dados && aCarregar && !erro && (
+        <div className={`${CARTAO} flex h-48 items-center justify-center text-sm text-[var(--fraco)]`} aria-label="A carregar">
+          <span className="mr-2 size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />
+          A carregar {ehHoje ? "a fila de hoje" : `as viagens de ${nomeDia(diaVisto, hoje).toLowerCase()}`}…
+        </div>
+      )}
 
-      {dados && vista === "lista" && (
+      {dados && vista === "lista" && !(ehHoje && aba === "feitas") && (
         <Lista
           fila={fila}
           hoje={hoje}
+          ehHoje={ehHoje}
+          titulo={
+            (ehHoje ? "Por ligar" : `Viagens concluídas · ${nomeDia(diaVisto, hoje)}`) + ` (${fila.length}${haMais ? ` de ${dados.total}` : ""})`
+          }
           foraDaFila={dados.foraDaFila}
-          onVoltar={fecharLista}
-          onEscolher={(ref) => {
-            setEscolhido(ref);
-            setSaltados((s) => s.filter((x) => x !== ref));
-            fecharLista();
-          }}
+          haMais={haMais}
+          aMais={aMais}
+          onVerMais={verMais}
+          onVoltar={ehHoje ? fecharLista : undefined}
+          onEscolher={abrirCartao}
         />
       )}
 
-      {dados && vista === "proxima" && (
+      {dados && vista === "proxima" && !(ehHoje && aba === "feitas") && (
         <>
+          {!ehHoje && (
+            <button type="button" data-testid="voltar-lista" onClick={voltarALista} className={`${BOTAO_PEQUENO} self-start`}>
+              <ChevronLeft aria-hidden className="size-4" /> Voltar à lista
+            </button>
+          )}
           {atual ? (
-            <ProximaChamada key={atual.ref} cliente={atual} hoje={hoje} pedir={pedir} onGravado={(res, r) => gravado(atual, res, r)} />
+            <ProximaChamada key={atual.ref} cliente={atual} hoje={hoje} ehHoje={ehHoje} pedir={pedir} onGravado={(res, r) => gravado(atual, res, r)} />
+          ) : haMais ? (
+            <div className={`${CARTAO} flex h-48 items-center justify-center text-sm text-[var(--fraco)]`} aria-label="A carregar">
+              <span className="mr-2 size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />
+              A carregar os clientes seguintes…
+            </div>
           ) : (
-            <div data-testid="fila-vazia" className={`${PLACA} flex flex-col items-center gap-3 p-8 text-center`}>
-              <p className="text-5xl" aria-hidden>
-                🌅
+            <div data-testid="fila-vazia" className={`${CARTAO} flex flex-col items-center gap-2 p-8 text-center`}>
+              <p className="text-lg font-semibold">Não há mais ninguém para ligar hoje</p>
+              <p className="text-sm text-[var(--fraco)]">
+                Bom trabalho. Cada cliente entra 1h30 depois da viagem (das 10:00 às 20:30).
+                {dados.porEntrar ? ` Ainda faltam entrar ${dados.porEntrar}.` : " Se entrar alguém novo, aparece aqui."}
               </p>
-              <p className="crm-display text-3xl font-bold">Não há mais ninguém para ligar hoje</p>
-              <p className="text-[var(--sinal)]">Bom trabalho. Se entrar alguém novo, aparece aqui.</p>
-              <button type="button" onClick={() => carregar()} disabled={aCarregar} className={`${BOTAO_LINHA} mt-2 w-full`}>
-                {aCarregar ? "A procurar…" : "Procurar outra vez"}
+              <button type="button" data-testid="procurar" onClick={() => carregar(false, true)} disabled={aCarregar || aMais} className={`${BOTAO_LINHA} mt-3`}>
+                {aCarregar || aMais ? "A procurar…" : "Procurar outra vez"}
               </button>
             </div>
           )}
-          <div className="flex items-center justify-between gap-3 px-1 text-base">
-            <button type="button" data-testid="ver-lista" onClick={abrirLista} className={`min-h-11 font-semibold underline underline-offset-4 ${FOCO}`}>
-              Ver a lista toda ({fila.length})
-            </button>
-            {fila.length > 1 && atual && (
-              <button
-                type="button"
-                data-testid="saltar"
-                onClick={() => setSaltados((s) => [...s.filter((x) => x !== atual.ref), atual.ref])}
-                className={`min-h-11 text-[var(--sinal)] underline underline-offset-4 ${FOCO}`}
-              >
-                Ligar a este mais tarde
+          {ehHoje && (
+            <div className="flex items-center justify-between gap-3 px-1 text-sm">
+              <button type="button" data-testid="ver-lista" onClick={abrirLista} className="h-9 cursor-pointer font-semibold text-[var(--ouro)] hover:underline">
+                Ver a lista toda ({fila.length}
+                {haMais ? ` de ${dados.total}` : ""})
               </button>
-            )}
-          </div>
+              {fila.length > 1 && atual && (
+                <button
+                  type="button"
+                  data-testid="saltar"
+                  onClick={() => setSaltados((s) => [...s.filter((x) => x !== atual.ref), atual.ref])}
+                  className="h-9 cursor-pointer text-[var(--fraco)] hover:text-[var(--texto)]"
+                >
+                  Ligar a este mais tarde
+                </button>
+              )}
+            </div>
+          )}
         </>
       )}
 
@@ -412,7 +606,95 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   );
 }
 
-// ── A estrada do dia ─────────────────────────────────────────────
+// ── O dia escolhido (sempre visível no topo) ─────────────────────
+
+function BarraDia({ hoje, dia, ehHoje, onEscolher }: { hoje: string; dia: string; ehHoje: boolean; onEscolher: (d: string | null) => void }) {
+  const calendario = useRef<HTMLInputElement>(null);
+  const atalhos = [
+    { id: "dia-hoje", t: "Hoje", d: hoje },
+    { id: "dia-ontem", t: "Ontem", d: diaMais(hoje, -1) },
+    { id: "dia-anteontem", t: "Anteontem", d: diaMais(hoje, -2) },
+  ];
+  const doCalendario = !atalhos.some((a) => a.d === dia);
+  const abrirCalendario = () => {
+    const el = calendario.current;
+    if (!el) return;
+    try {
+      el.showPicker();
+    } catch {
+      el.focus();
+      el.click();
+    }
+  };
+  return (
+    <section
+      data-testid="barra-dia"
+      aria-label="O dia da lista"
+      className="sticky top-0 z-30 -mx-4 border-b border-[var(--linha)] bg-[var(--fundo)]/95 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-3 backdrop-blur"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" aria-label="Dia anterior" data-testid="dia-anterior" onClick={() => onEscolher(diaMais(dia, -1))} className={`${BOTAO_PEQUENO} w-9 px-0`}>
+          <ChevronLeft aria-hidden className="size-4" />
+        </button>
+        <div className="min-w-0 text-center" aria-live="polite">
+          <p className={ROTULO}>{ehHoje ? "Hoje · a fila de chamadas" : "Viagens concluídas"}</p>
+          <p data-testid="dia-atual" className="truncate text-base font-semibold first-letter:uppercase">
+            {diaPorExtenso(dia, hoje)}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label="Dia seguinte"
+          data-testid="dia-seguinte"
+          disabled={ehHoje}
+          onClick={() => onEscolher(diaMais(dia, 1))}
+          className={`${BOTAO_PEQUENO} w-9 px-0 disabled:cursor-not-allowed disabled:opacity-30`}
+        >
+          <ChevronRight aria-hidden className="size-4" />
+        </button>
+      </div>
+      <div className="mt-2.5 grid grid-cols-4 gap-1.5" role="group" aria-label="Escolher o dia">
+        {atalhos.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            data-testid={a.id}
+            aria-pressed={dia === a.d}
+            onClick={() => onEscolher(a.id === "dia-hoje" ? null : a.d)}
+            className={`h-9 cursor-pointer truncate rounded-lg border px-1 text-[13px] font-medium transition sm:text-sm ${ESCOLHA(dia === a.d)}`}
+          >
+            {a.t}
+          </button>
+        ))}
+        <span className="relative">
+          <button
+            type="button"
+            data-testid="dia-calendario"
+            aria-pressed={doCalendario}
+            onClick={abrirCalendario}
+            className={`flex h-9 w-full cursor-pointer items-center justify-center gap-1 rounded-lg border px-1 text-[13px] font-medium sm:text-sm transition ${ESCOLHA(doCalendario)}`}
+          >
+            <CalendarDays aria-hidden className="size-4" />
+            {doCalendario ? nomeDia(dia, hoje) : "Outro"}
+          </button>
+          <input
+            ref={calendario}
+            type="date"
+            data-testid="dia-escolher"
+            aria-label="Escolher outro dia no calendário"
+            max={hoje}
+            value={dia}
+            onChange={(e) => e.target.value && onEscolher(e.target.value)}
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+            tabIndex={-1}
+          />
+        </span>
+      </div>
+    </section>
+  );
+}
+
+// ── O progresso do dia (só hoje) ─────────────────────────────────
 
 function Progresso({
   feitas,
@@ -432,28 +714,27 @@ function Progresso({
   const cumprida = pronto && feitas >= meta;
   const pct = pronto ? Math.min(100, Math.round((feitas / Math.max(1, meta)) * 100)) : 0;
   return (
-    <section data-testid="progresso" aria-label="O meu dia" className={`${PLACA} p-5 ${cumprida ? "bg-[var(--amarelo-claro)] ring-2 ring-[var(--amarelo)]" : ""}`}>
-      <p data-testid="incentivo" className={cumprida ? "crm-display text-4xl leading-none font-extrabold" : "text-lg font-semibold"}>
-        {pronto ? incentivo(feitas, meta) : "A preparar o dia…"}
-      </p>
-      <p data-testid="contagem" className="crm-display mt-1 text-[2.6rem] leading-none font-extrabold">
-        {pronto ? feitas : "–"}
-        <span className="text-2xl font-bold text-[var(--sinal)]">
-          {" "}
-          de {pronto ? meta : "–"} chamadas
-        </span>
-      </p>
+    <section data-testid="progresso" aria-label="O meu dia" className={`${CARTAO} p-4 ${cumprida ? "border-[var(--ouro)]/50" : ""}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <p data-testid="contagem" className="shrink-0 text-2xl font-bold tracking-tight whitespace-nowrap">
+          {pronto ? feitas : "–"}
+          <span className="text-sm font-medium text-[var(--fraco)]"> de {pronto ? meta : "–"} chamadas</span>
+        </p>
+        <p data-testid="incentivo" className={`text-right text-sm ${cumprida ? "font-semibold text-[var(--ouro)]" : "text-[var(--fraco)]"}`}>
+          {pronto ? incentivo(feitas, meta) : "A preparar o dia…"}
+        </p>
+      </div>
       <div
-        className="crm-estrada mt-4"
+        className="crm-estrada mt-3"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={meta}
         aria-valuenow={Math.min(feitas, meta)}
         aria-label={`${feitas} de ${meta} chamadas`}
       >
-        <div className="crm-estrada-feito" style={{ width: `${Math.max(pct, pct > 0 ? 8 : 0)}%` }} />
+        <div className="crm-estrada-feito" style={{ width: `${pct}%` }} />
       </div>
-      <dl className="mt-5 grid grid-cols-3 gap-2 text-center">
+      <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
         <Contador id="cont-atendidas" n={atendidas} t="atendidas" />
         <Contador id="cont-vendas-hoje" n={vendasHoje} t="vendas hoje" />
         <Contador id="cont-vendas-semana" n={vendasSemana} t="na semana" />
@@ -464,43 +745,123 @@ function Progresso({
 
 function Contador({ id, n, t }: { id: string; n: number; t: string }) {
   return (
-    <div className="rounded-2xl bg-[var(--betao)] px-2 py-3">
-      <dd data-testid={id} className="crm-display text-3xl leading-none font-bold">
+    <div className="flex flex-col-reverse rounded-lg bg-[var(--elevado)] px-2 py-2">
+      <dt className="text-xs text-[var(--fraco)]">{t}</dt>
+      <dd data-testid={id} className="text-lg leading-tight font-bold">
         {n}
       </dd>
-      <dt className="mt-1 text-sm text-[var(--sinal)]">{t}</dt>
     </div>
   );
 }
 
-// ── O cartão da próxima chamada ──────────────────────────────────
+// ── As peças do cliente (lista e cartão) ─────────────────────────
 
-function Selo({ etiqueta }: { etiqueta: string }) {
-  const pf = perfil(etiqueta);
+function Temperatura({ etiqueta }: { etiqueta: string }) {
+  const e = etiquetaUI(etiqueta);
   return (
-    <p data-testid="etiqueta" className={`inline-flex flex-wrap items-center gap-x-1 rounded-full px-3.5 py-1.5 text-base ${pf.selo}`}>
-      <span className="font-bold">
-        {pf.titulo} {pf.emoji}
-      </span>
-      <span>— {pf.accao}</span>
+    <span data-testid="temperatura" className={`crm-mono inline-flex h-6 shrink-0 items-center rounded-md border px-2 text-[11px] font-semibold tracking-wide ${e.classe}`}>
+      {e.texto}
+    </span>
+  );
+}
+
+function Estrelas({ n }: { n: number }) {
+  return (
+    <span data-testid="estrelas" role="img" aria-label={`${n} de 5 estrelas`} className="text-xl leading-none tracking-wider text-[var(--ouro)]">
+      {"★".repeat(n)}
+      <span className="text-[#3a3a3a]">{"★".repeat(Math.max(0, 5 - n))}</span>
+    </span>
+  );
+}
+
+/** 06/12 (2): a viagem bem visível — «Chegou hoje 14:20» / «Partiu ontem 21:10». */
+function QuandoViagem({ c, hoje, grande = false }: { c: Cartao; hoje: string; grande?: boolean }) {
+  const t = quandoViagem(c, hoje);
+  if (!t) return null;
+  const Icone = c.tipoViagem === "CHEGADA" ? PlaneLanding : c.tipoViagem === "PARTIDA" ? PlaneTakeoff : MapPin;
+  return (
+    <p data-testid="quando-viagem" className={`flex items-center gap-1.5 font-semibold text-[var(--texto)] ${grande ? "text-lg" : "text-[15px]"}`}>
+      <Icone aria-hidden className={`${grande ? "size-5" : "size-4"} shrink-0 text-[var(--ouro)]`} />
+      {t}
     </p>
   );
 }
 
+/** 06/12 (2): a volta ao aeroporto já reservada. */
+function VoltaReservada({ c }: { c: Cartao }) {
+  if (!c.voltaEm) return null;
+  return (
+    <p data-testid="volta-reservada" className="inline-flex w-fit items-center gap-1.5 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-2 py-1 text-sm font-medium text-emerald-300">
+      <Plane aria-hidden className="size-4" />
+      Volta já reservada · {diaHoraCurto(c.voltaEm)}
+    </p>
+  );
+}
+
+/** As linhas de factos: a viagem (bem visível), as estrelas + novo, o motivo (nota < 5) e a volta já reservada. */
+function Factos({ c, hoje, grande = false }: { c: Cartao; hoje: string; grande?: boolean }) {
+  const nota = typeof c.nota === "number" && c.nota > 0 ? c.nota : null;
+  return (
+    <div className="flex flex-col gap-2 text-sm">
+      <QuandoViagem c={c} hoje={hoje} grande={grande} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {nota ? <Estrelas n={nota} /> : <span className="text-[var(--dim)]">Sem avaliação</span>}
+        {c.novo && (
+          <span data-testid="cliente-novo" className="inline-flex h-5 items-center rounded-md bg-[var(--ouro-suave)] px-1.5 text-[11px] font-semibold text-[var(--ouro)]">
+            Cliente novo
+          </span>
+        )}
+      </div>
+      {nota && nota < 5 && (
+        <p data-testid="motivo-cliente" className="rounded-lg border-l-2 border-orange-400/70 bg-orange-500/10 px-3 py-2 text-[15px] text-[var(--texto)]">
+          <span className="font-semibold text-orange-300">Motivo: </span>
+          {c.motivo ? `«${c.motivo}»` : <span className="text-[var(--fraco)]">não ficou registado</span>}
+        </p>
+      )}
+      <VoltaReservada c={c} />
+    </div>
+  );
+}
+
+/** A bandeira (do país do telefone) e a língua. */
+function PaisLingua({ c }: { c: Cartao }) {
+  const { bandeira, pais } = bandeiraDoCartao(c);
+  return (
+    <span data-testid="pais-lingua" className="inline-flex items-center gap-1.5">
+      <span aria-hidden>{bandeira}</span>
+      {pais ? `${pais} · ` : ""}Fala {(NOMES_LINGUA[c.lingua] || String(c.lingua || "—")).toLowerCase()}
+    </span>
+  );
+}
+
+function BotaoLigar({ c, onClick, grande = false, rotulo = "Ligar" }: { c: Cartao; onClick?: () => void; grande?: boolean; rotulo?: string }) {
+  const tel = telHref(c.telefone);
+  if (!tel) return <span className="text-xs text-[var(--dim)]">Sem número</span>;
+  return (
+    <a href={tel} data-testid="ligar" onClick={onClick} className={`${BOTAO_OURO} ${grande ? "h-12 w-full text-base" : "h-10 shrink-0 px-4"}`}>
+      <Phone aria-hidden className="size-4" strokeWidth={2.5} />
+      {rotulo}
+    </a>
+  );
+}
+
+// ── O cartão de um cliente (a próxima chamada) ───────────────────
+
 function ProximaChamada({
   cliente: c,
   hoje,
+  ehHoje,
   pedir,
   onGravado,
 }: {
   cliente: Cartao;
   hoje: string;
+  ehHoje: boolean;
   pedir: Pedir;
   onGravado: (resultado: string, r: RespostaRegistar) => void;
 }) {
   const pf = perfil(c.etiqueta);
   const nome = primeiroNome(c.nome);
-  const tel = telHref(c.telefone);
   const ofertas = c.aSeguir?.ofertas || [];
   const [produto, setProduto] = useState("");
   const [ligou, setLigou] = useState(false);
@@ -511,70 +872,71 @@ function ProximaChamada({
   const dias = textoDias(diasDesde(c.ultimaViagem, hoje));
 
   return (
-    <article data-testid="proxima" data-ref={c.ref} className="crm-cartao-entra flex flex-col gap-4">
-      <div className={`${PLACA} flex flex-col gap-4 p-5`}>
-        <p className="text-sm font-semibold text-[var(--sinal)]">A próxima chamada</p>
-        <Selo etiqueta={c.etiqueta} />
+    <article data-testid="proxima" data-ref={c.ref} className="crm-cartao-entra flex flex-col gap-3">
+      <div className={`${CARTAO} flex flex-col gap-4 p-4 sm:p-5`}>
+        <div className="flex items-center justify-between gap-3">
+          <p className={ROTULO}>{ehHoje ? "A próxima chamada" : "Cliente"}</p>
+          <Temperatura etiqueta={c.etiqueta} />
+        </div>
         <div>
-          <h1 data-testid="nome" className="crm-display text-5xl leading-none font-extrabold break-words">
+          <h1 data-testid="nome" className="text-2xl leading-tight font-bold tracking-tight break-words">
             {nome || "Cliente sem nome"}
           </h1>
-          <p className="mt-2 flex items-center gap-2 text-lg">
-            <span aria-hidden className="text-2xl">
-              {BANDEIRAS[c.lingua] || "🌐"}
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-[var(--fraco)]">
+            <PaisLingua c={c} />
+            <span aria-hidden>·</span>
+            <span data-testid="etiqueta">
+              {pf.titulo} — {pf.accao}
             </span>
-            Fala {(NOMES_LINGUA[c.lingua] || String(c.lingua || "—")).toLowerCase()}
           </p>
         </div>
-        <ul className="flex flex-col gap-1.5 text-lg" data-testid="factos">
-          {dias && <li>🧳 {dias}{c.viagens > 1 ? ` · ${c.viagens} viagens connosco` : ""}</li>}
-          {c.nota !== null && c.nota !== undefined && (
+        <Factos c={c} hoje={hoje} grande />
+        <ul className="flex flex-col gap-1 text-sm text-[var(--fraco)]" data-testid="factos">
+          {dias && (
             <li>
-              <Estrelas n={c.nota} /> <span className="text-[var(--sinal)]">a nota que deu</span>
+              {dias}
+              {c.viagens > 1 ? ` · ${c.viagens} viagens connosco` : ""}
             </li>
           )}
-          <li data-testid="comprados">
-            🛍️ {c.produtos.length ? `Já comprou: ${c.produtos.map(nomeProduto).join(", ")}` : "Ainda não comprou nada"}
-          </li>
+          <li data-testid="comprados">{c.produtos.length ? `Já comprou: ${c.produtos.map(nomeProduto).join(", ")}` : "Ainda não comprou nada"}</li>
+          {c.ultimaChamada && (
+            <li data-testid="ja-ligado">
+              Última chamada: {dataPt(c.ultimaChamada)}
+              {c.resultadoChamada ? ` · ${textoResultado(c.resultadoChamada)}` : ""}
+            </li>
+          )}
         </ul>
-
-        {tel ? (
-          <a
-            href={tel}
-            data-testid="ligar"
-            onClick={() => {
-              setLigou(true);
-              setTimeout(() => resultadosRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 600);
-            }}
-            className={`${ligou ? BOTAO_LINHA : BOTAO_AMARELO} min-h-20 text-2xl font-bold`}
-          >
-            <Phone aria-hidden className="size-7" strokeWidth={2.5} />
-            {ligou ? "Ligar outra vez" : "Ligar agora"}
-          </a>
-        ) : (
-          <p className="rounded-2xl bg-[var(--betao)] p-4 text-[var(--sinal)]">Sem número. Registe «Número errado».</p>
-        )}
+        <BotaoLigar
+          c={c}
+          grande
+          rotulo={ligou ? "Ligar outra vez" : "Ligar agora"}
+          onClick={() => {
+            setLigou(true);
+            setTimeout(() => resultadosRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 600);
+          }}
+        />
+        {!telHref(c.telefone) && <p className="text-sm text-[var(--fraco)]">Sem número. Registe «Número errado».</p>}
       </div>
 
-      <section data-testid="guiao" className={`${PLACA} p-5`} aria-labelledby="t-guiao">
-        <h2 id="t-guiao" className="crm-display text-2xl font-bold">
+      <section data-testid="guiao" className={`${CARTAO} p-4 sm:p-5`} aria-labelledby="t-guiao">
+        <h2 id="t-guiao" className={ROTULO}>
           O que dizer
         </h2>
-        <ol className="mt-3 flex flex-col gap-3">
+        <ol className="mt-3 flex flex-col gap-2.5">
           {passos.map((s, i) => (
-            <li key={i} className="flex gap-3 text-lg leading-snug">
-              <span aria-hidden className="crm-display flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--asfalto)] text-base font-bold text-white">
+            <li key={i} className="flex gap-3 text-[15px] leading-snug">
+              <span aria-hidden className="crm-mono flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--linha)] text-xs text-[var(--ouro)]">
                 {i + 1}
               </span>
               <span>{s}</span>
             </li>
           ))}
         </ol>
-        <div data-testid="frase-chave" lang={chave.lang} className="mt-4 rounded-2xl border-l-[6px] border-[var(--amarelo)] bg-[var(--amarelo-claro)] p-4">
-          <p lang="pt-PT" className="text-sm font-semibold text-[var(--sinal)]">
-            {BANDEIRAS[chave.lingua]} A frase-chave, em {(NOMES_LINGUA[chave.lingua] || chave.lingua).toLowerCase()}
+        <div data-testid="frase-chave" lang={chave.lang} className="mt-4 rounded-lg border-l-2 border-[var(--ouro)] bg-[var(--ouro-suave)] px-4 py-3">
+          <p lang="pt-PT" className="text-xs text-[var(--fraco)]">
+            A frase-chave, em {(NOMES_LINGUA[chave.lingua] || chave.lingua).toLowerCase()}
           </p>
-          <p className="mt-1 text-xl leading-snug font-semibold">
+          <p className="mt-1 text-base leading-snug font-medium">
             {chave.ola} {chave.frase}
           </p>
         </div>
@@ -597,22 +959,7 @@ function ProximaChamada({
   );
 }
 
-function Estrelas({ n }: { n: number }) {
-  return (
-    <span aria-label={`${n} de 5 estrelas`} className="tracking-wider text-[#d9a400]">
-      {"★".repeat(n)}
-      <span className="text-[#d9dce0]">{"★".repeat(Math.max(0, 5 - n))}</span>
-    </span>
-  );
-}
-
 // ── Registar a chamada ───────────────────────────────────────────
-
-function diaMais(hoje: string, n: number) {
-  const d = new Date(`${hoje}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
 
 function Registar({
   ref,
@@ -641,7 +988,8 @@ function Registar({
   const [motivo, setMotivo] = useState("");
   const [aceitaLink, setAceitaLink] = useState(false);
   const [nota, setNota] = useState("");
-  const [comNota, setComNota] = useState(false);
+  const [usouVoz, setUsouVoz] = useState(false);
+  const [vozOcupada, setVozOcupada] = useState(false);
   const [aEnviar, setAEnviar] = useState(false);
   const [erro, setErro] = useState("");
   const [carrinho, setCarrinho] = useState<RespostaCarrinho | null>(null);
@@ -653,7 +1001,8 @@ function Registar({
   const atendeu = !!resultado && resultado !== "NAO_ATENDEU" && resultado !== "NUMERO_ERRADO";
   const falaProduto = resultado === "COMPROU" || resultado === "INTERESSADO";
 
-  const podeEnviar = !!resultado && (resultado !== "LIGAR_DEPOIS" || !!ligarEm) && !aEnviar;
+  // a gravar ou a transcrever a nota por voz: espera (senão a nota perdia-se ao passar ao cliente seguinte)
+  const podeEnviar = !!resultado && (resultado !== "LIGAR_DEPOIS" || !!ligarEm) && !aEnviar && !vozOcupada;
 
   const enviar = async () => {
     if (!podeEnviar) return;
@@ -662,7 +1011,12 @@ function Registar({
     const corpo: Record<string, unknown> = { action: "crmRegistar", ref: c.ref, resultado };
     if (resultado === "LIGAR_DEPOIS") corpo.ligarEm = ligarEm;
     if (produto && falaProduto) corpo.produto = produto;
-    if (nota.trim()) corpo.nota = nota.trim();
+    // 06/12 (2): uma caixa só. Escrita e curta → a nota da chamada; ditada (ou mais de 300 caracteres) → a nota por voz do diário
+    const texto = nota.trim();
+    if (texto) {
+      if (usouVoz || texto.length > 300) corpo.notaVoz = texto;
+      else corpo.nota = texto;
+    }
     if (atendeu && avaliacao) {
       corpo.avaliacao = avaliacao;
       if (avaliacao < 5 && motivo.trim()) corpo.motivo = motivo.trim();
@@ -690,21 +1044,21 @@ function Registar({
     }
   };
 
+  const CAMPO = "w-full rounded-lg border border-[var(--linha)] bg-white/[0.06] px-3 text-base text-[var(--texto)] placeholder:text-[#666] focus:border-[var(--ouro)] focus:outline-none";
+
   return (
     <section
       ref={ref}
       data-testid="registar"
       aria-labelledby="t-registar"
-      className={`${PLACA} scroll-mt-4 p-5 transition-shadow ${destaque ? "ring-2 ring-[var(--amarelo)]" : ""}`}
+      className={`${CARTAO} scroll-mt-28 p-4 transition-colors sm:p-5 ${destaque ? "border-[var(--ouro)]/60" : ""}`}
     >
-      <h2 id="t-registar" className="crm-display text-2xl font-bold">
+      <h2 id="t-registar" className={ROTULO}>
         Como correu a chamada?
       </h2>
-      <div className="mt-3 grid grid-cols-2 gap-3" role="group" aria-label="Resultado da chamada">
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Resultado da chamada">
         {RESULTADOS_UI.map(({ codigo, texto, Icone }) => {
           const sel = resultado === codigo;
-          const comprou = codigo === "COMPROU";
-          const ultimo = codigo === "NUMERO_ERRADO";
           return (
             <button
               key={codigo}
@@ -712,11 +1066,9 @@ function Registar({
               data-testid={`resultado-${codigo}`}
               aria-pressed={sel}
               onClick={() => setResultado(codigo)}
-              className={`${BOTAO} min-h-20 flex-col gap-1 border-2 text-base ${comprou ? "col-span-2 min-h-16 flex-row text-xl" : ultimo ? "col-span-2 min-h-14 flex-row" : ""} ${
-                sel ? "border-[var(--asfalto)] bg-[var(--asfalto)] text-white" : comprou ? "border-[var(--amarelo)] bg-[var(--amarelo-claro)]" : "border-[var(--linha)] bg-white"
-              }`}
+              className={`${BOTAO} justify-start border px-3 text-left text-sm leading-tight font-medium whitespace-nowrap ${ESCOLHA(sel)}`}
             >
-              <Icone aria-hidden className="size-7" strokeWidth={2} />
+              <Icone aria-hidden className="size-4 shrink-0" strokeWidth={2} />
               {texto}
             </button>
           );
@@ -724,46 +1076,33 @@ function Registar({
       </div>
 
       {resultado && (
-        <div className="crm-celebrar mt-5 flex flex-col gap-5 border-t border-[var(--linha)] pt-5">
+        <div className="crm-celebrar mt-4 flex flex-col gap-4 border-t border-[var(--linha)] pt-4">
           {resultado === "LIGAR_DEPOIS" && (
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-lg font-semibold">Quando volto a ligar?</legend>
+              <legend className="mb-2 text-sm font-semibold">Quando volto a ligar?</legend>
               <div className="grid grid-cols-2 gap-2">
                 {[
                   { t: "Amanhã", d: diaMais(hoje, 1) },
                   { t: "Daqui a 3 dias", d: diaMais(hoje, 3) },
                 ].map((o) => (
-                  <button
-                    key={o.t}
-                    type="button"
-                    aria-pressed={ligarEm === o.d}
-                    onClick={() => setLigarEm(o.d)}
-                    className={`${BOTAO} border-2 text-base ${ligarEm === o.d ? "border-[var(--asfalto)] bg-[var(--asfalto)] text-white" : "border-[var(--linha)] bg-white"}`}
-                  >
+                  <button key={o.t} type="button" aria-pressed={ligarEm === o.d} onClick={() => setLigarEm(o.d)} className={`${BOTAO} border text-sm ${ESCOLHA(ligarEm === o.d)}`}>
                     {o.t}
                   </button>
                 ))}
               </div>
-              <label className="flex flex-col gap-1 text-base text-[var(--sinal)]">
+              <label className="flex flex-col gap-1 text-sm text-[var(--fraco)]">
                 Ou escolha o dia
-                <input
-                  type="date"
-                  data-testid="ligar-em"
-                  min={hoje}
-                  value={ligarEm}
-                  onChange={(e) => setLigarEm(e.target.value)}
-                  className="min-h-14 rounded-2xl border-2 border-[var(--linha)] bg-white px-4 text-lg text-[var(--asfalto)]"
-                />
+                <input type="date" data-testid="ligar-em" min={hoje} value={ligarEm} onChange={(e) => setLigarEm(e.target.value)} className={`${CAMPO} h-11`} />
               </label>
             </fieldset>
           )}
 
           {atendeu && (
             <fieldset>
-              <legend className="mb-2 text-lg font-semibold">
-                {pedeNota ? "Que nota deu à viagem?" : "Deu uma nota nova?"} <span className="font-normal text-[var(--sinal)]">(se perguntou)</span>
+              <legend className="mb-2 text-sm font-semibold">
+                {pedeNota ? "Que nota deu à viagem?" : "Deu uma nota nova?"} <span className="font-normal text-[var(--fraco)]">(se perguntou)</span>
               </legend>
-              <div role="radiogroup" aria-label="Nota de 1 a 5" className="grid grid-cols-5 gap-2">
+              <div role="radiogroup" aria-label="Nota de 1 a 5" className="grid max-w-xs grid-cols-5 gap-1.5">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
                     key={n}
@@ -773,8 +1112,8 @@ function Registar({
                     aria-label={`${n} estrela${n > 1 ? "s" : ""}`}
                     data-testid={`estrela-${n}`}
                     onClick={() => setAvaliacao(avaliacao === n ? 0 : n)}
-                    className={`min-h-14 rounded-2xl border-2 text-3xl ${FOCO} ${
-                      avaliacao >= n ? "border-[#e5b800] bg-[var(--amarelo-claro)] text-[#d9a400]" : "border-[var(--linha)] bg-white text-[#cfd3d8]"
+                    className={`h-11 cursor-pointer rounded-lg border text-xl transition ${
+                      avaliacao >= n ? "border-[var(--ouro)]/60 bg-[var(--ouro-suave)] text-[var(--ouro)]" : "border-[var(--linha)] bg-white/[0.03] text-[#444]"
                     }`}
                   >
                     ★
@@ -782,27 +1121,14 @@ function Registar({
                 ))}
               </div>
               {avaliacao > 0 && avaliacao < 5 && (
-                <label className="mt-3 flex flex-col gap-2">
-                  <span className="text-lg font-semibold">O que correu mal?</span>
-                  <textarea
-                    data-testid="motivo"
-                    value={motivo}
-                    maxLength={300}
-                    onChange={(e) => setMotivo(e.target.value)}
-                    rows={2}
-                    className="rounded-2xl border-2 border-[var(--linha)] bg-white p-3 text-lg"
-                  />
+                <label className="mt-3 flex flex-col gap-1.5">
+                  <span className="text-sm font-semibold">O que correu mal?</span>
+                  <textarea data-testid="motivo" value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} rows={2} className={`${CAMPO} py-2`} />
                 </label>
               )}
               {avaliacao === 5 && (
-                <label className="mt-3 flex min-h-14 items-center gap-3 rounded-2xl bg-[var(--betao)] px-4 text-lg">
-                  <input
-                    type="checkbox"
-                    data-testid="aceita-link"
-                    checked={aceitaLink}
-                    onChange={(e) => setAceitaLink(e.target.checked)}
-                    className="size-7 accent-[#0b0c0c]"
-                  />
+                <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg bg-[var(--elevado)] px-3 text-sm">
+                  <input type="checkbox" data-testid="aceita-link" checked={aceitaLink} onChange={(e) => setAceitaLink(e.target.checked)} className="size-5 accent-[#f0d030]" />
                   {nome || "O cliente"} aceita o link do Google
                 </label>
               )}
@@ -811,7 +1137,7 @@ function Registar({
 
           {falaProduto && ofertas.length > 0 && (
             <fieldset>
-              <legend className="mb-2 text-lg font-semibold">{resultado === "COMPROU" ? "O que comprou?" : "Do que gostou?"}</legend>
+              <legend className="mb-2 text-sm font-semibold">{resultado === "COMPROU" ? "O que comprou?" : "Do que gostou?"}</legend>
               <div className="flex flex-col gap-2">
                 {ofertas.map((o) => (
                   <button
@@ -823,11 +1149,9 @@ function Registar({
                       setProduto(produto === o.codigo ? "" : o.codigo);
                       setCarrinho(null);
                     }}
-                    className={`${BOTAO} justify-start border-2 text-left ${
-                      produto === o.codigo ? "border-[var(--asfalto)] bg-[var(--asfalto)] text-white" : "border-[var(--linha)] bg-white"
-                    }`}
+                    className={`${BOTAO} justify-start border text-left text-sm font-medium ${ESCOLHA(produto === o.codigo)}`}
                   >
-                    {produto === o.codigo && <Check aria-hidden className="size-5" />}
+                    {produto === o.codigo && <Check aria-hidden className="size-4" />}
                     {o.nome}
                   </button>
                 ))}
@@ -835,23 +1159,23 @@ function Registar({
               {produto && (
                 <div className="mt-3 flex flex-col gap-2">
                   {!carrinho && (
-                    <button type="button" data-testid="criar-carrinho" disabled={aCriar} onClick={criarCarrinho} className={BOTAO_LINHA}>
-                      🛒 {aCriar ? "A criar…" : `Criar carrinho com ${pct}%`}
+                    <button type="button" data-testid="criar-carrinho" disabled={aCriar} onClick={criarCarrinho} className={`${BOTAO_LINHA} self-start text-sm`}>
+                      {aCriar ? "A criar…" : `Criar carrinho com ${pct}%`}
                     </button>
                   )}
                   {erroCarrinho && (
-                    <p role="alert" data-testid="erro-carrinho" className="text-lg font-semibold text-[#b42318]">
+                    <p role="alert" data-testid="erro-carrinho" className="text-sm text-[var(--erro)]">
                       {erroCarrinho}
                     </p>
                   )}
                   {carrinho && (
-                    <div data-testid="carrinho" role="status" className="rounded-2xl border-2 border-[var(--amarelo)] bg-[var(--amarelo-claro)] p-4 text-center">
-                      {carrinho.ensaio && <p className="mb-1 text-base font-semibold">Ensaio: o carrinho não foi criado.</p>}
-                      <p className="text-base text-[var(--sinal)]">Peça o link no posto com esta referência:</p>
-                      <p data-testid="ref-carrinho" className="crm-display my-1 text-4xl font-extrabold tracking-wider select-all">
+                    <div data-testid="carrinho" role="status" className="rounded-lg border border-[var(--ouro)]/50 bg-[var(--ouro-suave)] p-4 text-center">
+                      {carrinho.ensaio && <p className="mb-1 text-sm font-semibold">Ensaio: o carrinho não foi criado.</p>}
+                      <p className="text-sm text-[var(--fraco)]">Peça o link no posto com esta referência:</p>
+                      <p data-testid="ref-carrinho" className="crm-mono my-1 text-2xl font-bold tracking-wider text-[var(--ouro)] select-all">
                         {carrinho.refCliente}
                       </p>
-                      <p className="text-sm text-[var(--sinal)]">
+                      <p className="text-xs text-[var(--fraco)]">
                         Carrinho {carrinho.carrinho}
                         {typeof carrinho.total === "number" ? ` · ${carrinho.total.toFixed(2).replace(".", ",")} €` : ""}
                       </p>
@@ -862,32 +1186,27 @@ function Registar({
             </fieldset>
           )}
 
-          {comNota ? (
-            <label className="flex flex-col gap-2">
-              <span className="text-lg font-semibold">Nota</span>
-              <textarea
-                data-testid="nota"
-                value={nota}
-                maxLength={300}
-                onChange={(e) => setNota(e.target.value)}
-                rows={3}
-                placeholder="O que ficou combinado…"
-                className="rounded-2xl border-2 border-[var(--linha)] bg-white p-3 text-lg placeholder:text-[#b4b9bf]"
-              />
-            </label>
-          ) : (
-            <button type="button" data-testid="abrir-nota" onClick={() => setComNota(true)} className={`self-start text-base font-semibold underline underline-offset-4 ${FOCO}`}>
-              ✏️ Escrever uma nota
-            </button>
-          )}
+        </div>
+      )}
 
+      {/* 06/12 (2): a nota — sempre visível; o microfone dentro da caixa (o texto ditado junta-se ao escrito) */}
+      <NotaCaixa
+        valor={nota}
+        onValor={setNota}
+        refCliente={c.ref}
+        pedir={pedir}
+        onDitado={() => setUsouVoz(true)}
+        onOcupada={setVozOcupada}
+      />
+
+      {resultado && (
+        <div className="mt-4 flex flex-col gap-3">
           {erro && (
-            <p role="alert" data-testid="erro-registar" className="text-lg font-semibold text-[#b42318]">
+            <p role="alert" data-testid="erro-registar" className="text-sm text-[var(--erro)]">
               {erro}
             </p>
           )}
-
-          <button type="button" data-testid="gravar" disabled={!podeEnviar} onClick={enviar} className={`${BOTAO_ESCURO} min-h-16 text-xl`}>
+          <button type="button" data-testid="gravar" disabled={!podeEnviar} onClick={enviar} className={`${BOTAO_OURO} h-12 w-full font-bold`}>
             {aEnviar ? "A gravar…" : "Gravar e seguir"}
           </button>
         </div>
@@ -896,107 +1215,353 @@ function Registar({
   );
 }
 
-// ── O que já aconteceu (só quando se abre) ───────────────────────
+// ── A nota (06/12, 2): uma caixa de texto sempre visível, com o microfone dentro ─────────
+// A assistente escreve, ou carrega no microfone e dita o resumo DEPOIS de desligar (a chamada com o cliente nunca é gravada).
+// Até 5 minutos: o áudio vai em partes de 90 s (o limite da Vercel é 4,5 MB por pedido), a Gemini transcreve cada uma na língua em
+// que ela falou, e o texto junta-se ao que já estava escrito — para ela ler e corrigir antes do «Gravar e seguir». Nada se grava antes.
 
-function Historico({ refCliente, pedir }: { refCliente: string; pedir: Pedir }) {
-  const [dados, setDados] = useState<RespostaCliente | null>(null);
+function NotaCaixa({
+  valor,
+  onValor,
+  refCliente,
+  pedir,
+  onDitado,
+  onOcupada,
+}: {
+  valor: string;
+  onValor: (t: string) => void;
+  refCliente: string;
+  pedir: Pedir;
+  onDitado?: () => void;
+  onOcupada?: (b: boolean) => void;
+}) {
+  const [aTranscrever, setATranscrever] = useState<{ feitas: number; total: number } | null>(null);
   const [erro, setErro] = useState("");
-  const pedido = useRef(false);
+  const [pode] = useState(podeGravarVoz);
+  const atual = useRef(valor);
+  useEffect(() => {
+    atual.current = valor;
+  }, [valor]);
 
-  const abrir = async (aberto: boolean) => {
-    if (!aberto || pedido.current) return;
-    pedido.current = true;
+  const g = useGravador(async (blob) => {
+    if (!blob) return;
     try {
-      setDados(await pedir<RespostaCliente>({ action: "crmCliente", ref: refCliente }));
+      const a = await audioParaEnviar(blob);
+      if (a.segundos !== null && a.segundos < 1) {
+        setErro("A gravação ficou muito curta. Carregue no microfone e fale.");
+        return;
+      }
+      setATranscrever({ feitas: 0, total: a.partes.length });
+      // as partes vão ao mesmo tempo; os textos juntam-se pela ordem em que foram ditas
+      const textos = await Promise.all(
+        a.partes.map(async (x) => {
+          const r = await pedir<RespostaTranscrever>({ action: "crmTranscrever", ref: refCliente, audio: x.audio, mime: x.mime });
+          setATranscrever((t) => (t ? { ...t, feitas: t.feitas + 1 } : t));
+          return String(r.texto || "").trim();
+        }),
+      );
+      const t = textos.filter(Boolean).join(" ");
+      if (!t) {
+        setErro("Não se percebeu nada. Grave outra vez, mais perto do telemóvel.");
+        return;
+      }
+      onValor(juntarTexto(atual.current, t));
+      onDitado?.();
     } catch (e) {
-      pedido.current = false;
-      if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
+      if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Não foi possível ler a gravação. Tente outra vez ou escreva a nota.");
+    } finally {
+      setATranscrever(null);
+    }
+  });
+
+  const aGravar = g.estado === "a-gravar";
+  const ocupada = aGravar || !!aTranscrever;
+  useEffect(() => {
+    onOcupada?.(ocupada);
+  }, [ocupada, onOcupada]);
+
+  const comecar = async () => {
+    setErro("");
+    try {
+      await g.comecar();
+    } catch (e) {
+      const n = e instanceof Error ? e.name : "";
+      setErro(
+        n === "NotAllowedError" || n === "SecurityError"
+          ? "Sem acesso ao microfone. Autorize o microfone para este site nas definições do navegador."
+          : n === "NotFoundError"
+            ? "Não há microfone neste aparelho."
+            : "Não foi possível ligar o microfone.",
+      );
     }
   };
 
   return (
-    <details data-testid="historico" className={`${PLACA} group p-5`} onToggle={(e) => abrir((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-between text-lg font-semibold ${FOCO}`}>
+    <div data-testid="nota-caixa" className="mt-4 flex flex-col gap-1.5 border-t border-[var(--linha)] pt-4">
+      <label htmlFor={`nota-${refCliente}`} className="text-sm font-semibold">
+        Nota
+      </label>
+      <div className="relative">
+        <textarea
+          id={`nota-${refCliente}`}
+          data-testid="nota"
+          value={valor}
+          maxLength={4000}
+          onChange={(e) => onValor(e.target.value)}
+          rows={4}
+          readOnly={!!aTranscrever}
+          placeholder={pode ? "Escreva, ou carregue no microfone e dite o resumo…" : "O que ficou combinado…"}
+          className="w-full rounded-lg border border-[var(--linha)] bg-white/[0.06] py-2 pr-14 pl-3 text-base text-[var(--texto)] placeholder:text-[#666] focus:border-[var(--ouro)] focus:outline-none"
+        />
+        {pode && (
+          <button
+            type="button"
+            data-testid={aGravar ? "voz-parar" : "voz-gravar-audio"}
+            aria-label={aGravar ? "Parar a gravação" : "Ditar a nota"}
+            onClick={aGravar ? g.parar : comecar}
+            disabled={!!aTranscrever}
+            className={`absolute right-2 bottom-3 flex size-10 cursor-pointer items-center justify-center rounded-full transition disabled:cursor-wait disabled:opacity-50 ${
+              aGravar ? "bg-red-500 text-white" : "bg-[var(--ouro)] text-[#0a0a0a] hover:bg-[var(--ouro-hover)]"
+            }`}
+          >
+            {aGravar ? <Square aria-hidden className="size-4 fill-current" /> : <Mic aria-hidden className="size-5" />}
+          </button>
+        )}
+      </div>
+      {aGravar ? (
+        <p className="flex flex-wrap items-center gap-3 text-sm" role="status" aria-live="polite" data-testid="voz-a-gravar">
+          <span className="flex items-center gap-2 font-semibold">
+            <span aria-hidden className="size-2.5 animate-pulse rounded-full bg-red-500" />
+            A gravar <span className="crm-mono">{relogioTxt(g.segundos)}</span>
+            <span className="font-normal text-[var(--dim)]">/ {relogioTxt(VOZ_MAX_S)}</span>
+          </span>
+          <button type="button" data-testid="voz-cancelar" onClick={g.cancelar} className="h-8 cursor-pointer text-[var(--fraco)] hover:underline">
+            Cancelar
+          </button>
+        </p>
+      ) : aTranscrever ? (
+        <p role="status" data-testid="voz-a-transcrever" className="flex items-center gap-2 text-sm text-[var(--fraco)]">
+          <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />
+          A transcrever{aTranscrever.total > 1 ? ` (${aTranscrever.feitas} de ${aTranscrever.total} partes)` : ""}…
+        </p>
+      ) : (
+        pode && <p className="text-xs text-[var(--dim)]">Dite o resumo depois de desligar (até 5 min). A chamada não é gravada.</p>
+      )}
+      {erro && (
+        <p role="alert" data-testid="voz-erro" className="text-sm text-[var(--erro)]">
+          {erro}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ── O que já aconteceu (só quando se abre) ───────────────────────
+
+function Historico({ refCliente, pedir, versao = 0 }: { refCliente: string; pedir: Pedir; versao?: number }) {
+  const [dados, setDados] = useState<RespostaCliente | null>(null);
+  const [erro, setErro] = useState("");
+  const pedido = useRef(false);
+  const caixa = useRef<HTMLDetailsElement>(null);
+
+  const abrir = useCallback(
+    async (aberto: boolean) => {
+      if (!aberto || pedido.current) return;
+      pedido.current = true;
+      setErro("");
+      try {
+        setDados(await pedir<RespostaCliente>({ action: "crmCliente", ref: refCliente }));
+      } catch (e) {
+        pedido.current = false;
+        if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
+      }
+    },
+    [pedir, refCliente],
+  );
+
+  // 06/12: gravou-se uma nota por voz — da próxima vez que abrir (ou já, se estiver aberto) lê outra vez
+  useEffect(() => {
+    if (!versao) return;
+    pedido.current = false;
+    if (caixa.current?.open) abrir(true);
+  }, [versao, abrir]);
+
+  return (
+    <details ref={caixa} data-testid="historico" className={`${CARTAO} group px-4 sm:px-5`} onToggle={(e) => abrir((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="flex h-12 cursor-pointer list-none items-center justify-between text-sm font-semibold">
         O que já aconteceu
-        <span aria-hidden className="transition group-open:rotate-90">
-          ›
-        </span>
+        <ChevronRight aria-hidden className="size-4 text-[var(--fraco)] transition group-open:rotate-90" />
       </summary>
-      {erro && <p className="mt-3 text-[#b42318]">{erro}</p>}
-      {!dados && !erro && <p className="mt-3 text-[var(--sinal)]">A abrir…</p>}
-      {dados &&
-        (dados.eventos.length ? (
-          <ol data-testid="eventos" className="mt-3 flex flex-col gap-3">
-            {dados.eventos.map((e, i) => (
-              <li key={i} className="border-l-4 border-[var(--linha)] pl-3">
-                <p className="text-sm text-[var(--sinal)]">{dataPt(e.quando)}</p>
-                <p className="text-base">{eventoSimples(e)}</p>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="mt-3 text-[var(--sinal)]">Ainda nada registado.</p>
-        ))}
+      <div className="pb-4">
+        {erro && <p className="text-sm text-[var(--erro)]">{erro}</p>}
+        {!dados && !erro && <p className="text-sm text-[var(--fraco)]">A abrir…</p>}
+        {dados &&
+          (dados.eventos.length ? (
+            <ol data-testid="eventos" className="flex flex-col gap-2.5">
+              {dados.eventos.map((e, i) => {
+                const voz = notaDeVoz(e);
+                return voz ? (
+                  <li key={i} data-testid="evento-voz" className="border-l-2 border-[var(--ouro)]/60 pl-3">
+                    <p className="crm-mono text-[11px] text-[var(--dim)]">{dataPt(e.quando)}</p>
+                    <p className="flex items-center gap-1.5 text-sm font-medium">
+                      <Mic aria-hidden className="size-3.5 text-[var(--ouro)]" />
+                      Nota por voz{voz.quem ? ` · ${voz.quem}` : ""}
+                    </p>
+                    <p className="mt-0.5 text-sm whitespace-pre-line text-[var(--fraco)]">{voz.texto}</p>
+                  </li>
+                ) : (
+                  <li key={i} className="border-l-2 border-[var(--linha)] pl-3">
+                    <p className="crm-mono text-[11px] text-[var(--dim)]">{dataPt(e.quando)}</p>
+                    <p className="text-sm">{eventoSimples(e)}</p>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p className="text-sm text-[var(--fraco)]">Ainda nada registado.</p>
+          ))}
+      </div>
     </details>
   );
 }
 
-// ── A lista toda ─────────────────────────────────────────────────
+// ── A lista ──────────────────────────────────────────────────────
 
 const FORA: Record<string, string> = {
   STOP: "pediram STOP",
+  stop: "pediram STOP",
   NAO_QUER: "não querem (60 dias)",
+  nao_quer: "não querem (60 dias)",
   LIGAR_DEPOIS: "ligar noutro dia",
+  ligar_depois: "ligar noutro dia",
   NUMERO_ERRADO: "número errado",
+  numero_errado: "número errado",
   JA_CHAMADO_HOJE: "já ligados hoje",
+  morno_antigo: "sem viagem há mais de 60 dias",
+  sem_viagem_60_dias: "sem viagem nos últimos 60 dias",
+  ja_ligou_hoje: "já ligados hoje",
+  nao_cliente: "não são clientes",
+  sem_viagem_concluida: "ainda sem viagem concluída",
+  sem_etiqueta: "sem temperatura",
 };
 
 function Lista({
   fila,
   hoje,
+  ehHoje,
+  titulo,
   foraDaFila,
+  haMais = false,
+  aMais = false,
+  onVerMais,
   onVoltar,
   onEscolher,
 }: {
   fila: Cartao[];
   hoje: string;
+  ehHoje: boolean;
+  titulo: string;
   foraDaFila: Record<string, number>;
-  onVoltar: () => void;
+  haMais?: boolean;
+  aMais?: boolean;
+  onVerMais?: () => void;
+  onVoltar?: () => void;
   onEscolher: (ref: string) => void;
 }) {
   const fora = Object.entries(foraDaFila || {}).filter(([, n]) => n > 0);
   return (
     <section className="flex flex-col gap-3" aria-labelledby="t-lista">
-      <button type="button" data-testid="voltar" onClick={onVoltar} className={`${BOTAO_LINHA} self-start pr-5 pl-3`}>
-        <ChevronLeft aria-hidden className="size-6" /> A próxima chamada
-      </button>
-      <h1 id="t-lista" className="crm-display text-3xl font-bold">
-        Por ligar hoje ({fila.length})
+      {onVoltar && (
+        <button type="button" data-testid="voltar" onClick={onVoltar} className={`${BOTAO_PEQUENO} self-start`}>
+          <ChevronLeft aria-hidden className="size-4" /> A próxima chamada
+        </button>
+      )}
+      <h1 id="t-lista" data-testid="titulo-lista" className="text-lg font-semibold tracking-tight">
+        {titulo}
       </h1>
-      <ol data-testid="lista" className="flex flex-col gap-3">
-        {fila.map((c, i) => (
-          <li key={c.ref}>
-            <button
-              type="button"
-              data-testid="item-lista"
-              data-ref={c.ref}
-              onClick={() => onEscolher(c.ref)}
-              className={`${PLACA} flex w-full flex-col items-start gap-2 p-4 text-left ${FOCO}`}
-            >
-              <span className="flex w-full items-baseline justify-between gap-3">
-                <span className="crm-display text-2xl font-bold">
-                  {primeiroNome(c.nome) || "Cliente sem nome"} <span aria-hidden>{BANDEIRAS[c.lingua] || "🌐"}</span>
-                </span>
-                {i === 0 && <span className="text-sm font-semibold text-[var(--sinal)]">a seguir</span>}
-              </span>
-              <Selo etiqueta={c.etiqueta} />
-              <span className="text-base text-[var(--sinal)]">{textoDias(diasDesde(c.ultimaViagem, hoje))}</span>
-            </button>
-          </li>
-        ))}
+      {fila.length === 0 && (
+        <p data-testid="lista-vazia" className={`${CARTAO} p-6 text-center text-sm text-[var(--fraco)]`}>
+          {ehHoje ? "Não há ninguém por ligar." : "Não há viagens concluídas nesse dia."}
+        </p>
+      )}
+      <ol data-testid="lista" className="flex flex-col gap-2.5">
+        {fila.map((c, i) => {
+          const nome = primeiroNome(c.nome) || "Cliente sem nome";
+          return (
+            <li key={c.ref} data-testid="item-lista" data-ref={c.ref} className={`${CARTAO} p-4`}>
+              <div className="flex items-start justify-between gap-3">
+                <button type="button" data-testid="abrir-cliente" onClick={() => onEscolher(c.ref)} className="min-w-0 cursor-pointer text-left">
+                  <span className="block truncate text-base font-semibold hover:text-[var(--ouro)]">
+                    {nome} <span aria-hidden>{bandeiraDoCartao(c).bandeira}</span>
+                  </span>
+                  {ehHoje && i === 0 && <span className="text-xs text-[var(--fraco)]">a seguir</span>}
+                </button>
+                <Temperatura etiqueta={c.etiqueta} />
+              </div>
+              <div className="mt-2 flex items-end justify-between gap-3">
+                <Factos c={c} hoje={hoje} />
+                <BotaoLigar c={c} onClick={() => onEscolher(c.ref)} />
+              </div>
+              {!ehHoje && c.ultimaChamada && (
+                <p data-testid="ja-ligado" className="mt-2 border-t border-[var(--linha)] pt-2 text-xs text-[var(--fraco)]">
+                  Já ligado: {dataPt(c.ultimaChamada)}
+                  {c.resultadoChamada ? ` · ${textoResultado(c.resultadoChamada)}` : ""}
+                </p>
+              )}
+              {ehHoje && <span className="sr-only">{textoDias(diasDesde(c.ultimaViagem, hoje))}</span>}
+            </li>
+          );
+        })}
       </ol>
+      {haMais && onVerMais && (
+        <button type="button" data-testid="ver-mais" onClick={onVerMais} disabled={aMais} className={`${BOTAO_LINHA} self-center`}>
+          {aMais ? "A carregar…" : "Ver mais 50"}
+        </button>
+      )}
       {fora.length > 0 && (
-        <p className="px-1 text-sm text-[var(--sinal)]">Fora da fila hoje: {fora.map(([k, n]) => `${n} ${FORA[k] || k.toLowerCase().replace(/_/g, " ")}`).join(", ")}</p>
+        <p className="px-1 text-xs text-[var(--dim)]">
+          Fora da lista: {fora.map(([k, n]) => `${n} ${FORA[k] || k.toLowerCase().replace(/_/g, " ")}`).join(", ")}
+        </p>
+      )}
+    </section>
+  );
+}
+
+// ── As «Feitas» de hoje (06/12, 2) ───────────────────────────────
+
+function Feitas({ feitas, hoje }: { feitas: Cartao[]; hoje: string }) {
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="t-feitas" data-testid="feitas">
+      <h1 id="t-feitas" className="text-lg font-semibold tracking-tight">
+        Feitas hoje ({feitas.length})
+      </h1>
+      {feitas.length === 0 ? (
+        <p data-testid="feitas-vazia" className={`${CARTAO} p-6 text-center text-sm text-[var(--fraco)]`}>
+          Ainda não há chamadas gravadas hoje.
+        </p>
+      ) : (
+        <ol className="flex flex-col gap-2.5">
+          {feitas.map((c) => (
+            <li key={c.ref} data-testid="item-feita" data-ref={c.ref} className={`${CARTAO} p-4`}>
+              <div className="flex items-start justify-between gap-3">
+                <p className="min-w-0 truncate text-base font-semibold">
+                  {primeiroNome(c.nome) || "Cliente sem nome"} <span aria-hidden>{bandeiraDoCartao(c).bandeira}</span>
+                </p>
+                <Temperatura etiqueta={c.etiqueta} />
+              </div>
+              <p data-testid="feita-resultado" className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[15px]">
+                <Check aria-hidden className="size-4 text-[var(--ouro)]" />
+                <span className="crm-mono font-semibold">{String(c.ultimaChamada).slice(11, 16)}</span>
+                <span className="font-semibold">{textoResultado(c.resultadoChamada)}</span>
+                {c.chamadaPor && <span className="text-sm text-[var(--fraco)]">· {c.chamadaPor}</span>}
+              </p>
+              <div className="mt-2 flex items-end justify-between gap-3">
+                <Factos c={c} hoje={hoje} />
+                <BotaoLigar c={c} rotulo="Ligar outra vez" />
+              </div>
+            </li>
+          ))}
+        </ol>
       )}
     </section>
   );
@@ -1004,7 +1569,7 @@ function Lista({
 
 // ── Celebração ───────────────────────────────────────────────────
 
-const CORES_CONFETE = ["#f2cf32", "#0b0c0c", "#f2cf32", "#15803d", "#ffffff"];
+const CORES_CONFETE = ["#f0d030", "#ffffff", "#f0d030", "#34d399", "#d4b828"];
 
 function Celebracao({ festa, onSeguir }: { festa: Festa; onSeguir: () => void }) {
   const venda = festa.resultado === "COMPROU" && !festa.ensaio;
@@ -1030,7 +1595,7 @@ function Celebracao({ festa, onSeguir }: { festa: Festa; onSeguir: () => void })
       role="status"
       aria-live="assertive"
       onClick={onSeguir}
-      className={`crm-celebrar fixed inset-0 z-50 flex items-center justify-center overflow-hidden p-6 ${venda || festa.meta ? "bg-[var(--amarelo)]" : "bg-[rgba(241,242,244,0.94)]"}`}
+      className="crm-celebrar fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/85 p-6 backdrop-blur-sm"
     >
       {confetes.map((c, i) => (
         <span
@@ -1040,15 +1605,15 @@ function Celebracao({ festa, onSeguir }: { festa: Festa; onSeguir: () => void })
           style={{ left: c.left, background: c.cor, animationDelay: c.atraso, ["--dx" as string]: c.dx, ["--rot" as string]: c.rot }}
         />
       ))}
-      <div className={`${PLACA} crm-selo-ok relative flex w-full max-w-sm flex-col items-center gap-3 p-8 text-center`}>
-        <span className={`flex size-20 items-center justify-center rounded-full ${festa.ensaio ? "bg-[var(--betao)]" : "bg-[var(--asfalto)]"}`}>
-          {festa.ensaio ? <span className="text-4xl">⚠️</span> : <Check aria-hidden className="size-11 text-[var(--amarelo)]" strokeWidth={3} />}
+      <div className={`${CARTAO} crm-selo-ok relative flex w-full max-w-sm flex-col items-center gap-3 p-8 text-center ${venda || festa.meta ? "border-[var(--ouro)]/60" : ""}`}>
+        <span className={`flex size-14 items-center justify-center rounded-full ${festa.ensaio ? "bg-[var(--elevado)]" : "bg-[var(--ouro)]"}`}>
+          {festa.ensaio ? <span className="text-2xl">⚠️</span> : <Check aria-hidden className="size-8 text-[#0a0a0a]" strokeWidth={3} />}
         </span>
-        <p className="crm-display text-4xl leading-none font-extrabold">{titulo}</p>
-        <p className="text-lg text-[var(--sinal)]">{sub}</p>
-        {festa.link && <p className="text-base">{festa.link}</p>}
+        <p className="text-2xl leading-tight font-bold">{titulo}</p>
+        <p className="text-sm text-[var(--fraco)]">{sub}</p>
+        {festa.link && <p className="text-sm">{festa.link}</p>}
         {festa.avisos.map((a, i) => (
-          <p key={i} className="text-base text-[var(--sinal)]">
+          <p key={i} className="text-sm text-[var(--fraco)]">
             {a}
           </p>
         ))}

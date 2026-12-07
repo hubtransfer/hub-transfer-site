@@ -2,16 +2,21 @@
 // com o HUB-Central (CRM_ASSISTENTE.js) por POST com corpo JSON — o mesmo endereço que o
 // resto do site usa (GAS_WEBAPP_URL, ou o HUB_CENTRAL_URL de sempre).
 //
-// Só passam as cinco acções do CRM. Nada do corpo é escrito nos registos (o código de
-// entrada e as notas das chamadas nunca aparecem nos logs da Vercel).
+// Só passam as acções do CRM. Nada do corpo é escrito nos registos (o código de entrada,
+// as notas das chamadas e o áudio da nota por voz nunca aparecem nos logs da Vercel).
+// 06/12: a nota por voz — o crmTranscrever leva o áudio (WAV em base64, uns 3 MB no máximo;
+// as outras acções continuam limitadas a 16 kB — a nota ditada de 5 min) e o crmNotaVoz o texto já corrigido.
 
 import { HUB_CENTRAL_URL } from "@/lib/trips";
 
 const GAS_URL = process.env.GAS_WEBAPP_URL || HUB_CENTRAL_URL;
-const ACCOES = new Set(["crmEntrar", "crmFila", "crmCliente", "crmRegistar", "crmCarrinho"]);
-const MAX_CORPO = 8_000;
+const ACCOES = new Set(["crmEntrar", "crmFila", "crmCliente", "crmRegistar", "crmCarrinho", "crmTranscrever", "crmNotaVoz"]);
+const MAX_CORPO = 16_000; // 06/12 (2): a nota ditada pode ter até 4000 caracteres
+const MAX_AUDIO = 4_300_000; // a Vercel aceita até 4,5 MB por pedido
 
 export const dynamic = "force-dynamic";
+// 05/12: o crmFila pode levar mais de 30 s; a função espera até 60 s (o pedido ao Apps Script corta aos 55 s).
+export const maxDuration = 60;
 
 const responder = (o: unknown, status = 200) =>
   Response.json(o, { status, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
@@ -20,8 +25,11 @@ export async function POST(req: Request) {
   let corpo: Record<string, unknown>;
   try {
     const texto = await req.text();
-    if (texto.length > MAX_CORPO) return responder({ ok: false, motivo: "pedido_invalido" }, 400);
+    if (texto.length > MAX_AUDIO) return responder({ ok: false, motivo: "audio_longo" }, 413);
     corpo = JSON.parse(texto);
+    if (texto.length > MAX_CORPO && (corpo as { action?: unknown } | null)?.action !== "crmTranscrever") {
+      return responder({ ok: false, motivo: "pedido_invalido" }, 400);
+    }
   } catch {
     return responder({ ok: false, motivo: "pedido_invalido" }, 400);
   }
@@ -37,7 +45,7 @@ export async function POST(req: Request) {
       body: JSON.stringify(corpo),
       redirect: "follow",
       cache: "no-store",
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(55_000),
     });
     const texto = await res.text();
     try {
@@ -46,8 +54,10 @@ export async function POST(req: Request) {
       console.error(`[assistente] ${String(corpo.action)}: o HUB-Central não respondeu JSON (HTTP ${res.status})`);
       return responder({ ok: false, motivo: "rede" }, 502);
     }
-  } catch {
-    console.error(`[assistente] ${String(corpo.action)}: sem ligação ao HUB-Central`);
-    return responder({ ok: false, motivo: "rede" }, 502);
+  } catch (e) {
+    // 05/12: separar «demorou demais» de «sem ligação», para se saber o que falhou
+    const tempo = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    console.error(`[assistente] ${String(corpo.action)}: ${tempo ? "o HUB-Central demorou mais de 55 s" : "sem ligação ao HUB-Central"}`);
+    return responder({ ok: false, motivo: tempo ? "tempo" : "rede" }, tempo ? 504 : 502);
   }
 }

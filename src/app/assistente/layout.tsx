@@ -1,12 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Barlow, Barlow_Condensed } from "next/font/google";
 import "./assistente.css";
 
-/* /assistente — CRM da assistente (E21: tema claro, da mesma família de /motoristas e /lisboa).
-   Sempre claro, mesmo com o telemóvel em modo escuro. */
-
-const barlow = Barlow({ subsets: ["latin"], variable: "--crm-font-texto", display: "swap", weight: ["400", "500", "600", "700"] });
-const barlowCondensed = Barlow_Condensed({ subsets: ["latin"], variable: "--crm-font-display", display: "swap", weight: ["600", "700", "800"] });
+/* /assistente — CRM da assistente. 05/12: a identidade do /login (fundo #0A0A0A, amarelo da HUB, o logótipo e a letra
+   do site: Plus Jakarta Sans e JetBrains Mono, que já vêm do layout raiz). Sempre escuro. */
 
 export const metadata: Metadata = {
   title: "CRM da assistente — HUB Transfer",
@@ -14,13 +10,13 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F1F2F4",
-  colorScheme: "light",
+  themeColor: "#0A0A0A",
+  colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
 export default function LayoutAssistente({ children }: { children: React.ReactNode }) {
-  return <div className={`${barlow.variable} ${barlowCondensed.variable}`}>{children}</div>;
+  return <>{children}</>;
 }
