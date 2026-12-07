@@ -208,6 +208,19 @@ const TEXTOS_ERRO: Record<string, string> = {
   sem_transcricao: "A transcrição está desligada. Escreva a nota.",
   transcricao_falhou: "Não foi possível transcrever. Tente outra vez ou escreva a nota.",
   nota_vazia: "A nota está vazia.",
+  // 07/12: fechar a venda durante a chamada (CRM_VENDA.js). As que o servidor explica (stripe, envio_desligado, …) usam a mensagem dele.
+  so_post: "Pedido inválido.",
+  dados: "Faltam dados ou há um campo por corrigir.",
+  falta_preco: "Sem preço na tabela: escreva o preço que quer propor ao grupo.",
+  sem_telefone: "Falta o telefone com o indicativo do país (ex.: +44…).",
+  nao_aprovada: "A venda ainda não foi aprovada.",
+  venda_invalida: "Esta venda não existe.",
+  ja_paga: "Esta venda já está paga.",
+  ja_enviado: "O link já foi enviado. Se o cliente não o vir, use «Copiar link».",
+  reenvios: "Já se tentou 3 vezes. Use «Copiar link».",
+  stop: "Este cliente pediu STOP: o WhatsApp não envia. Use «Copiar link».",
+  sem_link: "O link já não está aberto. Gere outro.",
+  abaixo_do_minimo: "O valor é demasiado baixo para um pagamento.",
   erro: "Erro no sistema. Tente outra vez.",
 };
 

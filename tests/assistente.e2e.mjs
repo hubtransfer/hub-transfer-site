@@ -29,6 +29,13 @@ const ligadosHoje = new Set(); // como o verdadeiro: quem já foi ligado hoje sa
 const feitasBack = new Map(); // 06/12 (2): as «Feitas» de hoje (ref → {quando, resultado}), como o crmFila verdadeiro as manda
 const notasVoz = []; // 06/12: as notas por voz gravadas (fora do ensaio) — voltam no «O que já aconteceu»
 const TRANSCRITO = "Quer mesa no sábado para dois, perto do hotel.";
+// 07/12: a venda na chamada (CRM_VENDA.js) — o estado das vendas falsas; o teste aprova e paga quando quer
+const vendas = new Map();
+const vendaCtl = { aprovar: false, pagar: false, n: 0 };
+const SERVICOS = [
+  { codigo: "TRANSFER", nome: "Transfer (aeroporto ou entre moradas)", viagens: 1, transfer: true },
+  { codigo: "TOUR", nome: "Passeio a Sintra", viagens: 1, transfer: false },
+];
 
 const presente = { pct: 10 };
 const ofertas = [
@@ -142,6 +149,56 @@ function crm(p) {
     if (!achar()) return { ok: false, motivo: "cliente_nao_encontrado" };
     if (!ofertas.some((o) => o.codigo === p.produto)) return { ok: false, motivo: "produto_desconhecido" };
     return { ok: true, carrinho: "K-0012", refCliente: "HUB-0012", total: 76.5, aDefinir: [], desconto: { pct: 10 } };
+  }
+  // ── 07/12: a venda na chamada ──
+  const cotar = () => {
+    const sug = p.servico === "TOUR" ? 120 : p.servico === "TRANSFER" && /aeroporto/i.test(p.origem?.texto || "") && p.destino?.texto ? 22 : null;
+    const valor = typeof p.preco === "number" ? p.preco : sug;
+    const desconto = sug && valor !== null && valor < sug ? Math.round(((sug - valor) * 1000) / sug) / 10 : 0;
+    return { sug, valor, desconto, aprovar: sug === null || desconto > 15 };
+  };
+  const pub = (v) => ({ id: v.id, estado: v.estado, servico: v.servico, resumo: v.resumo, sugerido: v.sug, valor: v.valor, desconto: v.desconto, aprovadoPor: v.aprovadoPor || "", carrinho: v.carrinho || "", pagamento: v.pagamento || "", enviado: !!v.enviado, reenvios: 2 });
+  if (p.action === "crmVendaServicos") return { ok: true, servicos: SERVICOS, descontoMax: 15, admin: false, ensaio: modo === "ensaio", falta: modo === "ensaio" ? ["HIBRIDO_CRM"] : [], envio: "age" };
+  if (p.action === "crmVendaCotar") {
+    const c = cotar();
+    return { ok: true, sugerido: c.sug, regra: c.sug === 22 ? "aeroporto ↔ Lisboa" : "tabela", viatura: "MPV", descontoMax: 15, admin: false, valor: c.valor, desconto: c.desconto, precisaAprovacao: c.aprovar, motivoAprovacao: c.sug === null ? "sem_preco" : c.aprovar ? "desconto" : "", erros: [], avisos: [] };
+  }
+  if (p.action === "crmVendaCriar") {
+    if (!String(p.nome || "").trim()) return { ok: false, motivo: "dados", erros: [{ campo: "nome", motivo: "invalido" }] };
+    const c = cotar();
+    if (c.valor === null) return { ok: false, motivo: "falta_preco" };
+    const v = { id: modo === "ensaio" ? "ENSAIO" : `V-${String(++vendaCtl.n).padStart(4, "0")}`, estado: c.aprovar ? "espera" : "aprovada", servico: p.servico, resumo: `${p.servico === "TRANSFER" ? "🛬 Chegada" : "Passeio a Sintra"} · ${p.hora}`, sug: c.sug, valor: c.valor, desconto: c.desconto };
+    if (modo !== "ensaio") vendas.set(v.id, v);
+    return { ok: true, ...(modo === "ensaio" ? { ensaio: true, falta: ["HIBRIDO_CRM"] } : {}), venda: pub(v), precisaAprovacao: c.aprovar };
+  }
+  if (p.action === "crmVendaLink") {
+    if (p.venda === "ENSAIO") return { ok: true, ensaio: true };
+    const v = vendas.get(p.venda);
+    if (!v) return { ok: false, motivo: "venda_invalida" };
+    if (v.estado !== "aprovada" && v.estado !== "link") return { ok: false, motivo: "nao_aprovada" };
+    Object.assign(v, { estado: "link", carrinho: "HUB-0042", pagamento: "P-0077" });
+    return { ok: true, url: "https://checkout.stripe.com/c/pay/cs_test_E2E_FALSO", expiraEm: "2026-11-28 11:00:00", pagamento: "P-0077", carrinho: "HUB-0042", total: v.valor, venda: pub(v) };
+  }
+  if (p.action === "crmVendaEnviar") {
+    if (p.venda === "ENSAIO") return { ok: true, ensaio: true };
+    const v = vendas.get(p.venda);
+    if (!v || v.estado !== "link") return { ok: false, motivo: "sem_link" };
+    v.enviado = true;
+    return { ok: true, enviado: true, venda: pub(v) };
+  }
+  if (p.action === "crmVendaEstado") {
+    if (p.venda === "ENSAIO") return { ok: true, ensaio: true };
+    const v = vendas.get(p.venda);
+    if (!v) return { ok: false, motivo: "venda_invalida" };
+    if (v.estado === "espera" && vendaCtl.aprovar) Object.assign(v, { estado: "aprovada", aprovadoPor: "Gestor" });
+    if (v.estado === "link" && vendaCtl.pagar) v.estado = "paga";
+    return { ok: true, venda: pub(v), pago: v.estado === "paga" };
+  }
+  if (p.action === "crmNovoCliente") {
+    const d = String(p.telefone || "").replace(/\D/g, "");
+    if (!/^\+/.test(String(p.telefone || "")) || d.length < 10) return { ok: false, motivo: "dados", erros: [{ campo: "telefone", motivo: "formato" }] };
+    if (modo === "ensaio") return { ok: true, ensaio: true, cliente: { ref: `TEL-${d.slice(-9)}`, nome: p.nome, telefone: d, lingua: p.lingua } };
+    return { ok: true, criado: true, ref: "C-0999", cliente: { ref: "C-0999", nome: p.nome, telefone: d, lingua: p.lingua } };
   }
   return { ok: false, motivo: "acao_desconhecida" };
 }
@@ -765,6 +822,143 @@ for (const ecra of ECRAS) {
         assert.equal(r.nota, undefined, "ditada: vai como nota por voz");
         assert.equal(quantos("crmNotaVoz"), nN, "vai no crmRegistar, não num pedido à parte");
         await semDeslize(page, "nota");
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+// ── 07/12: fechar a venda durante a chamada (CRM_VENDA.js) ─────────────────────────────────
+
+for (const ecra of ECRAS) {
+  test(`venda na chamada · ${ecra.nome}`, async (t) => {
+    const browser = await ecra.motor.launch();
+    const ctx = await browser.newContext(ecra.ctx);
+    const page = await ctx.newPage();
+    const foto = async (nome, inteira = true) => CAPTURAS && page.screenshot({ path: `${CAPTURAS}/${ecra.nome}-venda-${nome}.png`, fullPage: inteira });
+    const v = () => page.getByTestId("venda");
+    try {
+      modo = "ligado";
+      falhas = 0;
+      ligadosHoje.clear();
+      feitasBack.clear();
+      vendas.clear();
+      Object.assign(vendaCtl, { aprovar: false, pagar: false, n: 0 });
+      await page.goto(`${BASE}/assistente`);
+      await page.evaluate(() => sessionStorage.clear());
+      await page.reload();
+      await page.getByTestId("codigo").fill(CODIGO);
+      await page.getByTestId("entrar").click();
+      assert.equal(await (await proxima(page)).getAttribute("data-ref"), "C-0101");
+
+      await t.test("Comprou → transfer do aeroporto ao preço da tabela → link → WhatsApp → «✅ Pago» sozinho", async () => {
+        assert.equal(await page.getByTestId("fechar-venda-abrir").count(), 0, "sem resultado não há venda");
+        await page.getByTestId("resultado-COMPROU").click();
+        await page.getByTestId("fechar-venda-abrir").click();
+        await v().getByTestId("servico-TRANSFER").click();
+        assert.equal(ultimo("crmVendaServicos").ref, "C-0101");
+        await v().getByTestId("pastilha-aeroporto-origem").click();
+        await v().getByTestId("lugar-destino").fill("Hotel Avenida Palace, Lisboa");
+        assert.match(await v().getByTestId("venda-sentido").innerText(), /hegada/);
+        await v().getByTestId("venda-data").fill(amanhaLisboa());
+        await v().getByTestId("venda-hora").fill("10:30");
+        await v().getByTestId("venda-voo").fill("tp1351");
+        await v().getByTestId("venda-pessoas-mais").click();
+        await v().getByTestId("venda-malas-mais").click();
+        await v().getByTestId("venda-criancas-mais").click();
+        await page.waitForFunction(() => document.querySelector('[data-testid="venda-preco"]')?.value === "22", null, { timeout: 5000 });
+        assert.match(await v().getByTestId("venda-tabela").innerText(), /22,00 €/);
+        assert.equal(await v().getByTestId("venda-aviso-aprovacao").count(), 0, "preço da tabela: sem grupo");
+        await semDeslize(page, "venda");
+        await foto("1-formulario");
+        await v().getByTestId("venda-confirmar").click();
+        await v().getByTestId("venda-gerar-link").waitFor();
+        const c = ultimo("crmVendaCriar");
+        assert.equal(c._metodo, "POST");
+        assert.deepEqual(
+          { ref: c.ref, servico: c.servico, sentido: c.sentido, preco: c.preco, pessoas: c.pessoas, malas: c.malasGrandes, criancas: c.criancas, voo: c.voo, nome: c.nome, origem: c.origem?.texto, destino: c.destino?.texto },
+          { ref: "C-0101", servico: "TRANSFER", sentido: "chegada", preco: 22, pessoas: 2, malas: 1, criancas: [5], voo: "TP1351", nome: "Marta Ribeiro Lopes", origem: "Aeroporto de Lisboa", destino: "Hotel Avenida Palace, Lisboa" },
+        );
+        await v().getByTestId("venda-gerar-link").click();
+        await v().getByTestId("venda-link").waitFor();
+        assert.match(await v().getByTestId("venda-link").inputValue(), /^https:\/\/checkout\.stripe\.com\//);
+        assert.match(await v().getByTestId("venda-estado").innerText(), /À espera do pagamento/);
+        await v().getByTestId("venda-enviar").click();
+        await v().getByTestId("venda-envio").waitFor();
+        assert.match(await v().getByTestId("venda-envio").innerText(), /Enviado pelo WhatsApp/);
+        assert.equal(ultimo("crmVendaEnviar").venda, "V-0001");
+        await foto("2-a-espera");
+        vendaCtl.pagar = true;
+        await v().getByTestId("venda-pago").waitFor({ timeout: 15_000 });
+        assert.match(await v().getByTestId("venda-pago").innerText(), /✅ Pago/);
+        await foto("3-pago");
+        vendaCtl.pagar = false;
+      });
+
+      await t.test("«+ Novo cliente» → passeio com desconto acima do máximo → grupo HUB Preços → aprovada", async () => {
+        await page.getByTestId("novo-cliente-abrir-principal").click();
+        await page.getByTestId("novo-cliente").waitFor();
+        assert.ok(await page.getByTestId("novo-criar").isDisabled());
+        await page.getByTestId("novo-nome").fill("Oliver Grant");
+        await page.getByTestId("novo-telefone").fill("+44 7700 900123");
+        assert.equal(await page.getByTestId("novo-lingua-EN").getAttribute("aria-pressed"), "true", "a língua pelo indicativo");
+        await page.getByTestId("novo-criar").click();
+        await v().waitFor();
+        const n = ultimo("crmNovoCliente");
+        assert.deepEqual({ nome: n.nome, telefone: n.telefone, lingua: n.lingua }, { nome: "Oliver Grant", telefone: "+447700900123", lingua: "EN" });
+        await v().getByTestId("servico-TOUR").click();
+        assert.equal(await v().getByTestId("venda-nome").inputValue(), "Oliver Grant");
+        await v().getByTestId("lugar-origem").fill("Hotel Tivoli, Lisboa");
+        await v().getByTestId("lugar-destino").fill("Palácio da Pena, Sintra");
+        await v().getByTestId("venda-data").fill(amanhaLisboa());
+        await v().getByTestId("venda-hora").fill("09:00");
+        await page.waitForFunction(() => document.querySelector('[data-testid="venda-preco"]')?.value === "120", null, { timeout: 5000 });
+        await v().getByTestId("venda-preco").fill("90");
+        await v().getByTestId("venda-aviso-aprovacao").waitFor();
+        assert.match(await v().getByTestId("venda-desconto").innerText(), /25 %/);
+        assert.match(await v().getByTestId("venda-confirmar").innerText(), /Pedir aprovação/);
+        await v().getByTestId("venda-confirmar").click();
+        await v().getByTestId("venda-estado").waitFor();
+        assert.match(await v().getByTestId("venda-estado").innerText(), /aprovação do grupo/);
+        const c = ultimo("crmVendaCriar");
+        assert.deepEqual({ ref: c.ref, telefone: c.telefone, lingua: c.lingua, preco: c.preco }, { ref: "C-0999", telefone: "+447700900123", lingua: "EN", preco: 90 });
+        assert.equal(await v().getByTestId("venda-gerar-link").count(), 0, "o link só sai depois de aprovado");
+        vendaCtl.aprovar = true;
+        await v().getByTestId("venda-gerar-link").waitFor({ timeout: 15_000 });
+        vendaCtl.aprovar = false;
+        await semDeslize(page, "venda aprovada");
+        await v().getByTestId("venda-fechar").click();
+        await proxima(page);
+      });
+
+      await t.test("ensaio: aviso, nada criado; «Simular … (ensaio)» mostra o caminho todo", async () => {
+        modo = "ensaio";
+        const antes = vendas.size;
+        await page.getByTestId("novo-cliente-abrir-principal").click();
+        await page.getByTestId("novo-nome").fill("Ana Teste");
+        await page.getByTestId("novo-telefone").fill("+351 912 345 678");
+        assert.equal(await page.getByTestId("novo-lingua-PT").getAttribute("aria-pressed"), "true");
+        await page.getByTestId("novo-criar").click();
+        await v().getByTestId("venda-ensaio").waitFor();
+        await v().getByTestId("servico-TOUR").click();
+        await v().getByTestId("lugar-origem").fill("Hotel Tivoli, Lisboa");
+        await v().getByTestId("lugar-destino").fill("Cascais");
+        await v().getByTestId("venda-data").fill(amanhaLisboa());
+        await v().getByTestId("venda-hora").fill("14:00");
+        await page.waitForFunction(() => document.querySelector('[data-testid="venda-preco"]')?.value === "120", null, { timeout: 5000 });
+        await v().getByTestId("venda-confirmar").click();
+        await v().getByTestId("venda-gerar-link").click();
+        await v().getByTestId("venda-link-ensaio").waitFor();
+        assert.equal(await v().getByTestId("venda-link").count(), 0, "em ensaio não há link");
+        await v().getByTestId("venda-enviar").click();
+        await v().getByTestId("venda-envio").waitFor();
+        assert.match(await v().getByTestId("venda-envio").innerText(), /Ensaio: a mensagem não foi enviada/);
+        await v().getByTestId("venda-simular-pago").click();
+        assert.match(await v().getByTestId("venda-pago").innerText(), /Ensaio: nada foi cobrado/);
+        assert.equal(vendas.size, antes, "nada criado no backend");
+        assert.equal(recebidos.filter((r) => r.action === "crmVendaEstado" && r.venda === "ENSAIO").length, 0, "em ensaio não pergunta o estado");
+        modo = "ligado";
       });
     } finally {
       await browser.close();
