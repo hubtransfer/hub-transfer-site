@@ -76,17 +76,12 @@ import {
   notaDeVoz,
 } from "@/lib/crm/crm";
 import { VOZ_MAX_S, audioParaEnviar, juntarTexto, podeGravarVoz, relogioTxt, useGravador } from "@/lib/crm/voz";
+import { BOTAO, BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
+import { FecharVenda, NovoCliente } from "./FecharVenda";
 
 // ── Peças de estilo (as do /login) ──────────────────────────────
 
-const BOTAO = "inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40";
-const BOTAO_OURO = `${BOTAO} bg-[var(--ouro)] text-[#0a0a0a] hover:bg-[var(--ouro-hover)]`;
-const BOTAO_LINHA = `${BOTAO} border border-[var(--linha)] bg-white/[0.03] text-[var(--texto)] hover:border-[var(--ouro)]/50`;
-const BOTAO_PEQUENO = "inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--linha)] px-3 text-sm font-medium text-[var(--fraco)] transition hover:border-[var(--ouro)]/50 hover:text-[var(--texto)]";
-const CARTAO = "rounded-xl border border-[var(--linha)] bg-[var(--cartao)]";
-const ROTULO = "crm-mono text-[10px] font-medium tracking-[0.18em] text-[var(--ouro)] uppercase";
-const ESCOLHA = (sel: boolean) =>
-  sel ? "border-[var(--ouro)] bg-[var(--ouro-suave)] text-[var(--ouro)]" : "border-[var(--linha)] bg-white/[0.03] text-[var(--texto)] hover:border-[#3a3a3a]";
+// 07/12: em ./estilo (a venda na chamada usa as mesmas)
 
 interface ResultadoUI {
   codigo: string;
@@ -280,6 +275,11 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   const [vista, setVista] = useState<"proxima" | "lista">("proxima");
   const [festa, setFesta] = useState<Festa | null>(null);
   const [aMais, setAMais] = useState(false);
+  const [novoAberto, setNovoAberto] = useState(false);
+  const abrirNovo = () => {
+    setNovoAberto(true);
+    window.scrollTo({ top: 0 });
+  };
   // 06/12 (2): «Por ligar» e «Feitas» (só hoje). As feitas vêm do backend (toda a equipa) e as gravadas neste aparelho juntam-se logo.
   const [aba, setAba] = useState<"por-ligar" | "feitas">("por-ligar");
   const [feitasLocais, setFeitasLocais] = useState<Cartao[]>([]);
@@ -492,6 +492,11 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
 
       {ehHoje && <Progresso feitas={feitas} meta={meta} {...contadores} pronto={!!dados} />}
 
+      {/* 07/12: «+ Novo cliente» — nome, telefone com indicativo, língua, e logo a venda */}
+      {novoAberto ? (
+        <NovoCliente pedir={pedir} onFechar={() => setNovoAberto(false)} />
+      ) : (
+        <>
       {ehHoje && dados && (
         <div role="tablist" aria-label="Chamadas de hoje" data-testid="abas" className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--linha)] bg-[var(--cartao)] p-1.5">
           {(
@@ -551,6 +556,7 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
           onVerMais={verMais}
           onVoltar={ehHoje ? fecharLista : undefined}
           onEscolher={abrirCartao}
+          onNovo={abrirNovo}
         />
       )}
 
@@ -581,10 +587,13 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
             </div>
           )}
           {ehHoje && (
-            <div className="flex items-center justify-between gap-3 px-1 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-sm">
               <button type="button" data-testid="ver-lista" onClick={abrirLista} className="h-9 cursor-pointer font-semibold text-[var(--ouro)] hover:underline">
                 Ver a lista toda ({fila.length}
                 {haMais ? ` de ${dados.total}` : ""})
+              </button>
+              <button type="button" data-testid="novo-cliente-abrir-principal" onClick={abrirNovo} className="h-9 cursor-pointer font-semibold text-[var(--ouro)] hover:underline">
+                + Novo cliente
               </button>
               {fila.length > 1 && atual && (
                 <button
@@ -598,6 +607,8 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
               )}
             </div>
           )}
+        </>
+      )}
         </>
       )}
 
@@ -995,6 +1006,7 @@ function Registar({
   const [carrinho, setCarrinho] = useState<RespostaCarrinho | null>(null);
   const [erroCarrinho, setErroCarrinho] = useState("");
   const [aCriar, setACriar] = useState(false);
+  const [vendaAberta, setVendaAberta] = useState(false);
   const ofertas = c.aSeguir?.ofertas || [];
   const pct = c.aSeguir?.presente?.pct || 10;
   const hoje = hojeLisboa();
@@ -1186,6 +1198,15 @@ function Registar({
             </fieldset>
           )}
 
+          {/* 07/12: fechar a venda durante a chamada (o link sai daqui, sem passar pelo posto) */}
+          {falaProduto &&
+            (vendaAberta ? (
+              <FecharVenda cliente={{ ref: c.ref, nome: c.nome, telefone: c.telefone }} pedir={pedir} onFechar={() => setVendaAberta(false)} />
+            ) : (
+              <button type="button" data-testid="fechar-venda-abrir" onClick={() => setVendaAberta(true)} className={`${BOTAO_OURO} self-start`}>
+                💳 Fechar a venda agora
+              </button>
+            ))}
         </div>
       )}
 
@@ -1456,6 +1477,7 @@ function Lista({
   onVerMais,
   onVoltar,
   onEscolher,
+  onNovo,
 }: {
   fila: Cartao[];
   hoje: string;
@@ -1467,6 +1489,7 @@ function Lista({
   onVerMais?: () => void;
   onVoltar?: () => void;
   onEscolher: (ref: string) => void;
+  onNovo?: () => void;
 }) {
   const fora = Object.entries(foraDaFila || {}).filter(([, n]) => n > 0);
   return (
@@ -1476,9 +1499,16 @@ function Lista({
           <ChevronLeft aria-hidden className="size-4" /> A próxima chamada
         </button>
       )}
-      <h1 id="t-lista" data-testid="titulo-lista" className="text-lg font-semibold tracking-tight">
-        {titulo}
-      </h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 id="t-lista" data-testid="titulo-lista" className="text-lg font-semibold tracking-tight">
+          {titulo}
+        </h1>
+        {onNovo && (
+          <button type="button" data-testid="novo-cliente-abrir" onClick={onNovo} className={`${BOTAO_PEQUENO} shrink-0 text-[var(--ouro)]`}>
+            + Novo cliente
+          </button>
+        )}
+      </div>
       {fila.length === 0 && (
         <p data-testid="lista-vazia" className={`${CARTAO} p-6 text-center text-sm text-[var(--fraco)]`}>
           {ehHoje ? "Não há ninguém por ligar." : "Não há viagens concluídas nesse dia."}
