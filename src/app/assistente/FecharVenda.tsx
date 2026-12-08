@@ -24,7 +24,9 @@ import {
   eur,
   faltaNaVenda,
   lerEuros,
+  juntarVenda,
   linkAPreparar,
+  linkSiteIndisponivel,
   sentidoDe,
   telefoneComIndicativo,
   textoCampo,
@@ -35,6 +37,8 @@ import {
   type RespostaEnviar,
   type RespostaEstado,
   type RespostaLink,
+  type RespostaLinkSite,
+  type RespostaPagoSite,
   type RespostaNovoCliente,
   type RespostaServicos,
   type RespostaVenda,
@@ -200,6 +204,8 @@ interface LinkVenda {
   expiraEm: string;
   carrinho: string;
   total: number | null;
+  /** 08/12: a sessão da Stripe do link que saiu do site */
+  sessao?: string;
 }
 
 export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteVenda; pedir: Pedir; onFechar?: () => void }) {
@@ -280,6 +286,7 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
     setErrosCampo([]);
     try {
       const r = await pedir<RespostaVenda>({ action: "crmVendaCriar", ref: c.ref, telefone, ...(c.lingua ? { lingua: c.lingua } : {}), ...corpoVenda(f, servicos) });
+      bilhete.current = r.bilhete || "";
       setVenda(r.venda);
       setEnsaio(!!r.ensaio);
     } catch (e) {
@@ -294,12 +301,34 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
   // 08/12: «A preparar o link…» — o servidor ainda não conseguiu (a tranca do sistema): o ecrã tenta sozinho de 5 em 5 s, até 3 min
   const [aPreparar, setAPreparar] = useState(0);
   const pedidoLink = useRef(false);
+  // 08/12: o link sai do SITE (1–2 s): o bilhete assinado pelo servidor autoriza; sem ele (ou sem as variáveis na Vercel), o backend como antes
+  const bilhete = useRef("");
+  const linkAgora = useRef<LinkVenda | null>(null);
+  linkAgora.current = link;
+  const linkDoSite = async (v: Venda): Promise<boolean> => {
+    if (!bilhete.current) return false;
+    try {
+      const r = await pedir<RespostaLinkSite>({ action: "crmLinkCriar", bilhete: bilhete.current });
+      setLink({ url: r.url, expiraEm: r.expiraEm || "", carrinho: "", total: r.total ?? v.valor, sessao: r.sessao });
+      setVenda({ ...v, estado: "link", curto: r.url, sessao: r.sessao });
+      return true;
+    } catch (e) {
+      if (e instanceof CrmErro && linkSiteIndisponivel(e.motivo)) return false;
+      throw e;
+    }
+  };
   const gerarLink = async () => {
     if (!venda || ocupado || pedidoLink.current) return;
     pedidoLink.current = true;
     setOcupado(true);
     setErro("");
     try {
+      if (await linkDoSite(venda)) {
+        setAPreparar(0);
+        setEnvio({ estado: "", msg: "" });
+        setCopiado(false);
+        return;
+      }
       const r = await pedir<RespostaLink>({ action: "crmVendaLink", venda: venda.id });
       setAPreparar(0);
       if (r.ensaio) {
@@ -341,6 +370,11 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
   const linkPedidoPara = useRef("");
   useEffect(() => {
     if (ensaio || !venda || link) return;
+    // 08/12: o link curto que o site já criou (o ecrã foi recarregado): mostra-o sem pedir outro
+    if (venda.estado === "link" && venda.curto) {
+      setLink({ url: venda.curto, expiraEm: "", carrinho: "", total: venda.valor, sessao: venda.sessao });
+      return;
+    }
     if (venda.estado !== "aprovada" && venda.estado !== "link") return;
     const chave = `${venda.id}:${venda.estado}`;
     if (linkPedidoPara.current === chave) return;
@@ -352,7 +386,7 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
     if (!venda || envio.estado === "a-enviar") return;
     setEnvio({ estado: "a-enviar", msg: "" });
     try {
-      const r = await pedir<RespostaEnviar>({ action: "crmVendaEnviar", venda: venda.id });
+      const r = await pedir<RespostaEnviar>({ action: "crmVendaEnviar", venda: venda.id, ...(link?.sessao ? { sessao: link.sessao } : {}) });
       setEnvio({ estado: "enviado", msg: r.ensaio ? "Ensaio: a mensagem não foi enviada." : "Enviado pelo WhatsApp ✓" });
       if (r.venda) setVenda(r.venda);
     } catch (e) {
@@ -381,16 +415,35 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
     if (!vendaId) return;
     try {
       const r = await pedir<RespostaEstado>({ action: "crmVendaEstado", venda: vendaId });
-      if (r.venda) setVenda(r.venda);
+      bilhete.current = r.bilhete || "";
+      const l = linkAgora.current;
+      if (r.venda) setVenda(juntarVenda(r.venda, l?.sessao, l?.url));
+      // 08/12: o link do site — o «✅ Pago» vem já da Stripe (o servidor sabe-o pelo aviso, uns segundos depois)
+      if (r.venda && !r.pago && l?.sessao && bilhete.current && (r.venda.estado === "link" || r.venda.estado === "aprovada")) {
+        try {
+          const p = await pedir<RespostaPagoSite>({ action: "crmLinkPago", bilhete: bilhete.current, sessao: l.sessao });
+          if (p.pago) setVenda((v) => (v && v.id === vendaId ? { ...v, estado: "paga" } : v));
+        } catch {
+          /* fica para a próxima volta */
+        }
+      }
     } catch {
       /* a próxima volta tenta outra vez */
     }
   }, [pedir, vendaId]);
   useEffect(() => {
-    if (ensaio || !vendaId || (estadoAgora !== "espera" && estadoAgora !== "link")) return;
+    if (ensaio || !vendaId || (estadoAgora !== "espera" && estadoAgora !== "link" && estadoAgora !== "desconto_expirado")) return;
     const t = setInterval(perguntar, VENDA_POLL_MS);
     return () => clearInterval(t);
   }, [ensaio, vendaId, estadoAgora, perguntar]);
+
+  // 08/12: o link expirou (a página curta avisou, ou passou a validade): fora com ele — o botão «Gerar outro link» pede o seguinte
+  useEffect(() => {
+    if (venda?.estado !== "expirada" || !link) return;
+    setLink(null);
+    setEnvio({ estado: "", msg: "" });
+    setCopiado(false);
+  }, [venda?.estado, link]);
 
   const voltarAoFormulario = () => {
     setVenda(null);
@@ -656,6 +709,9 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
                 </p>
               )}
               {link.expiraEm && <p className="text-xs text-[var(--fraco)]">O link vale até {link.expiraEm.slice(8, 10)}/{link.expiraEm.slice(5, 7)} às {link.expiraEm.slice(11, 16)}.</p>}
+              {link.sessao && venda.desconto > 0 && (
+                <p data-testid="venda-prazo-desconto" className="text-xs text-[var(--fraco)]">O desconto só vale até às 23:59 de hoje; depois, o link pede o preço da tabela.</p>
+              )}
               {ensaio && (
                 <button type="button" data-testid="venda-simular-pago" onClick={() => setVenda({ ...venda, estado: "paga" })} className={BOTAO_LINHA}>
                   Simular pago (ensaio)

@@ -49,6 +49,8 @@ export type CorpoConfirmado = {
   sessao: string;
   valorCent: number;
   moeda: string;
+  /** 08/12: a venda do CRM cujo link saiu do site (metadata «venda» + «curto»): o backend cria o K-… e o P-… só agora. */
+  venda?: string;
 };
 
 type Sessao = {
@@ -79,6 +81,7 @@ export function corpoDoEvento(ev: Evento, segredo: string): CorpoConfirmado | nu
     sessao: s.id,
     valorCent: Number(s.amount_total ?? NaN),
     moeda: String(s.currency ?? ""),
+    ...(m.origem === "CRM" && m.curto && /^V-\d{4}$/.test(String(m.venda ?? "")) ? { venda: String(m.venda) } : {}),
   };
 }
 

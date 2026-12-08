@@ -7,7 +7,9 @@
 // 06/12: a nota por voz — o crmTranscrever leva o áudio (WAV em base64, uns 3 MB no máximo;
 // as outras acções continuam limitadas a 16 kB — a nota ditada de 5 min) e o crmNotaVoz o texto já corrigido.
 
+import { after } from "next/server";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
+import { ACCOES_LINK, Memoria, acaoLink } from "@/lib/crm/linkSite";
 
 const GAS_URL = process.env.GAS_WEBAPP_URL || HUB_CENTRAL_URL;
 const ACCOES = new Set([
@@ -17,6 +19,18 @@ const ACCOES = new Set([
 ]);
 const MAX_CORPO = 16_000; // 06/12 (2): a nota ditada pode ter até 4000 caracteres
 const MAX_AUDIO = 4_300_000; // a Vercel aceita até 4,5 MB por pedido
+// 08/12: o link da venda sai do site (src/lib/crm/linkSite.ts): crmLinkCriar e crmLinkPago ficam aqui, sem ir ao Apps Script.
+// Variáveis: CRM_LINK_SEGREDO, STRIPE_SECRET_KEY (a chave restrita rk_…), HIBRIDO_PAGAR_SEGREDO.
+const memoria = new Memoria();
+
+async function avisar(url: string, corpo: Record<string, unknown>) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(corpo), redirect: "follow", cache: "no-store", signal: AbortSignal.timeout(50_000) });
+  try {
+    return (await res.json()) as { ok?: boolean; motivo?: string };
+  } catch {
+    return { ok: false, motivo: `HTTP ${res.status}` };
+  }
+}
 
 export const dynamic = "force-dynamic";
 // 05/12: o crmFila pode levar mais de 30 s; a função espera até 60 s (o pedido ao Apps Script corta aos 55 s).
@@ -37,9 +51,25 @@ export async function POST(req: Request) {
   } catch {
     return responder({ ok: false, motivo: "pedido_invalido" }, 400);
   }
-  if (!corpo || typeof corpo !== "object" || Array.isArray(corpo) || !ACCOES.has(String(corpo.action))) {
-    return responder({ ok: false, motivo: "pedido_invalido" }, 400);
+  if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) return responder({ ok: false, motivo: "pedido_invalido" }, 400);
+  if (ACCOES_LINK.has(String(corpo.action))) {
+    const r = await acaoLink(corpo, {
+      env: {
+        segredo: process.env.CRM_LINK_SEGREDO || "",
+        chave: process.env.STRIPE_SECRET_KEY || "",
+        segredoHub: process.env.HIBRIDO_PAGAR_SEGREDO || "",
+        urlBackend: GAS_URL,
+      },
+      busca: (u, i) => fetch(u, i),
+      agoraMs: () => Date.now(),
+      memoria,
+      agendar: (t) => after(t),
+      avisar,
+      registar: (l) => console.log(l),
+    });
+    return responder(r);
   }
+  if (!ACCOES.has(String(corpo.action))) return responder({ ok: false, motivo: "pedido_invalido" }, 400);
 
   try {
     // text/plain como o resto do site; o Apps Script responde 302 antes do JSON — seguir.

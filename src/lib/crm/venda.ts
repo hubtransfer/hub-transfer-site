@@ -47,7 +47,7 @@ export interface RespostaCotar extends RespostaBase {
   avisos: string[];
 }
 
-export type EstadoVenda = "espera" | "aprovada" | "recusada" | "link" | "paga" | "expirada";
+export type EstadoVenda = "espera" | "aprovada" | "recusada" | "link" | "paga" | "expirada" | "desconto_expirado";
 
 export interface Venda {
   id: string;
@@ -62,10 +62,15 @@ export interface Venda {
   pagamento: string;
   enviado: boolean;
   reenvios: number;
+  /** 08/12: o link curto que saiu do site (https://hubtransfer.pt/p/XXXXXX) e a sessão da Stripe */
+  curto?: string;
+  sessao?: string;
 }
 
 export interface RespostaVenda extends RespostaBase {
   venda: Venda;
+  /** 08/12: o bilhete assinado para o site criar o link (vazio = o link sai do backend, como antes) */
+  bilhete?: string;
   precisaAprovacao?: boolean;
   motivoAprovacao?: string;
   falta?: string[];
@@ -81,6 +86,30 @@ export interface RespostaLink extends RespostaBase {
   venda?: Venda;
 }
 
+/** 08/12: o link criado pelo site (crmLinkCriar) */
+export interface RespostaLinkSite extends RespostaBase {
+  url: string;
+  curto: string;
+  sessao: string;
+  expiraEm: string;
+  total: number;
+}
+
+/** 08/12: a Stripe diz se já está pago (crmLinkPago) */
+export interface RespostaPagoSite extends RespostaBase {
+  pago: boolean;
+  estado: string;
+}
+
+/** Sem as variáveis na Vercel (ou um bilhete que o site não aceita): o link sai do backend, como antes. */
+export const linkSiteIndisponivel = (motivo: unknown) => motivo === "nao_configurado" || motivo === "bilhete";
+
+/** O que o ecrã mostra: o estado do servidor, mas um link que o site acabou de criar fica «link» até o servidor saber dele. */
+export function juntarVenda(servidor: Venda, sessaoNoEcra: string | undefined, urlNoEcra: string | undefined): Venda {
+  if (sessaoNoEcra && servidor.estado === "aprovada") return { ...servidor, estado: "link", curto: urlNoEcra || servidor.curto, sessao: sessaoNoEcra };
+  return servidor;
+}
+
 export interface RespostaEnviar extends RespostaBase {
   enviado?: boolean;
   venda?: Venda;
@@ -89,6 +118,7 @@ export interface RespostaEnviar extends RespostaBase {
 
 export interface RespostaEstado extends RespostaBase {
   venda?: Venda;
+  bilhete?: string;
   pago?: boolean;
   pagoEm?: string;
 }
@@ -223,6 +253,7 @@ export const ESTADO_TXT: Record<EstadoVenda, string> = {
   link: "À espera do pagamento…",
   paga: "✅ Pago",
   expirada: "O link expirou sem pagamento",
+  desconto_expirado: "O desconto expirou (23:59 do dia da venda): o mesmo link curto passa a pedir o preço da tabela",
 };
 
 /** O texto de um erro de campo vindo do servidor. */
