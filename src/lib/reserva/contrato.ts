@@ -17,6 +17,28 @@ export type Via = "rapida" | "consultora";
 export const COD_RE = /^[A-Za-z0-9]{10}$/;
 export const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
+/** 08/12: o link do preço da Roberta (o chat) leva também &d=<destino> &n=<pessoas> para pré-preencher a gaveta. Só estes destinos
+ *  (os mesmos códigos do HUB_HIB_AUTO.DESTINOS no backend); v = o texto da pastilha, q = a consulta à Google. Nada pessoal no endereço. */
+export const DESTINOS_CHAT: Record<string, { v: string; q: string }> = {
+  lisboa: { v: "Lisboa, Portugal", q: "Lisboa, Portugal" },
+  sintra: { v: "Sintra, Portugal", q: "Sintra, Portugal" },
+  cascais: { v: "Cascais, Portugal", q: "Cascais, Portugal" },
+  estoril: { v: "Estoril, Portugal", q: "Estoril, Cascais, Portugal" },
+  caparica: { v: "Costa da Caparica, Portugal", q: "Costa da Caparica, Almada, Portugal" },
+  setubal: { v: "Setúbal, Portugal", q: "Setúbal, Portugal" },
+  fatima: { v: "Fátima, Portugal", q: "Fátima, Ourém, Portugal" },
+  obidos: { v: "Óbidos, Portugal", q: "Óbidos, Portugal" },
+  evora: { v: "Évora, Portugal", q: "Évora, Portugal" },
+  porto: { v: "Porto, Portugal", q: "Porto, Portugal" },
+  faro: { v: "Faro, Portugal", q: "Faro, Portugal" },
+};
+/** O ?d= e o ?n= do link do chat, validados: destino conhecido e 1–16 pessoas (o resto é ignorado). */
+export function prefillChat(d: string, n: string): { d: string; n: number } {
+  const dd = Object.prototype.hasOwnProperty.call(DESTINOS_CHAT, d) ? d : "";
+  const nn = /^\d{1,2}$/.test(n) && Number(n) >= 1 && Number(n) <= 16 ? Number(n) : 0;
+  return { d: dd, n: nn };
+}
+
 /** Os limites do servidor (HUB_RESA). */
 export const LIMITES = { MAX_PAX: 16, MAX_MALAS: 20, MAX_DIAS: 365, MPV_PAX: 4, MPV_MALAS: 4 } as const;
 

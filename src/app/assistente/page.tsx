@@ -49,6 +49,9 @@ import {
   fraseChave,
   gravarSessao,
   guiaoCurto,
+  guiaoReservaChat,
+  aberturaReservaChat,
+  ehReservaChat,
   hojeLisboa,
   incentivo,
   lerDia,
@@ -568,7 +571,7 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
             </button>
           )}
           {atual ? (
-            <ProximaChamada key={atual.ref} cliente={atual} hoje={hoje} ehHoje={ehHoje} pedir={pedir} onGravado={(res, r) => gravado(atual, res, r)} />
+            <ProximaChamada key={atual.ref} cliente={atual} hoje={hoje} ehHoje={ehHoje} consultora={nomeAssistente} pedir={pedir} onGravado={(res, r) => gravado(atual, res, r)} />
           ) : haMais ? (
             <div className={`${CARTAO} flex h-48 items-center justify-center text-sm text-[var(--fraco)]`} aria-label="A carregar">
               <span className="mr-2 size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />
@@ -862,12 +865,14 @@ function ProximaChamada({
   cliente: c,
   hoje,
   ehHoje,
+  consultora,
   pedir,
   onGravado,
 }: {
   cliente: Cartao;
   hoje: string;
   ehHoje: boolean;
+  consultora: string;
   pedir: Pedir;
   onGravado: (resultado: string, r: RespostaRegistar) => void;
 }) {
@@ -877,8 +882,12 @@ function ProximaChamada({
   const [produto, setProduto] = useState("");
   const [ligou, setLigou] = useState(false);
   const oferta = ofertas.find((o) => o.codigo === produto) || ofertas[0] || null;
-  const passos = guiaoCurto(c, oferta);
+  // 08/12: quem veio do chat (preço pedido / a /reserva pelo link) → o guião da venda e a abertura na língua do cliente
+  const doChat = ehReservaChat(c);
+  const gChat = doChat ? guiaoReservaChat(c, consultora) : null;
+  const passos = gChat ? gChat.passos : guiaoCurto(c, oferta);
   const chave = fraseChave(c);
+  const abertura = doChat ? aberturaReservaChat(c, consultora) : null;
   const resultadosRef = useRef<HTMLElement>(null);
   const dias = textoDias(diasDesde(c.ultimaViagem, hoje));
 
@@ -902,6 +911,14 @@ function ProximaChamada({
           </p>
         </div>
         <Factos c={c} hoje={hoje} grande />
+        {doChat && (
+          <p data-testid="veio-do-chat" className="rounded-lg border-l-2 border-red-400/70 bg-red-500/10 px-3 py-2 text-[15px] text-[var(--texto)]">
+            📞 Veio do WhatsApp
+            {c.ligarAgora?.destino ? ` · ${c.ligarAgora.destino}` : ""}
+            {c.ligarAgora?.pessoas ? ` · ${c.ligarAgora.pessoas} ${c.ligarAgora.pessoas === 1 ? "pessoa" : "pessoas"}` : ""}
+            {c.ligarAgora?.pedido ? ` · pedido ${c.ligarAgora.pedido}` : " · ainda não enviou a reserva"}
+          </p>
+        )}
         <ul className="flex flex-col gap-1 text-sm text-[var(--fraco)]" data-testid="factos">
           {dias && (
             <li>
@@ -943,14 +960,28 @@ function ProximaChamada({
             </li>
           ))}
         </ol>
-        <div data-testid="frase-chave" lang={chave.lang} className="mt-4 rounded-lg border-l-2 border-[var(--ouro)] bg-[var(--ouro-suave)] px-4 py-3">
-          <p lang="pt-PT" className="text-xs text-[var(--fraco)]">
-            A frase-chave, em {(NOMES_LINGUA[chave.lingua] || chave.lingua).toLowerCase()}
+        {gChat && (
+          <p data-testid="se-logo-preco" className="mt-3 text-sm leading-snug text-[var(--fraco)]">
+            {gChat.seLogoPreco}
           </p>
-          <p className="mt-1 text-base leading-snug font-medium">
-            {chave.ola} {chave.frase}
-          </p>
-        </div>
+        )}
+        {abertura ? (
+          <div data-testid="frase-chave" lang={abertura.lang} className="mt-4 rounded-lg border-l-2 border-[var(--ouro)] bg-[var(--ouro-suave)] px-4 py-3">
+            <p lang="pt-PT" className="text-xs text-[var(--fraco)]">
+              A abertura, em {(NOMES_LINGUA[abertura.lingua] || abertura.lingua).toLowerCase()}
+            </p>
+            <p className="mt-1 text-base leading-snug font-medium">{abertura.frase}</p>
+          </div>
+        ) : (
+          <div data-testid="frase-chave" lang={chave.lang} className="mt-4 rounded-lg border-l-2 border-[var(--ouro)] bg-[var(--ouro-suave)] px-4 py-3">
+            <p lang="pt-PT" className="text-xs text-[var(--fraco)]">
+              A frase-chave, em {(NOMES_LINGUA[chave.lingua] || chave.lingua).toLowerCase()}
+            </p>
+            <p className="mt-1 text-base leading-snug font-medium">
+              {chave.ola} {chave.frase}
+            </p>
+          </div>
+        )}
       </section>
 
       <Registar

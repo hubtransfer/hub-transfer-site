@@ -91,7 +91,7 @@ function Relogio({ ate, t, onFim, visivel }: { ate: number; t: Textos; onFim: ()
   );
 }
 
-export default function Reserva({ entrada, codigo, pago }: { entrada: string; codigo: string; pago: boolean }) {
+export default function Reserva({ entrada, codigo, pago, destino = "", pessoas = 0 }: { entrada: string; codigo: string; pago: boolean; destino?: string; pessoas?: number }) {
   const [lingua, setLingua] = useState<Lingua>("PT");
   const t = textos(lingua);
   const [fase, setFase] = useState<Fase>({ f: "carregar" });
@@ -219,7 +219,7 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
   // arranque
   useEffect(() => {
     if (entrada) {
-      window.location.replace(`/?reservar=1&w=${encodeURIComponent(entrada)}`);
+      window.location.replace(`/?reservar=1&w=${encodeURIComponent(entrada)}${destino ? `&d=${encodeURIComponent(destino)}` : ""}${pessoas ? `&n=${pessoas}` : ""}`);
       return;
     }
     const g = lerPedido();
@@ -241,7 +241,7 @@ export default function Reserva({ entrada, codigo, pago }: { entrada: string; co
     const c = { token: g.token };
     setCred(c);
     (async () => encaminhar(c, await comTentativas(() => pedirEstado(c))))();
-  }, [entrada, codigo, pago, encaminhar, comTentativas]);
+  }, [entrada, codigo, pago, encaminhar, comTentativas, destino, pessoas]);
 
   // via rápida: a verificação curta (o percurso a desenhar-se) antes de mostrar o botão
   useEffect(() => {

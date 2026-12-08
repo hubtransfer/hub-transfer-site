@@ -9,7 +9,7 @@ import PhoneInput from "@/components/PhoneInput";
 import { pedirValor } from "@/components/reserva/api";
 import { TEXTOS_GAVETA } from "@/lib/reserva/textos-gaveta";
 import { CAMPOS_GOOGLE, ehAeroporto, escolhaDoSitio, procurarSitio, type SitioGoogle } from "@/lib/reserva/google";
-import { COD_RE, LIMITES, sentidoDe, validarPedido, type Campo, type ErroCampo, type Lugar, type PedidoReserva, type Resposta } from "@/lib/reserva/contrato";
+import { COD_RE, DESTINOS_CHAT, prefillChat, LIMITES, sentidoDe, validarPedido, type Campo, type ErroCampo, type Lugar, type PedidoReserva, type Resposta } from "@/lib/reserva/contrato";
 import { guardarPedido, guardarRegresso, lerRegresso } from "@/lib/reserva/guarda";
 import { COMPANY } from "@/lib/constants";
 import { getLandingT, type LandingLang } from "@/lib/landing-translations";
@@ -407,6 +407,10 @@ export default function LandingPage() {
     const q = new URLSearchParams(window.location.search);
     const w = q.get("w") || "";
     if (COD_RE.test(w)) setBEntrada(w);
+    /* 08/12: o link do preço da Roberta pode trazer o destino (&d=) e as pessoas (&n=) ditos no chat: pré-preenchidos */
+    const pf = prefillChat(q.get("d") || "", q.get("n") || "");
+    if (pf.n >= 7) { setBPax(7); setBPaxN(pf.n); } else if (pf.n >= 1) setBPax(pf.n);
+    if (pf.d) prefillDestRef.current = DESTINOS_CHAT[pf.d];
     const rv = q.get("reservar");
     if (rv === "regresso") {
       const r = lerRegresso();
@@ -464,6 +468,7 @@ export default function LandingPage() {
   const [bOrigemAero, setBOrigemAero] = useState(false);
   const [bDestinoAero, setBDestinoAero] = useState(false);
   const [bEntrada, setBEntrada] = useState(""); // o código do ?w= (o WhatsApp já identifica o telefone)
+  const prefillDestRef = useRef<{ v: string; q: string } | null>(null); // 08/12: o destino do chat, escolhido quando a Google estiver pronta
   const [bErros, setBErros] = useState<ErroCampo[]>([]);
   const [bGoogleFalhou, setBGoogleFalhou] = useState<"" | "origem" | "destino">("");
   const [bEnviar, setBEnviar] = useState(false);
@@ -556,6 +561,8 @@ export default function LandingPage() {
         setBDestinoLugar(e?.lugar ?? null); setBDestinoAero(!!e?.aeroporto); setBGoogleFalhou(e ? "" : "destino");
       });
       instances.push(oAc, dAc);
+      const pfd = prefillDestRef.current; // 08/12: o destino que veio do chat — como se tocasse numa pastilha
+      if (pfd) { prefillDestRef.current = null; void pastilha("destino", pfd.v, pfd.q); }
       return true;
     };
     const iv = setInterval(() => { if (init()) clearInterval(iv); }, 500);

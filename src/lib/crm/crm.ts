@@ -45,6 +45,9 @@ export interface Cartao {
   voltaEm?: string;
   /** 06/12 (2): nas «Feitas» — quem ligou (o nome do crachá) */
   chamadaPor?: string;
+  /** 28/11: o «Ligar agora» (LIGAR_AGORA). 08/12: reservaChat = o preço pedido no chat / a /reserva do link do chat (o guião da chamada),
+   *  com o destino e as pessoas que o cliente disse e o pedido W-… se já enviou a /reserva. */
+  ligarAgora?: { em: string; motivo: string; esperaMin: number | null; reservaChat?: boolean; destino?: string; pessoas?: number; pedido?: string };
 }
 
 export interface Evento {
@@ -466,6 +469,53 @@ export const nomeProduto = (p: string) =>
     .replace(/_/g, " ")
     .toLowerCase()
     .replace(/^./, (c) => c.toUpperCase());
+
+/** 08/12: o cliente veio do chat (pediu o preço ou fez a /reserva pelo link da Roberta)? Então o cartão mostra o guião da venda. */
+export const ehReservaChat = (c: Pick<Cartao, "ligarAgora">) => c.ligarAgora?.reservaChat === true;
+
+/** 08/12 (Junior): o guião da chamada de quem veio do chat, em PT (a assistente fala na língua do cliente). */
+export function guiaoReservaChat(c: Cartao, consultora: string): { passos: string[]; seLogoPreco: string } {
+  const nome = nomeDaFrase(c);
+  const destino = String(c.ligarAgora?.destino || "").trim();
+  const ola = `«Olá${nome ? ` ${nome}` : ""}, é a ${consultora || "consultora"}, da HUB Transfer. Vi o seu pedido ${destino ? `para ${destino}` : "de transfer"}. Tem 2 minutos?»`;
+  return {
+    passos: [
+      `Apresentação: ${ola}`,
+      "Conhecer: «É a primeira vez em Lisboa? Vem em férias ou trabalho? Quantos dias fica?» (descobrir interesse em restaurante ou tour)",
+      "Acordo: «Explico-lhe em 2 minutos como funciona. Se fizer sentido, deixamos já reservado; se não fizer, diga-me à vontade. Combinado?»",
+      "Explicar: acompanhamos o voo, o motorista fica à espera mesmo com atraso, preço fixo por viatura, sem filas de táxi.",
+      "Dizer o preço e ficar em silêncio.",
+      "Fechar: «Envio-lhe agora o link pelo WhatsApp e fico aqui na linha enquanto paga.» → botão «Fechar a venda agora».",
+      "Depois de pago: oferecer a reserva grátis do restaurante (e o tour, se fica vários dias).",
+    ],
+    seLogoPreco: "Se pedir o preço logo no início: «Já lhe digo, é preço fixo; só preciso de confirmar 2 detalhes para ser o valor certo.»",
+  };
+}
+
+/** 08/12: a abertura do guião na língua do cliente (a frase-chave destes cartões). */
+const ABERTURA_CHAT: Frases = {
+  PT: "Olá{nome}, é a {consultora}, da HUB Transfer. Vi o seu pedido {destino}. Tem 2 minutos?",
+  EN: "Hello{nome}, this is {consultora} from HUB Transfer. I saw your request {destino}. Do you have 2 minutes?",
+  ES: "Hola{nome}, soy {consultora}, de HUB Transfer. He visto su solicitud {destino}. ¿Tiene 2 minutos?",
+  FR: "Bonjour{nome}, c'est {consultora}, de HUB Transfer. J'ai vu votre demande {destino}. Avez-vous 2 minutes ?",
+  IT: "Buongiorno{nome}, sono {consultora}, di HUB Transfer. Ho visto la sua richiesta {destino}. Ha 2 minuti?",
+};
+const DESTINO_CHAT: Record<string, [string, string]> = {
+  PT: ["para {d}", "de transfer"],
+  EN: ["for {d}", "for a transfer"],
+  ES: ["para {d}", "de traslado"],
+  FR: ["pour {d}", "de transfert"],
+  IT: ["per {d}", "di transfer"],
+};
+export function aberturaReservaChat(c: Cartao, consultora: string): { lingua: string; lang: string; frase: string } {
+  const l = (["PT", "EN", "ES", "FR", "IT"].includes(String(c.lingua)) ? c.lingua : "EN") as keyof Frases;
+  const nome = nomeDaFrase(c), d = String(c.ligarAgora?.destino || "").trim();
+  const frase = ABERTURA_CHAT[l]
+    .replace("{nome}", nome ? ` ${nome}` : "")
+    .replace("{consultora}", consultora || "HUB")
+    .replace("{destino}", d ? DESTINO_CHAT[l][0].replace("{d}", d) : DESTINO_CHAT[l][1]);
+  return { lingua: l, lang: LANG_HTML[l], frase };
+}
 
 /** Três passos curtos, em PT, só para esta etiqueta. */
 export function guiaoCurto(c: Cartao, oferta?: Oferta | null): string[] {
