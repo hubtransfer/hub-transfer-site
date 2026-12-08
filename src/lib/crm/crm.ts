@@ -227,8 +227,46 @@ const TEXTOS_ERRO: Record<string, string> = {
   erro: "Erro no sistema. Tente outra vez.",
 };
 
+/** 08/12: o campo que o servidor recusou (motivo «dados» → erros: [{campo, motivo}]), em vez da mensagem genérica. */
+const TEXTOS_CAMPO: Record<string, string> = {
+  "nome:invalido":
+    "Nome inválido: escreva o nome verdadeiro do cliente (sem algarismos e sem começar por «Teste», «Cliente», «Hóspede», «Sr.», «Mr.»…).",
+  "telefone:formato": "Telefone inválido: comece por + e o indicativo do país (ex.: +351 912 345 678).",
+  "servico:invalido": "Escolha o serviço.",
+  "sentido:invalido": "Escolha chegada, partida ou entre moradas.",
+  "data:formato": "Falta o dia ou a hora da viagem.",
+  "data:passado": "O dia e a hora da viagem já passaram.",
+  "data:longe": "A viagem está a mais de um ano.",
+  "origem:invalida": "Falta a morada de recolha (escolha uma da lista do Google).",
+  "destino:invalido": "Falta o destino (escolha um da lista do Google).",
+  "pessoas:invalido": "O número de pessoas tem de ser de 1 a 16.",
+  "malasGrandes:invalido": "O número de malas grandes não é válido (0 a 20).",
+  "malasCabine:invalido": "O número de malas de cabine não é válido (0 a 20).",
+  "criancas:invalido": "As crianças não estão bem preenchidas.",
+  "criancas:idade": "A idade de cada criança tem de ser de 0 a 17 anos.",
+  "criancas:mais_que_pessoas": "Há mais crianças do que pessoas.",
+  "preco:invalido": "O preço não é válido (mínimo 0,50 €).",
+};
+const NOME_CAMPO: Record<string, string> = {
+  nome: "o nome", telefone: "o telefone", servico: "o serviço", sentido: "o sentido", data: "o dia e a hora", origem: "a recolha",
+  destino: "o destino", pessoas: "as pessoas", malasGrandes: "as malas grandes", malasCabine: "as malas de cabine", criancas: "as crianças", preco: "o preço",
+};
+export function textoErrosCampos(erros: unknown): string {
+  if (!Array.isArray(erros)) return "";
+  const vistos = new Set<string>();
+  const out: string[] = [];
+  for (const e of erros) {
+    const c = String((e as { campo?: unknown })?.campo || ""), m = String((e as { motivo?: unknown })?.motivo || "");
+    if (!c) continue;
+    const t = TEXTOS_CAMPO[`${c}:${m}`] || `Corrija ${NOME_CAMPO[c] || `o campo «${c}»`}.`;
+    if (!vistos.has(t)) { vistos.add(t); out.push(t); }
+  }
+  return out.join(" ");
+}
+
 export function textoErro(r: RespostaBase): string {
   const m = String(r.motivo || "erro");
+  if (m === "dados") { const t = textoErrosCampos(r.erros); if (t) return t; }
   if (m === "codigo" && typeof r.tentativasRestantes === "number")
     return `Código incorrecto. Restam ${r.tentativasRestantes} tentativa${r.tentativasRestantes === 1 ? "" : "s"}.`;
   if (m === "limite" && r.message) return String(r.message);
