@@ -205,6 +205,7 @@ const TEXTOS_ERRO: Record<string, string> = {
   nao_oferecer: "Não se pode oferecer a este cliente (pediu STOP ou já comprou).",
   desconto_invalido: "Desconto inválido.",
   ocupado: "O sistema está ocupado. Tente outra vez daqui a pouco.",
+  a_preparar: "A preparar o link…",
   audio_invalido: "Não se ouviu nada. Grave outra vez.",
   audio_longo: "A gravação é demasiado longa. Grave um resumo mais curto.",
   audio_formato: "Este telemóvel gravou num formato que não se consegue ler. Escreva a nota.",

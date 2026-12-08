@@ -14,6 +14,7 @@ import { useGoogleMaps } from "@/hooks/useGoogleMaps";
 import { CAMPOS_GOOGLE, ehAeroporto, escolhaDoSitio, procurarSitio, type SitioGoogle } from "@/lib/reserva/google";
 import {
   ESTADO_TXT,
+  LINK_TENTATIVAS,
   MAX_MALAS,
   MAX_PAX,
   SENTIDO_TXT,
@@ -23,6 +24,7 @@ import {
   eur,
   faltaNaVenda,
   lerEuros,
+  linkAPreparar,
   sentidoDe,
   telefoneComIndicativo,
   textoCampo,
@@ -289,12 +291,17 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
     }
   };
 
+  // 08/12: «A preparar o link…» — o servidor ainda não conseguiu (a tranca do sistema): o ecrã tenta sozinho de 5 em 5 s, até 3 min
+  const [aPreparar, setAPreparar] = useState(0);
+  const pedidoLink = useRef(false);
   const gerarLink = async () => {
-    if (!venda || ocupado) return;
+    if (!venda || ocupado || pedidoLink.current) return;
+    pedidoLink.current = true;
     setOcupado(true);
     setErro("");
     try {
       const r = await pedir<RespostaLink>({ action: "crmVendaLink", venda: venda.id });
+      setAPreparar(0);
       if (r.ensaio) {
         setEnsaio(true);
         setLink({ url: "", expiraEm: "", carrinho: "", total: venda.valor });
@@ -306,11 +313,40 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
       setEnvio({ estado: "", msg: "" });
       setCopiado(false);
     } catch (e) {
-      if (!ehSessaoRecusada(e)) setErro(msgErro(e));
+      if (linkAPreparar(e)) setAPreparar((n) => n + 1);
+      else {
+        setAPreparar(0);
+        if (!ehSessaoRecusada(e)) setErro(msgErro(e));
+      }
     } finally {
+      pedidoLink.current = false;
       setOcupado(false);
     }
   };
+  const gerarLinkRef = useRef(gerarLink);
+  gerarLinkRef.current = gerarLink;
+  // a nova tentativa sozinha
+  useEffect(() => {
+    if (!aPreparar) return;
+    if (aPreparar > LINK_TENTATIVAS) {
+      setAPreparar(0);
+      setErro("O link está a demorar. Carregue outra vez em «Gerar link de pagamento».");
+      return;
+    }
+    const t = setTimeout(() => void gerarLinkRef.current(), VENDA_POLL_MS);
+    return () => clearTimeout(t);
+  }, [aPreparar]);
+  // o link pedido logo que a venda fica aprovada (o servidor já o tem pré-gerado depois do «ok» do grupo), e também quando
+  // o estado chega a «link» sem o link no ecrã (foi o servidor a criá-lo)
+  const linkPedidoPara = useRef("");
+  useEffect(() => {
+    if (ensaio || !venda || link) return;
+    if (venda.estado !== "aprovada" && venda.estado !== "link") return;
+    const chave = `${venda.id}:${venda.estado}`;
+    if (linkPedidoPara.current === chave) return;
+    linkPedidoPara.current = chave;
+    void gerarLinkRef.current();
+  }, [ensaio, venda, link]);
 
   const enviar = async () => {
     if (!venda || envio.estado === "a-enviar") return;
@@ -561,7 +597,7 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
             {(venda.estado === "espera" || venda.estado === "link") && (
               <span className="mr-2 inline-block size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)] align-[-2px]" aria-hidden />
             )}
-            {venda.estado === "aprovada" && !link ? "Aprovada. Gere o link de pagamento." : ESTADO_TXT[venda.estado]}
+            {(venda.estado === "aprovada" || venda.estado === "link") && !link && (ocupado || aPreparar) ? "Aprovada. A preparar o link…" : venda.estado === "aprovada" && !link ? "Aprovada. Gere o link de pagamento." : ESTADO_TXT[venda.estado]}
           </p>
 
           {venda.estado === "espera" && ensaio && (
@@ -577,9 +613,9 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
           )}
 
           {(venda.estado === "aprovada" || venda.estado === "expirada") && (
-            <button type="button" data-testid="venda-gerar-link" disabled={ocupado} onClick={gerarLink} className={`${BOTAO_OURO} h-12 font-bold`}>
+            <button type="button" data-testid="venda-gerar-link" disabled={ocupado || aPreparar > 0} onClick={gerarLink} className={`${BOTAO_OURO} h-12 font-bold`}>
               <CreditCard aria-hidden className="size-5" />
-              {ocupado ? "A gerar…" : venda.estado === "expirada" ? "Gerar outro link" : "Gerar link de pagamento"}
+              {ocupado || aPreparar > 0 ? "A preparar o link…" : venda.estado === "expirada" ? "Gerar outro link" : "Gerar link de pagamento"}
             </button>
           )}
 

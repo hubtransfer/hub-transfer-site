@@ -873,15 +873,15 @@ for (const ecra of ECRAS) {
         await semDeslize(page, "venda");
         await foto("1-formulario");
         await v().getByTestId("venda-confirmar").click();
-        await v().getByTestId("venda-gerar-link").waitFor();
+        // 08/12: aprovada pela tabela → o link é pedido sozinho (sem carregar em «Gerar link»)
+        await v().getByTestId("venda-link").waitFor();
         const c = ultimo("crmVendaCriar");
         assert.equal(c._metodo, "POST");
         assert.deepEqual(
           { ref: c.ref, servico: c.servico, sentido: c.sentido, preco: c.preco, pessoas: c.pessoas, malas: c.malasGrandes, criancas: c.criancas, voo: c.voo, nome: c.nome, origem: c.origem?.texto, destino: c.destino?.texto },
           { ref: "C-0101", servico: "TRANSFER", sentido: "chegada", preco: 22, pessoas: 2, malas: 1, criancas: [5], voo: "TP1351", nome: "Marta Ribeiro Lopes", origem: "Aeroporto de Lisboa", destino: "Hotel Avenida Palace, Lisboa" },
         );
-        await v().getByTestId("venda-gerar-link").click();
-        await v().getByTestId("venda-link").waitFor();
+        assert.equal(ultimo("crmVendaLink").venda, "V-0001", "o link foi pedido sozinho");
         assert.match(await v().getByTestId("venda-link").inputValue(), /^https:\/\/checkout\.stripe\.com\//);
         assert.match(await v().getByTestId("venda-estado").innerText(), /À espera do pagamento/);
         await v().getByTestId("venda-enviar").click();
@@ -925,7 +925,7 @@ for (const ecra of ECRAS) {
         assert.deepEqual({ ref: c.ref, telefone: c.telefone, lingua: c.lingua, preco: c.preco }, { ref: "C-0999", telefone: "+447700900123", lingua: "EN", preco: 90 });
         assert.equal(await v().getByTestId("venda-gerar-link").count(), 0, "o link só sai depois de aprovado");
         vendaCtl.aprovar = true;
-        await v().getByTestId("venda-gerar-link").waitFor({ timeout: 15_000 });
+        await v().getByTestId("venda-link").waitFor({ timeout: 15_000 });   // 08/12: aprovada pelo grupo → o link aparece sozinho
         vendaCtl.aprovar = false;
         await semDeslize(page, "venda aprovada");
         await v().getByTestId("venda-fechar").click();

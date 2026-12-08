@@ -122,6 +122,13 @@ export interface FormVenda {
 
 /** O ecrã pergunta o estado de 5 em 5 s (o servidor só pergunta à Stripe de 20 em 20 s). */
 export const VENDA_POLL_MS = 5_000;
+/** 08/12: «A preparar o link…» — quantas vezes o ecrã tenta sozinho (de VENDA_POLL_MS em VENDA_POLL_MS: 3 min). */
+export const LINK_TENTATIVAS = 36;
+/** 08/12: o servidor ainda não fez o link (a tranca do sistema ocupada, ou demorou): o ecrã espera e tenta outra vez, sem erro. */
+export function linkAPreparar(e: unknown): boolean {
+  const m = e && typeof e === "object" && "motivo" in e ? String((e as { motivo?: unknown }).motivo || "") : "";
+  return m === "a_preparar" || m === "ocupado" || m === "tempo";
+}
 export const MAX_PAX = 16;
 export const MAX_MALAS = 20;
 
