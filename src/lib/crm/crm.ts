@@ -135,6 +135,8 @@ export interface Sessao {
   nome: string;
   /** ms: o que vier primeiro — o expiraEm do backend ou 12 h depois de entrar */
   fim: number;
+  /** 14/12: o passe da IA (o «Melhorar» e a tradução da nota), assinado pelo backend no crmEntrar; vazio = IA desligada */
+  passeIA?: string;
 }
 
 export function lerSessao(agora = Date.now()): Sessao | null {
@@ -151,10 +153,10 @@ export function lerSessao(agora = Date.now()): Sessao | null {
   }
 }
 
-export function gravarSessao(cracha: string, nome: string, expiraEm: unknown, agora = Date.now()): Sessao {
+export function gravarSessao(cracha: string, nome: string, expiraEm: unknown, agora = Date.now(), passeIA: unknown = ""): Sessao {
   const doBackend = typeof expiraEm === "string" || typeof expiraEm === "number" ? new Date(expiraEm).getTime() : NaN;
   const fim = Math.min(agora + DOZE_HORAS, Number.isFinite(doBackend) ? doBackend : Infinity);
-  const s: Sessao = { cracha, nome, fim };
+  const s: Sessao = { cracha, nome, fim, ...(typeof passeIA === "string" && passeIA ? { passeIA: passeIA.slice(0, 1000) } : {}) };
   try {
     sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(s));
   } catch {

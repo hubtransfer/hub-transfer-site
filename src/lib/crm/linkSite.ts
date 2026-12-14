@@ -16,6 +16,7 @@
 // ───────────────────────────────────────────────────────────────
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { notaParaPagina } from "../venda/vigia";
 
 export const SITE = "https://hubtransfer.pt";
 export const LINGUAS = ["PT", "EN", "ES", "FR", "IT"] as const;
@@ -45,6 +46,12 @@ export interface Bilhete {
   ds?: string; // a descrição na página da Stripe (na língua do cliente)
   dl?: number; // com desconto: o desconto vale até (ms) — as 23:59 de Lisboa do dia da venda
   ct?: number; // com desconto: o preço da tabela (cêntimos), o que vale depois do prazo
+  // 14/12 (orçamento rápido; pedido ao backend em _pedidos/2026-12-14-orcamento-rapido.md): a viagem para a página do orçamento.
+  // Sem eles a página mostra só a descrição (ds). Nunca o nome nem o telefone.
+  o?: string; // a recolha («Aeroporto de Lisboa»)
+  de?: string; // o destino («Hotel Avenida Palace, Lisboa»)
+  p?: number; // pessoas
+  cat?: string; // o carro («Sedan»)
 }
 
 export const linguaDe = (L: unknown): Lingua => {
@@ -98,7 +105,7 @@ export function fimSessao(agoraMs: number, dl?: number): number {
 
 /** O formulário da sessão de pagamento (sem «payment_method_types»: a Stripe mostra todas as formas activas na conta).
  *  tabela = o link ao preço da tabela, pedido na página curta depois de o desconto expirar. */
-export function formSessao(b: Bilhete, curto: string, agoraMs: number, cliente: string, tabela = false): string {
+export function formSessao(b: Bilhete, curto: string, agoraMs: number, cliente: string, tabela = false, nota = ""): string {
   const f = new URLSearchParams();
   f.set("mode", "payment");
   f.set("locale", LOCALE[b.L]);
@@ -111,6 +118,12 @@ export function formSessao(b: Bilhete, curto: string, agoraMs: number, cliente: 
   f.set("line_items[0][price_data][unit_amount]", String(b.c));
   f.set("line_items[0][price_data][product_data][name]", (b.ds || b.s || "HUB Transfer").slice(0, 120));
   const meta: Record<string, string> = { venda: b.v, curto, k: String(b.k), origem: "CRM", L: b.L, servico: b.s, data: b.d, ds: (b.ds || "").slice(0, 120) };
+  // 14/12: a viagem e a nota da página do orçamento (a Stripe aceita até 500 caracteres por valor)
+  if (b.o) meta.o = String(b.o).slice(0, 120);
+  if (b.de) meta.de = String(b.de).slice(0, 120);
+  if (Number(b.p) > 0) meta.p = String(Math.round(Number(b.p)));
+  if (b.cat) meta.cat = String(b.cat).slice(0, 20);
+  if (nota) meta.nota = nota.slice(0, 400);
   if (tabela) meta.tabela = "1";
   else if (b.dl && b.ct) {
     meta.dl = String(b.dl);
@@ -136,6 +149,7 @@ export interface SessaoStripe {
   status?: string;
   payment_status?: string;
   expires_at?: number;
+  amount_total?: number | null;
   metadata?: Record<string, string> | null;
   locale?: string | null;
   customer?: string | null;
@@ -204,7 +218,7 @@ export interface LinkCriado {
 }
 
 /** Cria (ou reaproveita) a sessão da Stripe desta venda e versão. Lança se a Stripe recusar. */
-export async function criarLink(b: Bilhete, o: { chave: string; segredo: string; busca: Busca; agoraMs: number; memoria?: Memoria }): Promise<LinkCriado & { nova: boolean }> {
+export async function criarLink(b: Bilhete, o: { chave: string; segredo: string; busca: Busca; agoraMs: number; memoria?: Memoria; nota?: string }): Promise<LinkCriado & { nova: boolean }> {
   const curto = codigoCurto(o.segredo, b.v, b.k);
   const chaveMem = `${b.v}:${b.k}`;
   const daSessao = (s: SessaoStripe, nova: boolean) => ({ url: urlCurto(curto), curto, sessao: s.id, expiraMs: Number(s.expires_at || 0) * 1000, nova });
@@ -233,7 +247,7 @@ export async function criarLink(b: Bilhete, o: { chave: string; segredo: string;
     const r = await o.busca(`${API}/checkout/sessions`, {
       method: "POST",
       headers: cab(o.chave, { "Idempotency-Key": `crm-ses-${b.v}-${b.k}-${Math.floor(o.agoraMs / 60000)}${cli ? "-c" : ""}` }),
-      body: formSessao(b, curto, o.agoraMs, cli),
+      body: formSessao(b, curto, o.agoraMs, cli, false, o.nota || ""),
       cache: "no-store",
       signal: AbortSignal.timeout(10000),
     });
@@ -248,8 +262,44 @@ export async function criarLink(b: Bilhete, o: { chave: string; segredo: string;
   return daSessao(s, true);
 }
 
+/** 14/12: o que a página do orçamento mostra (tudo vem da sessão da Stripe; nada pessoal). */
+export interface PaginaOrcamento {
+  /** o que se paga (cêntimos) */
+  cent: number;
+  /** com desconto: o preço da tabela (cêntimos), riscado; 0 = sem desconto */
+  tabela: number;
+  /** com desconto: até quando vale (ms) */
+  ate: number;
+  /** a descrição da venda (ds) e a data («2026-12-15 10:30») */
+  ds: string;
+  data: string;
+  origem: string;
+  destino: string;
+  pessoas: number;
+  carro: string;
+  /** a nota, já na língua do cliente e conferida pelo vigia ("" = sem nota) */
+  nota: string;
+}
+
+export function paginaDaSessao(s: SessaoStripe): PaginaOrcamento {
+  const m = s.metadata || {};
+  const ct = Number(m.ct) || 0, cent = Number(s.amount_total) || 0;
+  return {
+    cent,
+    tabela: ct > cent ? ct : 0,
+    ate: ct > cent ? Number(m.dl) || 0 : 0,
+    ds: String(m.ds || ""),
+    data: String(m.data || ""),
+    origem: String(m.o || ""),
+    destino: String(m.de || ""),
+    pessoas: Number(m.p) || 0,
+    carro: String(m.cat || ""),
+    nota: String(m.nota || ""),
+  };
+}
+
 export type Destino =
-  | { tipo: "stripe"; url: string }
+  | { tipo: "stripe"; url: string; L: Lingua; pagina: PaginaOrcamento }
   | { tipo: "pago"; L: Lingua }
   | { tipo: "expirado"; L: Lingua | null; venda?: string; sessao?: string }
   | { tipo: "desconto"; L: Lingua; venda: string; sessao: string; ct: number };
@@ -270,7 +320,7 @@ export async function destinoCurto(curto: string, o: { chave: string; busca: Bus
   const L = linguaDe(s.metadata?.L || s.locale);
   if (descontoVencido(s, o.agoraMs)) return { tipo: "desconto", L, venda: String(s.metadata?.venda || ""), sessao: s.id, ct: Number(s.metadata?.ct) };
   const aberta = s.status === "open" && !!s.url && !(s.expires_at && s.expires_at * 1000 <= o.agoraMs);
-  if (aberta) return { tipo: "stripe", url: String(s.url) };
+  if (aberta) return { tipo: "stripe", url: String(s.url), L, pagina: paginaDaSessao(s) };
   if (s.status === "complete") return { tipo: "pago", L };
   return { tipo: "expirado", L, venda: s.metadata?.venda, sessao: s.id };
 }
@@ -285,12 +335,13 @@ export async function criarTabela(curto: string, o: { chave: string; busca: Busc
   const s = doCodigo.find((x) => x.metadata?.tabela !== "1");
   if (!s || !descontoVencido(s, o.agoraMs)) return null;
   const m = s.metadata || {};
-  const b: Bilhete = { v: String(m.venda), c: Number(m.ct), L: linguaDe(m.L || s.locale), n: "", nc: "", t: "", s: String(m.servico || ""), d: String(m.data || ""), k: Number(m.k) || 0, x: HORAS_MAX, e: 0, ds: m.ds || undefined };
+  const b: Bilhete = { v: String(m.venda), c: Number(m.ct), L: linguaDe(m.L || s.locale), n: "", nc: "", t: "", s: String(m.servico || ""), d: String(m.data || ""), k: Number(m.k) || 0, x: HORAS_MAX, e: 0, ds: m.ds || undefined,
+    o: m.o || undefined, de: m.de || undefined, p: Number(m.p) || undefined, cat: m.cat || undefined };
   const pedir = async (cli: string) => {
     const r = await o.busca(`${API}/checkout/sessions`, {
       method: "POST",
       headers: cab(o.chave, { "Idempotency-Key": `crm-tab-${b.v}-${b.k}-${Math.floor(o.agoraMs / 60000)}${cli ? "-c" : ""}` }),
-      body: formSessao(b, curto, o.agoraMs, cli, true),
+      body: formSessao(b, curto, o.agoraMs, cli, true, m.nota || ""),
       cache: "no-store",
       signal: AbortSignal.timeout(10000),
     });
@@ -386,7 +437,9 @@ export async function acaoLink(corpo: Record<string, unknown>, d: DepLink): Prom
   }
 
   try {
-    const l = await criarLink(b, { chave: env.chave, segredo: env.segredo, busca: d.busca, agoraMs: agora, memoria: d.memoria });
+    // 14/12: a nota do orçamento rápido — o servidor confere-a outra vez (vigia); se não passar, o link sai sem ela
+    const nota = corpo.nota ? notaParaPagina(corpo.nota, corpo.notaCliente, b.L) : "";
+    const l = await criarLink(b, { chave: env.chave, segredo: env.segredo, busca: d.busca, agoraMs: agora, memoria: d.memoria, nota });
     d.registar(`🔗 link ${b.v} (n.º ${b.k}) ${l.nova ? "criado" : "reaproveitado"} · ses ${l.sessao.slice(0, 8)}… · /p/${l.curto}`);
     avisarBackend(d, { action: "vendaLinkCriado", venda: b.v, sessao: l.sessao, curto: l.curto, expira: l.expiraMs, k: b.k }, `link criado ${b.v}`);
     const exp = new Date(l.expiraMs);
@@ -394,7 +447,7 @@ export async function acaoLink(corpo: Record<string, unknown>, d: DepLink): Prom
     const lis = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(exp);
     const g = (t: string) => lis.find((x) => x.type === t)?.value || "";
     const expiraEm = l.expiraMs ? `${g("year")}-${g("month")}-${g("day")} ${g("hour")}:${g("minute")}` : "";
-    return { ok: true, url: l.url, curto: l.curto, sessao: l.sessao, expiraEm, total: b.c / 100 };
+    return { ok: true, url: l.url, curto: l.curto, sessao: l.sessao, expiraEm, total: b.c / 100, nota: !corpo.nota ? "sem" : nota ? (l.nova ? "foi" : "ja_havia_link") : "fora" };
   } catch (e) {
     const motivo = (e as { motivo?: string })?.motivo;
     if (motivo === "ja_paga") return { ok: false, motivo: "ja_paga" };

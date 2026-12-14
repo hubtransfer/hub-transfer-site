@@ -10,6 +10,7 @@
 import { after } from "next/server";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
 import { ACCOES_LINK, Memoria, acaoLink } from "@/lib/crm/linkSite";
+import { ACCOES_IA, acaoIA } from "@/lib/venda/acaoIA";
 
 const GAS_URL = process.env.GAS_WEBAPP_URL || HUB_CENTRAL_URL;
 const ACCOES = new Set([
@@ -68,6 +69,10 @@ export async function POST(req: Request) {
       registar: (l) => console.log(l),
     });
     return responder(r);
+  }
+  // 14/12: o «Melhorar» e a tradução da nota (orçamento rápido) correm aqui, com a GEMINI_API_KEY; só com o passe do crmEntrar
+  if (ACCOES_IA.has(String(corpo.action))) {
+    return responder(await acaoIA(corpo, { segredo: process.env.CRM_LINK_SEGREDO || "", chave: process.env.GEMINI_API_KEY || "", agoraMs: Date.now() }));
   }
   if (!ACCOES.has(String(corpo.action))) return responder({ ok: false, motivo: "pedido_invalido" }, 400);
 
