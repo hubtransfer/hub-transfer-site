@@ -11,6 +11,7 @@ Mostrar, não afirmar. Prova social real ou nenhuma. Números reais ou nenhum n�
 --hub-graphite: #141414 (cards/superfícies)
 --hub-line: #2A2A2A (bordas/divisores)
 --hub-gold: #F0D030 (ação, destaque — valor atual de produção; NUNCA hardcodar dourado fora do token)
+--hub-texto-2: #B3B3B3 (14/12/2026: texto secundário no motorista e no Plano do Dia; classe text-texto-2; ≥ 7:1 em todos os fundos escuros — o nível para ler ao sol. O secundário distingue-se pelo tamanho ou peso, nunca por ser escuro. Verificado por tests/contraste.e2e.mjs)
 --hub-white: #EDEDED (texto principal)
 --hub-muted: #9A9A9A (texto secundário)
 --hub-dim: #7A7A7A (notas/rodapés)

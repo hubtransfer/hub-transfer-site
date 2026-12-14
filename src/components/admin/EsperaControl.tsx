@@ -29,7 +29,7 @@ const CHIP_COR: Record<EsperaCor, string> = {
   verde:    "bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/40",
   vermelho: "bg-[#EF4444]/15 text-[#F87171] border-[#EF4444]/50 animate-pulse",
   laranja:  "bg-[#F97316]/15 text-[#FB923C] border-[#F97316]/50",
-  cinza:    "bg-zinc-700/40 text-zinc-400 border-zinc-600/50",
+  cinza:    "bg-zinc-700/40 text-texto-2 border-zinc-600/50",
   neutro:   "bg-zinc-800/60 text-zinc-300 border-zinc-600/50",
 };
 
@@ -142,12 +142,12 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-white">⏳ Espera</h3>
-                <p className="text-xs text-zinc-400 truncate">
+                <p className="text-xs text-texto-2 truncate">
                   {viagem.client}{viagem.pickupTime ? ` · ${cleanHora(viagem.pickupTime)}` : ""}
                 </p>
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label="Fechar"
-                className="text-zinc-500 hover:text-white transition-colors text-lg leading-none">✕</button>
+                className="text-texto-2 hover:text-white transition-colors text-lg leading-none">✕</button>
             </div>
 
             <div className="bg-black/40 border border-[#2A2A2A] rounded-lg px-3 py-2.5 space-y-1 text-xs">
@@ -155,19 +155,19 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
                 ⏳ em espera desde <span className="font-bold">{info.desde || "—"}</span>
                 {info.incluidaAte && <> · incluída até <span className="font-bold">{info.incluidaAte}</span></>}
                 {minutos !== null && (
-                  <span className="text-zinc-400"> · {minutos} min{info.terminado ? " (fechada)" : ""}</span>
+                  <span className="text-texto-2"> · {minutos} min{info.terminado ? " (fechada)" : ""}</span>
                 )}
               </p>
               <p className="text-zinc-300">
                 ❓ perguntado ×{info.perguntas}
-                {info.ultimaPergunta && <span className="text-zinc-500"> (última {info.ultimaPergunta})</span>}
+                {info.ultimaPergunta && <span className="text-texto-2"> (última {info.ultimaPergunta})</span>}
               </p>
             </div>
 
             {/* Linha do tempo — motorista não vê a pílula de gestão «📞 ligar 75'» */}
             {eventosVisiveis.length > 0 && (
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-zinc-500 mb-1.5">Linha do tempo</p>
+                <p className="text-[10px] uppercase tracking-wider text-texto-2 mb-1.5">Linha do tempo</p>
                 <div className="flex flex-wrap gap-1.5">
                   {eventosVisiveis.map((ev, i) => <EventoPill key={i} ev={ev} semOperadora={isDriver} />)}
                 </div>
@@ -197,7 +197,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
                 📞 Ligar ao cliente · +{telefone}
               </a>
             ) : (
-              <p className="text-xs text-zinc-500 text-center">Cliente sem número de telefone</p>
+              <p className="text-xs text-texto-2 text-center">Cliente sem número de telefone</p>
             )}
 
             {/* Cliente contactado — SÓ gestão, enquanto a última resposta não for SIM */}
@@ -214,7 +214,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
             {/* Espera paga — SÓ gestão, aos 75'/90' e sem decisão ainda */}
             {!isDriver && info.podeDecidirPaga && (
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-zinc-500 mb-1.5">Espera paga</p>
+                <p className="text-[10px] uppercase tracking-wider text-texto-2 mb-1.5">Espera paga</p>
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" disabled={!!busy}
                     onClick={() => chamar("esperaPaga", "SIM")}
@@ -243,10 +243,10 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
                 <button type="button" onClick={() => setGuiaoOpen((v) => !v)}
                   className="w-full flex items-center justify-between px-3 py-2 text-xs text-zinc-300 hover:text-white transition-colors">
                   <span>📄 Guião da chamada</span>
-                  <span className="text-zinc-500">{guiaoOpen ? "▲" : "▼"}</span>
+                  <span className="text-texto-2">{guiaoOpen ? "▲" : "▼"}</span>
                 </button>
                 {guiaoOpen && (
-                  <p className="px-3 pb-3 text-xs text-zinc-400 leading-relaxed font-sans">{GUIAO}</p>
+                  <p className="px-3 pb-3 text-xs text-texto-2 leading-relaxed font-sans">{GUIAO}</p>
                 )}
               </div>
             )}
@@ -263,7 +263,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
 const PILL_BASE = "inline-flex items-center text-[11px] font-mono font-semibold px-2 py-1 rounded-full border whitespace-nowrap";
 const PILL_SIM  = `${PILL_BASE} bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/40`;
 const PILL_NAO  = `${PILL_BASE} bg-[#EF4444]/15 text-[#F87171] border-[#EF4444]/40`;
-const PILL_SYS  = `${PILL_BASE} bg-zinc-800/70 text-zinc-400 border-zinc-600/50`;
+const PILL_SYS  = `${PILL_BASE} bg-zinc-800/70 text-texto-2 border-zinc-600/50`;
 const PILL_PAGA = `${PILL_BASE} bg-[#D4A017]/15 text-[#D4A017] border-[#D4A017]/40`;
 
 // semOperadora: o motorista nunca vê a operadora («regra Talixo» → «regra»)

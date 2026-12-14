@@ -33,8 +33,8 @@ function isAirport(text: string): boolean {
 }
 
 const STEPS: { from: TripStatus; to: TripStatus; label: string; color: string; textColor: string }[] = [
-  { from: "PENDENTE",   to: "A_CAMINHO",  label: "Arraste ao sair para o cliente",  color: "#9CA3AF", textColor: "text-gray-400" },
-  { from: "A_CAMINHO",  to: "NO_LOCAL",   label: "Arraste para confirmar chegada",  color: "#D4A017", textColor: "text-gray-400" },
+  { from: "PENDENTE",   to: "A_CAMINHO",  label: "Arraste ao sair para o cliente",  color: "#B3B3B3", textColor: "text-texto-2" },
+  { from: "A_CAMINHO",  to: "NO_LOCAL",   label: "Arraste para confirmar chegada",  color: "#D4A017", textColor: "text-texto-2" },
   { from: "NO_LOCAL",   to: "EM_VIAGEM",  label: "Arraste quando o cliente entrar", color: "#3B82F6", textColor: "text-blue-400" },
   { from: "EM_VIAGEM",  to: "FINALIZADO", label: "Arraste ao chegar no destino",    color: "#22C55E", textColor: "text-green-400" },
 ];
@@ -218,7 +218,7 @@ export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, dest
             const isLit = pct >= dotPct;
             return (
               <div key={i} className="w-2 h-2 rounded-full transition-all duration-150"
-                style={{ backgroundColor: isLit ? activeColor : "#333", opacity: isLit ? 1 : 0.3 }} />
+                style={{ backgroundColor: isLit ? activeColor : "#6B6B6B", opacity: 1 }} />
             );
           })}
         </div>
@@ -248,8 +248,8 @@ export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, dest
         {/* Right target indicator */}
         {!dragging && !sending && (
           <div className="absolute right-3 inset-y-0 flex items-center pointer-events-none">
-            <div className="w-8 h-8 rounded-full border-2 border-dashed flex items-center justify-center" style={{ borderColor: `${activeColor}30` }}>
-              <span className="text-xs" style={{ color: `${activeColor}50` }}>→</span>
+            <div className="w-8 h-8 rounded-full border-2 border-dashed flex items-center justify-center" style={{ borderColor: `${activeColor}99` }}>
+              <span className="text-xs font-bold" style={{ color: activeColor }}>→</span>
             </div>
           </div>
         )}

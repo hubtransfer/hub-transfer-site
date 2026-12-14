@@ -35,7 +35,7 @@ export default function HoraRiscada({
   return (
     <>
       {riscada && (
-        <span className={origClassName || "font-mono line-through text-gray-500"}>
+        <span className={origClassName || "font-mono line-through text-texto-2"}>
           {original}
         </span>
       )}

@@ -293,16 +293,16 @@ export default function TripsPage() {
             <span className="text-[10px]">{"\u25B2"}</span> {store.counts.recolhas}
           </span>
           {/* Last sync + dot silencioso */}
-          <span className="text-xs text-zinc-400 tabular-nums font-mono flex items-center gap-1.5">
+          <span className="text-xs text-texto-2 tabular-nums font-mono flex items-center gap-1.5">
             {store.backgroundRefreshing && (
-              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] text-zinc-500" role="status" data-testid="a-atualizar">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] text-texto-2" role="status" data-testid="a-atualizar">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
                 a atualizar…
               </span>
             )}
             {store.lastSyncTime ? `Sync: ${store.lastSyncTime}` : "Sync: --:--:--"}
           </span>
-          <button onClick={() => setChangePwdOpen(true)} title="Alterar senha" className="text-zinc-500 hover:text-[#D4A017] transition-colors">
+          <button onClick={() => setChangePwdOpen(true)} title="Alterar senha" className="text-texto-2 hover:text-[#D4A017] transition-colors">
             ⚙️
           </button>
         </div>
@@ -319,7 +319,7 @@ export default function TripsPage() {
               className={`w-full text-left px-4 py-3 font-mono text-sm hover:bg-hub-black-elevated transition-all flex items-center justify-between ${
                 store.currentTab === tab.key
                   ? tabColor(tab.key, true)
-                  : "text-zinc-400"
+                  : "text-texto-2"
               }`}
             >
               <span>
@@ -329,7 +329,7 @@ export default function TripsPage() {
                 className={`text-xs px-1.5 py-0.5 rounded-full ${
                   store.currentTab === tab.key
                     ? "bg-white/10"
-                    : "bg-zinc-800 text-zinc-500"
+                    : "bg-zinc-800 text-texto-2"
                 }`}
               >
                 {store.counts[tab.key as keyof typeof store.counts] ?? 0}
@@ -338,7 +338,7 @@ export default function TripsPage() {
           ))}
           {/* Partners link */}
           <a href="/admin/partners"
-            className="w-full text-left px-4 py-3 font-mono text-sm text-zinc-400 hover:bg-hub-black-elevated hover:text-[#F0D030] transition-all flex items-center gap-2 border-t border-[#2A2A2A] mt-1">
+            className="w-full text-left px-4 py-3 font-mono text-sm text-texto-2 hover:bg-hub-black-elevated hover:text-[#F0D030] transition-all flex items-center gap-2 border-t border-[#2A2A2A] mt-1">
             👥 Parceiros
           </a>
         </nav>
@@ -349,7 +349,7 @@ export default function TripsPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className={`w-2 h-2 rounded-full ${syncDot(store.hubCentralSyncStatus)}`} />
-              <span className="text-zinc-400">HUB Central</span>
+              <span className="text-texto-2">HUB Central</span>
             </div>
             <button
               onClick={() => store.syncDrivers(true)}
@@ -359,13 +359,13 @@ export default function TripsPage() {
               {"\u21BB"}
             </button>
           </div>
-          <p className="text-zinc-500 pl-4 truncate">{store.hubCentralSyncMsg}</p>
+          <p className="text-texto-2 pl-4 truncate">{store.hubCentralSyncMsg}</p>
 
           {/* Viagens */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className={`w-2 h-2 rounded-full ${syncDot(store.hubViagensSyncStatus)}`} />
-              <span className="text-zinc-400">Viagens</span>
+              <span className="text-texto-2">Viagens</span>
             </div>
             <button
               onClick={() => store.syncViagens(true)}
@@ -375,14 +375,14 @@ export default function TripsPage() {
               {"\u21BB"}
             </button>
           </div>
-          <p className="text-zinc-500 pl-4 truncate">{store.hubViagensSyncMsg}</p>
+          <p className="text-texto-2 pl-4 truncate">{store.hubViagensSyncMsg}</p>
 
           {/* URL Config */}
           <div className="flex items-center justify-between pt-1">
-            <span className="text-zinc-500">Config GAS URL</span>
+            <span className="text-texto-2">Config GAS URL</span>
             <button
               onClick={store.toggleViagensConfig}
-              className="text-zinc-400 hover:text-hub-gold transition-colors"
+              className="text-texto-2 hover:text-hub-gold transition-colors"
               title="Configurar URL"
             >
               {"\u2699\uFE0F"}
@@ -419,7 +419,7 @@ export default function TripsPage() {
             <ProcurarReferencia />
           </div>
           <h1 className="text-lg font-bold text-white">{info.title}</h1>
-          <p className="text-xs text-zinc-500">{info.sub}</p>
+          <p className="text-xs text-texto-2">{info.sub}</p>
         </div>
 
 
@@ -442,7 +442,7 @@ export default function TripsPage() {
                   className={`text-xs px-3 py-1.5 rounded-full border transition-all cursor-pointer font-mono font-bold ${
                     filtroTipo === c.key
                       ? `border-hub-gold bg-hub-gold/20 ${c.cor}`
-                      : "border-zinc-700 bg-[#16213e]/50 text-zinc-500 hover:border-zinc-500"
+                      : "border-zinc-700 bg-[#16213e]/50 text-texto-2 hover:border-zinc-500"
                   }`}
                 >
                   {c.label}
@@ -514,7 +514,7 @@ export default function TripsPage() {
             </div>
 
             {/* Sync bar */}
-            <div className="flex items-center gap-3 text-xs text-zinc-500">
+            <div className="flex items-center gap-3 text-xs text-texto-2">
               <span>{store.selectedDate || todayStr()}</span>
               <span className={`w-2 h-2 rounded-full ${syncDot(store.hubViagensSyncStatus)}`} />
               <span>{store.hubViagensSyncMsg}</span>
@@ -529,7 +529,7 @@ export default function TripsPage() {
             {/* Driver payment summary */}
             {Object.keys(store.diaPaySummary).length > 0 && (
               <div className="bg-hub-black-card border border-hub-gold/5 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-2">
+                <h3 className="text-xs font-bold text-texto-2 uppercase tracking-wider mb-2">
                   Resumo por Motorista
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
@@ -539,7 +539,7 @@ export default function TripsPage() {
                       className="flex items-center justify-between text-xs py-1 px-2 rounded hover:bg-zinc-800/50"
                     >
                       <span className="text-white font-medium">{name}</span>
-                      <span className="text-zinc-400">
+                      <span className="text-texto-2">
                         {data.count} viagens &middot;{" "}
                         <span className="text-hub-gold">€{data.total.toFixed(0)}</span>
                       </span>
@@ -561,15 +561,15 @@ export default function TripsPage() {
                 if (store.diaActiveList.length === 0 && store.diaDoneList.length === 0) return (
                   <div className="text-center py-16">
                     <div className="text-4xl mb-3 opacity-30">{"\u{1F5D3}"}</div>
-                    <p className="text-zinc-500 text-sm">Nenhuma viagem para esta data</p>
+                    <p className="text-texto-2 text-sm">Nenhuma viagem para esta data</p>
                     {store.diaCanceladaList.length > 0 && (
-                      <p className="text-zinc-600 text-xs mt-1">{store.diaCanceladaList.length} cancelada(s) em «Canceladas»</p>
+                      <p className="text-texto-2 text-xs mt-1">{store.diaCanceladaList.length} cancelada(s) em «Canceladas»</p>
                     )}
                   </div>
                 );
                 if (filtered.length === 0) return (
                   <div className="text-center py-10">
-                    <p className="text-zinc-500 text-sm">{filtroTipo === "TODOS" ? "Todas as viagens foram concluídas" : `Nenhuma viagem do tipo ${filtroTipo}`}</p>
+                    <p className="text-texto-2 text-sm">{filtroTipo === "TODOS" ? "Todas as viagens foram concluídas" : `Nenhuma viagem do tipo ${filtroTipo}`}</p>
                   </div>
                 );
                 return filtered.map((viagem) => (
@@ -600,7 +600,7 @@ export default function TripsPage() {
           <div className="px-4 sm:px-6 space-y-3 pb-4">
             {/* Date picker for past viagens */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-zinc-400 font-mono">Consultar data:</span>
+              <span className="text-xs text-texto-2 font-mono">Consultar data:</span>
               <input
                 type="date"
                 value={store.pastDate ? dateToISO(store.pastDate) : ""}
@@ -613,7 +613,7 @@ export default function TripsPage() {
               />
               {store.pastLoading && <span className="text-xs text-hub-gold animate-pulse font-mono">A carregar...</span>}
               {store.pastDate && !store.pastLoading && (
-                <span className="text-xs text-zinc-500 font-mono">
+                <span className="text-xs text-texto-2 font-mono">
                   {pastPlano.length} viagens em {store.pastDate}
                 </span>
               )}
@@ -622,7 +622,7 @@ export default function TripsPage() {
             {/* Today's completed viagens */}
             {store.diaDoneList.length > 0 && !store.pastDate && (
               <>
-                <p className="text-[10px] text-zinc-500 uppercase tracking-wider font-mono">Concluídas hoje</p>
+                <p className="text-[10px] text-texto-2 uppercase tracking-wider font-mono">Concluídas hoje</p>
                 {store.diaDoneList.map((viagem) => {
                   const vId = viagem.id || (viagem.client || "x").replace(/\W/g, "");
                   const tipo = detectTipo(viagem.origin || "", viagem.flight || "", viagem.type, viagem.tipoViagem);
@@ -632,10 +632,10 @@ export default function TripsPage() {
                     <div key={vId}
                       className="bg-hub-black-card border border-hub-gold/5 rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 opacity-60"
                       style={{ borderLeftWidth: "3px", borderLeftColor: typeColor }}>
-                      <span className="font-mono text-sm font-bold text-zinc-500">{hora}</span>
+                      <span className="font-mono text-sm font-bold text-texto-2">{hora}</span>
                       <div className="flex-1 min-w-[9rem]">
                         <p className="text-sm text-zinc-300 truncate">{viagem.client}</p>
-                        {viagem.driver && <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>}
+                        {viagem.driver && <p className="text-[10px] text-texto-2 truncate">{viagem.driver}</p>}
                       </div>
                       {/* a referência numa linha própria, de largura inteira, por baixo da linha (só gestor) */}
                       <ReferenciaCopiar referencia={viagem.referencia} voo={viagem.flight} className="order-last basis-full text-[10px]" />
@@ -645,11 +645,11 @@ export default function TripsPage() {
                       <EsperaControl viagem={viagem} onRefresh={store.syncViagensSilent} variant="row" />
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-[#22C55E]">CONCLUÍDA</span>
                       <button onClick={() => { setResetTrip(viagem); setResetPwd(""); setResetError(""); }}
-                        className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-amber-400 hover:border-amber-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
+                        className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-amber-400 hover:border-amber-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
                         🔄 Reactivar
                       </button>
                       <button onClick={() => openCancelar(viagem, "noshow")}
-                        className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-red-400 hover:border-red-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
+                        className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-red-400 hover:border-red-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
                         🚫 No-Show
                       </button>
                     </div>
@@ -663,7 +663,7 @@ export default function TripsPage() {
               <>
                 {pastPlano.length === 0 ? (
                   <div className="text-center py-10">
-                    <p className="text-zinc-500 text-sm">Nenhuma viagem para {store.pastDate}</p>
+                    <p className="text-texto-2 text-sm">Nenhuma viagem para {store.pastDate}</p>
                   </div>
                 ) : (
                   pastPlano.map((viagem) => {
@@ -678,10 +678,10 @@ export default function TripsPage() {
                       <div key={vId}
                         className={`bg-hub-black-card border border-hub-gold/5 rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 ${isDone || noShow ? "opacity-60" : ""}`}
                         style={{ borderLeftWidth: "3px", borderLeftColor: noShow ? "#7F1D1D" : typeColor, ...(noShow ? { filter: "grayscale(0.55)" } : {}) }}>
-                        <span className="font-mono text-sm font-bold text-zinc-500">{hora}</span>
+                        <span className="font-mono text-sm font-bold text-texto-2">{hora}</span>
                         <div className="flex-1 min-w-[9rem]">
                           <p className="text-sm text-zinc-300 truncate">{viagem.client}</p>
-                          {viagem.driver && <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>}
+                          {viagem.driver && <p className="text-[10px] text-texto-2 truncate">{viagem.driver}</p>}
                         </div>
                         {/* a referência numa linha própria, de largura inteira, por baixo da linha (só gestor) */}
                         <ReferenciaCopiar referencia={viagem.referencia} voo={viagem.flight} className="order-last basis-full text-[10px]" />
@@ -693,12 +693,12 @@ export default function TripsPage() {
                         {noShow && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-[#F87171]">🚫 Cliente não compareceu</span>}
                         {isDone && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-[#22C55E]">CONCLUÍDA</span>}
                         <button onClick={() => { setResetTrip(viagem); setResetPwd(""); setResetError(""); }}
-                          className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-amber-400 hover:border-amber-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
+                          className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-amber-400 hover:border-amber-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
                           🔄 Reactivar
                         </button>
                         {!noShow && !cancelada && (
                           <button onClick={() => openCancelar(viagem, "noshow")}
-                            className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-red-400 hover:border-red-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
+                            className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-red-400 hover:border-red-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
                             🚫 No-Show
                           </button>
                         )}
@@ -713,7 +713,7 @@ export default function TripsPage() {
             {!store.pastDate && store.diaDoneList.length === 0 && (
               <div className="text-center py-10">
                 <div className="text-4xl mb-3 opacity-30">🏁</div>
-                <p className="text-zinc-500 text-sm">Seleccione uma data para consultar viagens passadas</p>
+                <p className="text-texto-2 text-sm">Seleccione uma data para consultar viagens passadas</p>
               </div>
             )}
           </div>
@@ -725,7 +725,7 @@ export default function TripsPage() {
             {store.diaCanceladaList.length === 0 && store.diaNoShowList.length === 0 ? (
               <div className="text-center py-16">
                 <div className="text-4xl mb-3 opacity-30">✕</div>
-                <p className="text-zinc-500 text-sm">Nenhuma viagem cancelada / no-show</p>
+                <p className="text-texto-2 text-sm">Nenhuma viagem cancelada / no-show</p>
               </div>
             ) : (
               [...store.diaCanceladaList, ...store.diaNoShowList].map((viagem) => {
@@ -740,18 +740,18 @@ export default function TripsPage() {
                     className="bg-hub-black-card border border-hub-gold/5 rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 opacity-60"
                     style={{ borderLeftWidth: "3px", borderLeftColor: cancelada ? "#990000" : "#EF4444" }}
                   >
-                    <span className="font-mono text-sm font-bold text-zinc-500">{hora}</span>
+                    <span className="font-mono text-sm font-bold text-texto-2">{hora}</span>
                     <div className="flex-1 min-w-[9rem]">
                       <p className={`text-sm text-zinc-300 truncate ${cancelada ? "line-through" : ""}`}>{viagem.client}</p>
                       {viagem.driver && (
-                        <p className="text-[10px] text-zinc-500 truncate">{viagem.driver}</p>
+                        <p className="text-[10px] text-texto-2 truncate">{viagem.driver}</p>
                       )}
                     </div>
                     {/* a referência numa linha própria, de largura inteira, por baixo da linha (só gestor) */}
                     <ReferenciaCopiar referencia={viagem.referencia} voo={viagem.flight} className="order-last basis-full text-[10px]" />
                     <SeloSemVoo semVoo={viagem.semVoo} gestor />
                     <SeloSite referencia={viagem.referencia} />
-                    <span className="text-[10px] font-bold font-mono text-zinc-500">{getSourceLabel(viagem)}</span>
+                    <span className="text-[10px] font-bold font-mono text-texto-2">{getSourceLabel(viagem)}</span>
                     <span
                       className="text-[10px] font-bold uppercase px-2 py-0.5 rounded"
                       style={{ backgroundColor: `${typeColor}15`, color: typeColor }}
@@ -778,7 +778,7 @@ export default function TripsPage() {
             {(store.currentList as TripService[]).length === 0 ? (
               <div className="text-center py-16">
                 <div className="text-4xl mb-3 opacity-30">⚡</div>
-                <p className="text-zinc-500 text-sm">Nenhuma viagem activa</p>
+                <p className="text-texto-2 text-sm">Nenhuma viagem activa</p>
               </div>
             ) : (
               (store.currentList as TripService[]).map((s) => (
@@ -801,14 +801,14 @@ export default function TripsPage() {
                       </span>
                       <span className="text-sm font-bold text-white">{s.client || "—"}</span>
                     </div>
-                    <span className="text-xs text-zinc-500">{s.pickupTime || ""}</span>
+                    <span className="text-xs text-texto-2">{s.pickupTime || ""}</span>
                   </div>
-                  <div className="text-xs text-zinc-400">
+                  <div className="text-xs text-texto-2">
                     {s.origin || "—"} → {s.destination || "—"}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     {s.flightNumber && (
-                      <span className="text-[10px] text-zinc-500 bg-zinc-800 px-2 py-0.5 rounded">✈ {s.flightNumber}</span>
+                      <span className="text-[10px] text-texto-2 bg-zinc-800 px-2 py-0.5 rounded">✈ {s.flightNumber}</span>
                     )}
                     {s.assignedDriver && (
                       <span className="text-[10px] text-hub-gold bg-hub-gold/10 px-2 py-0.5 rounded">{s.assignedDriver}</span>
@@ -843,7 +843,7 @@ export default function TripsPage() {
             className={`flex-shrink-0 flex flex-col items-center justify-center px-4 h-full text-xs transition-all ${
               store.currentTab === tab.key
                 ? "text-hub-gold"
-                : "text-zinc-500 hover:text-zinc-300"
+                : "text-texto-2 hover:text-zinc-300"
             }`}
           >
             <span className="text-base">{tab.icon}</span>
@@ -866,10 +866,10 @@ export default function TripsPage() {
           onClick={() => setResetTrip(null)}>
           <div className="w-full max-w-sm bg-[#1A1A1A] border border-[#2A2A2A] rounded-xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-base font-bold text-amber-400">🔄 Reactivar viagem</h3>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-texto-2">
               <span className="text-white font-semibold">{resetTrip.client}</span> — {cleanHora(resetTrip.pickupTime || "")} — {resetTrip.flight || "sem voo"}
             </p>
-            <p className="text-xs text-zinc-500">Insira a senha de administrador para confirmar.</p>
+            <p className="text-xs text-texto-2">Insira a senha de administrador para confirmar.</p>
             <input
               type="password"
               value={resetPwd}
@@ -886,7 +886,7 @@ export default function TripsPage() {
                 {resetLoading ? "A verificar..." : "Confirmar"}
               </button>
               <button onClick={() => setResetTrip(null)}
-                className="h-9 px-4 bg-zinc-800 text-zinc-400 text-sm rounded-lg hover:text-white cursor-pointer transition-colors">
+                className="h-9 px-4 bg-zinc-800 text-texto-2 text-sm rounded-lg hover:text-white cursor-pointer transition-colors">
                 Cancelar
               </button>
             </div>
@@ -922,7 +922,7 @@ export default function TripsPage() {
           onClick={() => setProofOfferTrip(null)}>
           <div className="w-full max-w-sm bg-[#1A1A1A] border border-[#2A2A2A] rounded-xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-base font-bold text-white">📎 Anexar provas agora?</h3>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-texto-2">
               Provas do no-show de <span className="text-white font-semibold">{String(proofOfferTrip.client ?? "")}</span> — chamadas, mensagens, foto no local, horário do voo.
             </p>
             <div className="flex gap-2">
