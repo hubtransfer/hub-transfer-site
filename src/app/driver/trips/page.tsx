@@ -1,5 +1,7 @@
 "use client";
 
+import { Settings, CalendarDays, CarTaxiFront, Ban, Paperclip, ChevronLeft, ChevronRight } from "lucide-react";
+import Icone from "@/components/shared/Icone";
 import { corDeTexto } from "@/lib/coresTexto";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -345,7 +347,7 @@ export default function DriverTripsPage() {
             )}
             {store.lastSyncTime ? `Sync: ${store.lastSyncTime}` : "Sync: --:--:--"}
           </span>
-          <button onClick={() => setChangePwdOpen(true)} title="Alterar senha" className="text-texto-2 hover:text-[#F0D030] transition-colors">⚙️</button>
+          <button onClick={() => setChangePwdOpen(true)} title="Alterar senha" aria-label="Alterar senha" className="text-texto-2 hover:text-[#F0D030] transition-colors p-1"><Icone de={Settings} tamanho={18} /></button>
         </div>
       </header>
 
@@ -399,19 +401,19 @@ export default function DriverTripsPage() {
             onClick={() => shiftDate(-1)}
             className="h-10 px-3 bg-white/5 rounded-lg text-xs text-texto-2 active:bg-white/10 transition-colors font-mono"
           >
-            ◀ Ontem
+            <span className="inline-flex items-center gap-1"><Icone de={ChevronLeft} /> Ontem</span>
           </button>
           <button
             onClick={() => store.loadDate("")}
             className="h-10 px-4 bg-[#F0D030]/20 text-[#F0D030] rounded-lg text-xs font-bold active:bg-[#F0D030]/30 transition-colors font-mono"
           >
-            📅 Hoje
+            <span className="inline-flex items-center gap-1.5"><Icone de={CalendarDays} /> Hoje</span>
           </button>
           <button
             onClick={() => shiftDate(1)}
             className="h-10 px-3 bg-white/5 rounded-lg text-xs text-texto-2 active:bg-white/10 transition-colors font-mono"
           >
-            Amanhã ▶
+            <span className="inline-flex items-center gap-1">Amanhã <Icone de={ChevronRight} /></span>
           </button>
           <input
             type="date"
@@ -438,7 +440,7 @@ export default function DriverTripsPage() {
           <SkeletonList count={3} />
         ) : driverTrips.length === 0 ? (
           <div className="text-center py-20">
-            <div className="text-5xl mb-4 opacity-30">🚕</div>
+            <div className="mb-4 flex justify-center text-texto-2"><Icone de={CarTaxiFront} tamanho={32} /></div>
             <p className="text-[#E5E5E5] text-sm font-mono">
               {store.selectedDate && store.selectedDate !== todayStr() ? `Nenhuma viagem para ${store.selectedDate}` : "Nenhuma viagem para hoje"}
             </p>
@@ -515,12 +517,12 @@ export default function DriverTripsPage() {
                       </span>
                       {noShow ? (
                         <>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-txt-vermelho">
-                            🚫 Cliente não compareceu
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-txt-vermelho inline-flex items-center gap-1">
+                            <Icone de={Ban} /> Cliente não compareceu
                           </span>
-                          <button type="button" onClick={() => setProofTrip(viagem)} title="Anexar provas do no-show"
+                          <button type="button" onClick={() => setProofTrip(viagem)} title="Anexar provas do no-show" aria-label="Anexar provas do no-show"
                             className="text-sm px-1.5 py-0.5 rounded border border-[#7F1D1D]/60 text-txt-vermelho hover:bg-[#7F1D1D]/30 active:bg-[#7F1D1D]/40 transition-colors">
-                            📎
+                            <Icone de={Paperclip} />
                           </button>
                         </>
                       ) : (

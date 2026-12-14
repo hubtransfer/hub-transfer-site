@@ -1,8 +1,9 @@
 "use client";
 
+import Icone from "@/components/shared/Icone";
 import { corDeTexto } from "@/lib/coresTexto";
 import { useState, useRef, useCallback, useEffect } from "react";
-import { CheckCircle, Target } from "lucide-react";
+import { CheckCircle, Target, MapPin, Check } from "lucide-react";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
 import { crachaParam } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
@@ -200,7 +201,7 @@ export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, dest
       {/* GPS blocked banner */}
       {showGpsBanner && (
         <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2 text-center">
-          <p className="text-xs text-amber-400 font-mono">📍 Localização necessária para confirmar viagens. Active o GPS.</p>
+          <p className="text-xs text-amber-400 font-mono"><Icone de={MapPin} /> Localização necessária para confirmar viagens. Active o GPS.</p>
         </div>
       )}
       {/* Bar */}
@@ -259,7 +260,7 @@ export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, dest
         {pct >= THRESHOLD && dragging && (
           <div className="absolute right-3 inset-y-0 flex items-center pointer-events-none">
             <div className="w-8 h-8 rounded-full flex items-center justify-center animate-pulse" style={{ backgroundColor: `${activeColor}30` }}>
-              <span className="text-white text-xs font-bold">✓</span>
+              <span className="text-white flex"><Icone de={Check} /></span>
             </div>
           </div>
         )}

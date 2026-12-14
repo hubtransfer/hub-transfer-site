@@ -1,5 +1,7 @@
 "use client";
 
+import { Phone } from "lucide-react";
+import Icone from "@/components/shared/Icone";
 import { useState } from "react";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
 import { crachaParam } from "@/lib/cracha";
@@ -59,7 +61,7 @@ function Cartao({ r }: { r: ResultadoReferencia }) {
       {r.telefone && (
         <div className="mt-3 flex gap-2">
           <a href={`tel:+${r.telefone}`} className="flex-1 min-h-10 inline-flex items-center justify-center rounded-lg border border-zinc-700 text-xs font-semibold text-white hover:border-[#D4A017]/50">
-            📞 Ligar
+            <Icone de={Phone} className="mr-1.5" />Ligar
           </a>
           <a
             href={`https://wa.me/${r.telefone}`}

@@ -6,6 +6,8 @@
 // HONESTIDADE: o carro só se move quando passo.n (confirmado no backend) muda.
 // Nada de interpolação inventada entre passos.
 
+import { Flag } from "lucide-react";
+import Icone from "@/components/shared/Icone";
 import { LIVE_STEPS, tsToHora, rotuloPassoAtual, type LiveTsPassos } from "@/lib/live";
 import { corDeTexto } from "@/lib/coresTexto";
 
@@ -88,7 +90,7 @@ export default function LiveProgressStrip({ n, tsPassos, horaAgendada, noShow, c
               {/* Bandeira no último ponto quando concluída */}
               {i === 4 && isDone && (
                 <div className="absolute -top-[18px]">
-                  <span className="text-sm" style={{ color: CLR_GREEN }}>🏁</span>
+                  <span className="flex" style={{ color: corDeTexto(CLR_GREEN) }} data-testid="estado-bandeira"><Icone de={Flag} /></span>
                 </div>
               )}
             </div>
@@ -100,9 +102,9 @@ export default function LiveProgressStrip({ n, tsPassos, horaAgendada, noShow, c
       {compact && (() => {
         const rotulo = rotuloPassoAtual(activeStep, noShow);
         return (
-          <p className="text-center font-mono font-bold transition-colors duration-700"
+          <p className="flex items-center justify-center gap-1 font-mono font-bold transition-colors duration-700"
             style={{ fontSize: "10px", marginTop: "3px", color: corDeTexto(rotulo.cor) }}>
-            {rotulo.texto}
+            <Icone de={rotulo.icone} />{rotulo.texto}
           </p>
         );
       })()}

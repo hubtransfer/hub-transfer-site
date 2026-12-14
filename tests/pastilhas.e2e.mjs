@@ -1,6 +1,8 @@
 // Pastilhas do topo do Plano do Dia (14/12/2026): as que dão 0 escondem-se (o total fica sempre); ícones de traço
 // (lucide-react) todos do mesmo tamanho e espessura, na cor do texto (≥ 7:1); dica com o nome ao passar o rato e
 // ao tocar; se a pastilha escolhida desaparece, o filtro volta ao total.
+// Números FIXOS do dia (14/12/2026): contam por fazer, em curso, concluídas e no-shows; só as canceladas saem.
+// Concluir uma viagem (ou no-show) não faz descer o número do topo; cancelar faz.
 // Antes: npm run build. Correr: node --test tests/pastilhas.e2e.mjs · Captura: PASTILHAS_CAPTURA=ficheiro.png
 // Porta 3115; os pedidos ao Apps Script são interceptados. Dados todos inventados.
 import { test, before, after } from "node:test";
@@ -28,13 +30,13 @@ const DIA = `${String(hoje.getDate()).padStart(2, "0")}/${String(hoje.getMonth()
 const base = (o) => ({ date: DIA, phone: "", language: "PT", pax: "2", driver: "Motorista Teste", statusMotorista: "AGUARDANDO", destination: "Rua Inventada 10, Lisboa", platform: "HUB", sourceLabel: "HUB", ...o });
 
 /** 2 chegadas (Sedan), 1 recolha (MPV); sem tours, restaurante, Business, Luxo nem sem categoria. */
-function viagens({ comRecolha = true } = {}) {
+function viagens({ comRecolha = true, estados = {} } = {}) {
   const l = [
     base({ id: "1", rowIndex: "1", client: "Cliente A", origin: "Aeroporto de Lisboa", flight: "TP1", pickupTime: "09:00", tipoViagem: "CHEGADA", categoriaNome: "Sedan" }),
     base({ id: "2", rowIndex: "2", client: "Cliente B", origin: "Aeroporto de Lisboa", flight: "TP2", pickupTime: "10:00", tipoViagem: "CHEGADA", categoriaNome: "Sedan" }),
   ];
   if (comRecolha) l.push(base({ id: "3", rowIndex: "3", client: "Cliente C", origin: "Hotel Inventado, Lisboa", pickupTime: "11:00", tipoViagem: "RECOLHA", categoriaNome: "MPV" }));
-  return l;
+  return l.map((v) => ({ ...v, ...(estados[v.id] || {}) }));
 }
 
 /** No browser: o contraste de cada pastilha (texto e ícone) sobre o fundo real, pelo canvas (oklab/oklch incluídos). */
@@ -62,16 +64,17 @@ for (const [nomeMotor, motor] of [["chromium", chromium], ["webkit", webkit]]) {
       const ctx = await browser.newContext(TELEMOVEL);
       let comRecolha = true;
       let mudanca = 1;
+      const estados = {};
       await ctx.route(/script\.google(usercontent)?\.com/, (route) => {
         const a = new URL(route.request().url()).searchParams.get("action");
-        const corpo = a === "viagens" ? viagens({ comRecolha }) : a === "motoristas" ? [{ name: "Motorista Teste" }] : a === "lastChange" ? { lastChange: String(mudanca) } : { ok: true };
+        const corpo = a === "viagens" ? viagens({ comRecolha, estados }) : a === "motoristas" ? [{ name: "Motorista Teste" }] : a === "lastChange" ? { lastChange: String(mudanca) } : { ok: true };
         return route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(corpo) });
       });
       await ctx.addInitScript(() => localStorage.setItem("hub_session", JSON.stringify({ name: "Gestor Teste", role: "admin", expiresAt: Date.now() + 3_600_000 })));
       const page = await ctx.newPage();
       await page.goto(`${BASE}/admin/trips`);
       await page.locator("nav button, button").filter({ hasText: /^\s*\S*\s*Hoje\s*$/ }).last().click();
-      await page.getByText("Cliente C").first().waitFor({ timeout: 30_000 });
+      await page.getByText("Cliente C", { exact: true }).first().waitFor({ timeout: 30_000 });
 
       // 1 · as que dão 0 escondem-se; o total fica sempre
       const visiveis = async () => page.evaluate(() => [...document.querySelectorAll("[data-testid^='filtro-tipo-'], [data-testid^='total-categoria-']")].map((e) => e.dataset.testid));
@@ -129,7 +132,35 @@ for (const [nomeMotor, motor] of [["chromium", chromium], ["webkit", webkit]]) {
       await page.getByTestId("filtro-tipo-RECOLHA").waitFor({ state: "detached", timeout: 15_000 });
       await page.waitForFunction(() => document.querySelector("[data-testid='filtro-tipo-TODOS']")?.getAttribute("aria-pressed") === "true", null, { timeout: 5_000 });
       assert.equal(await page.getByTestId("total-categoria-MPV").count(), 0, "MPV a 0 também se esconde");
-      await page.getByText("Cliente A").first().waitFor();
+      await page.getByText("Cliente A", { exact: true }).first().waitFor();
+
+      // 5 · números FIXOS do dia: concluir e no-show não fazem descer; cancelar faz
+      const numeros = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("[data-testid^='filtro-tipo-'], [data-testid^='total-categoria-']")].map((e) => [e.dataset.testid, e.innerText.trim()])));
+      const sincronizar = async () => { mudanca++; await page.getByRole("button", { name: "Sincronizar" }).click(); };
+      comRecolha = true;
+      await sincronizar();
+      await page.getByText("Cliente C", { exact: true }).first().waitFor({ timeout: 15_000 });
+      const doDia = { "filtro-tipo-TODOS": "3", "filtro-tipo-CHEGADA": "2", "filtro-tipo-RECOLHA": "1", "total-categoria-Sedan": "Sedan 2", "total-categoria-MPV": "MPV 1" };
+      assert.deepEqual(await numeros(), doDia);
+      // concluída: sai da lista de por fazer, mas o número do topo fica
+      estados["1"] = { statusMotorista: "FINALIZADO", status: "CONCLUIDA", concluida: true };
+      await sincronizar();
+      await page.getByText("Cliente A", { exact: true }).first().waitFor({ state: "hidden", timeout: 15_000 });
+      assert.deepEqual(await numeros(), doDia, "concluir não faz descer o topo");
+      // no-show: também conta
+      estados["2"] = { statusMotorista: "NO_SHOW", status: "NO_SHOW" };
+      await sincronizar();
+      await page.getByText("Cliente B", { exact: true }).first().waitFor({ state: "hidden", timeout: 15_000 });
+      assert.deepEqual(await numeros(), doDia, "no-show não faz descer o topo");
+      // ao tocar numa pastilha a lista de baixo continua a filtrar (só as por fazer): Recolhas → Cliente C
+      await page.getByTestId("filtro-tipo-RECOLHA").click();
+      await page.getByText("Cliente C", { exact: true }).first().waitFor();
+      await page.getByTestId("filtro-tipo-TODOS").click();
+      // cancelada: sai das contas
+      estados["3"] = { status: "CANCELADA" };
+      await sincronizar();
+      await page.getByTestId("filtro-tipo-RECOLHA").waitFor({ state: "detached", timeout: 15_000 });
+      assert.deepEqual(await numeros(), { "filtro-tipo-TODOS": "2", "filtro-tipo-CHEGADA": "2", "total-categoria-Sedan": "Sedan 2" }, "a cancelada sai do topo");
       await ctx.close();
     } finally {
       await browser.close();
