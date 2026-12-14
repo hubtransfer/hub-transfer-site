@@ -8,6 +8,14 @@ Substitui a versão 1, que nunca chegou ao código. A parte do Hormozi vem agora
 
 **O vigia** (`src/lib/venda/vigia.ts`, função `verificarTextoIA`), no código e não na IA: rejeita a saída — e fica o texto da assistente — com algarismos ou valores novos, «€»/moedas, as palavras vigiadas nas 5 línguas (garantido, sempre, 100%, estrelas, minutos, últimos lugares, esgotado, reembolso, devolução, cancelamento, placa/cartaz/«com o seu nome», e as da regra A4), concorrentes (Uber, Bolt, táxi, aplicação…), mais de 2 frases, mais de 1 «!», emojis, língua errada, nomes ou lugares que não estavam na nota, e — na tradução — quando a tradução de volta perde ou ganha um facto. Cada rejeição fica registada só com a tarefa, a língua, os motivos e a semana.
 
+**Modelo:** `gemini-3.5-flash-lite` (o `gemini-2.5-flash` foi desligado a 01/12; a Google encaminhava-o para este, confirmado pelo campo `modelVersion`). Preço padrão: 0,30 USD por milhão de tokens de entrada e 2,50 USD por milhão de saída. No ensaio de 14/12: ≈ 0,13 cêntimos de dólar por orçamento (melhorar + traduzir + de volta), mediana 0,7 s por operação, máximo 1,4 s. Relatório: `docs/guia-de-venda-ensaio.md`.
+
+**Decisões do Junior (14/12):**
+- A nota da própria assistente também passa no vigia antes de ir para o cliente; se falhar, o CRM diz-lhe em português simples o que tirar (`avisosDaNota`) e não deixa enviar até corrigir.
+- Tradução rejeitada (ou falhada, ou > 5 s): a nota NÃO aparece na página do cliente estrangeiro; o CRM avisa a assistente e deixa-a tentar outra vez; o orçamento segue sem a nota.
+- Rejeições contadas só nos registos da Vercel (sem pedido ao backend).
+- Regras acrescentadas ao vigia e aceites: nomes ou lugares inventados; espera e «incluído» (vistos no ensaio).
+
 **Tempo:** se a IA passar de 5 segundos (ou falhar), fica o texto da assistente e o orçamento não bloqueia.
 
 **Ensaio:** `node --test tests/guiaVenda.test.mjs` (o vigia, sem IA) e `node --test tests/guiaVenda.gemini.mjs` (20 casos contra o Gemini a sério; precisa de `GEMINI_API_KEY`).

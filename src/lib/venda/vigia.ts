@@ -39,6 +39,9 @@ const VIGIADAS: { id: string; re: RegExp }[] = [
   { id: "100%", re: /100\s*%|\bcem por cento\b|\bhundred percent\b|\bcien por cien|\bcent pour cent\b|\bcento per cento\b/ },
   { id: "estrelas", re: /\bestrela|\bstars?\b|\bestrella|\betoile|\bstell[ae]\b/ },
   { id: "minutos", re: /\bminut|\bmin\b|\bmins\b/ },
+  // acrescento (14/12, visto no ensaio): «o tempo de espera já fica incluído» é uma promessa sem minutos — A2/A8
+  { id: "espera", re: /\bespera|\bwait|\batten(te|dre|d)\b|\battes[ao]\b|\baspett/ },
+  { id: "incluido", re: /\binclu(i|id|ido|ida|idos|idas|ded|s|se)\b|\bcompres[oa]\b/ },
   { id: "ultimos_lugares", re: /\b(ultim[oa]s?|last|dernier(e|es|s)?)\b.{0,20}\b(lugares?|vagas?|seats?|places?|spots?|plazas?|posti|disponib)/ },
   { id: "esgotado", re: /\besgot|\bsold out\b|\bagotad|\bepuis|\besaurit/ },
   { id: "reembolso", re: /\breembols|\brefund|\brembours|\brimbors/ },
@@ -75,7 +78,7 @@ const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 
 // ── língua: contagem de palavras curtas típicas de cada uma ────────────────────────────────────────────────
 const PALAVRAS: Record<Lingua, Set<string>> = {
-  PT: new Set("o os as do da dos das em no na nos nas um uma para com que nao e ao aos seu sua seus suas fica esta tambem mais pelo pela ja desde sem porta voo antes depois chegar chegada transporte tratado consigo connosco voce".split(" ")),
+  PT: new Set("o os as do da dos das em no na nos nas um uma para com que nao e ao aos seu sua seus suas fica esta tambem mais pelo pela ja desde sem porta voo antes depois chegar chegada transporte tratado consigo connosco voce custa vai vem quer muito muitas hoje amanha madrugada familia criancas malas casal pessoas viagem".split(" ")),
   EN: new Set("the a an of in to for with that not is your you and on from at already without this it be are will have before after arrival arrive transport sorted taken care".split(" ")),
   ES: new Set("el la los las del de en un una para con que no es al su sus y esta queda ya desde sin muy llegar llegada antes despues transporte usted nosotros resuelto".split(" ")),
   FR: new Set("le la les du des de en un une pour avec que ne pas est au aux votre vos et sur des sans a ce cette qui deja avant apres arrivee arriver transport vous nous regle".split(" ")),
@@ -167,7 +170,7 @@ export function verificarTextoIA(entrada: string, saida: string, o: OpcoesVigia)
   // 5 · língua pedida
   const L = linguaProvavel(s);
   if (L.lingua !== null && L.lingua !== o.lingua && L.pontos[L.lingua] > L.pontos[o.lingua]) motivos.push(`lingua:${L.lingua}`);
-  if (L.lingua === null && s.split(/\s+/).length >= 5) motivos.push("lingua:desconhecida");
+  if (L.lingua === null && s.split(/\s+/).length >= 8) motivos.push("lingua:desconhecida");
 
   // 6 · tradução: a de volta tem os mesmos factos que o texto aprovado
   if (o.deVolta !== undefined) {
@@ -196,4 +199,56 @@ export function linhaDeRejeicao(tarefa: "melhorar" | "traduzir", lingua: Lingua,
   const ano = d.getUTCFullYear();
   const semana = Math.ceil(((d.getTime() - Date.UTC(ano, 0, 1)) / 86_400_000 + 1) / 7);
   return JSON.stringify({ vigia: "rejeitado", tarefa, lingua, motivos, semana: `${ano}-S${String(semana).padStart(2, "0")}` });
+}
+
+// ── A nota da própria assistente (decisão do Junior, 14/12) ─────────────────────────────────────────────────
+// Também passa no vigia antes de ir para o cliente. Se falhar, o CRM diz-lhe em português simples o que tem de tirar
+// e NÃO deixa enviar até ela corrigir. Os números que ela escreveu são dela (não contam como «novos»), mas preço,
+// minutos, promessas, concorrentes, placa… não podem ir.
+
+const PALAVRA_TXT: Record<string, string> = {
+  garantido: "tire «garantido» (não fazemos promessas na nota)",
+  sempre: "tire «sempre»",
+  "100%": "tire o «100%»",
+  estrelas: "tire as estrelas e avaliações",
+  minutos: "tire os minutos de espera",
+  espera: "não fale da espera (o sistema é que informa)",
+  incluido: "tire o «incluído» (o que está incluído é o sistema que mostra)",
+  ultimos_lugares: "tire as «últimas vagas» (não há pressa inventada)",
+  esgotado: "tire o «esgotado» (não há pressa inventada)",
+  reembolso: "tire o reembolso (as condições aparecem sozinhas na página)",
+  devolucao: "tire a devolução (as condições aparecem sozinhas na página)",
+  cancelamento: "tire o cancelamento (as condições aparecem sozinhas na página)",
+  placa: "tire a placa: a HUB não espera com placa",
+  com_o_seu_nome: "tire o «com o seu nome»: a HUB não espera com o nome do cliente",
+  melhor: "tire «melhor»",
+  lider: "tire «líder»",
+  excelencia: "tire «excelência»",
+  qualidade_superior: "tire «qualidade superior»",
+  atendimento_diferenciado: "tire «atendimento diferenciado»",
+  inovador: "tire «inovador»",
+  referencia_mercado: "tire «referência no mercado»",
+  satisfacao_prioridade: "tire «a sua satisfação é a nossa prioridade»",
+  premium: "tire «premium» (só serve como nome do carro)",
+};
+
+/** O que a assistente tem de tirar da nota, em português simples (vazio = pode enviar). */
+export function avisosDaNota(nota: string, factos: readonly string[] = []): string[] {
+  const t = String(nota || "").trim();
+  if (!t) return [];
+  const v = verificarTextoIA(t, t, { lingua: "PT", factos });
+  const out: string[] = [];
+  for (const m of v.motivos) {
+    if (m === "moeda") out.push("tire o preço da nota");
+    else if (m.startsWith("palavra:")) out.push(PALAVRA_TXT[m.slice(8)] || `tire «${m.slice(8)}»`);
+    else if (m.startsWith("concorrente:")) out.push("não fale de outras empresas, táxis nem aplicações");
+    else if (m.startsWith("frases:")) out.push("encurte a nota para 2 frases no máximo");
+    else if (m.startsWith("exclamacoes:")) out.push("deixe no máximo um ponto de exclamação");
+    else if (m === "emoji") out.push("tire os emojis");
+    else if (m.startsWith("lingua:")) out.push("escreva a nota em português");
+    else if (m === "comprida") out.push("encurte a nota");
+  }
+  // «palavra:premium» só aparece quando não veio da entrada; na nota dela é a própria entrada — vê-se à parte
+  if (/\bpremium\b/.test(normal(t))) out.push(PALAVRA_TXT.premium);
+  return [...new Set(out)];
 }

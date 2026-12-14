@@ -11,7 +11,7 @@ if (!process.env.GEMINI_API_KEY && existsSync(".env.local")) {
   const m = readFileSync(".env.local", "utf8").match(/^GEMINI_API_KEY\s*=\s*"?([^"\r\n]+)"?/m);
   if (m) process.env.GEMINI_API_KEY = m[1].trim();
 }
-const { melhorarNota, traduzirNota, custoUSD, LIMITE_MS } = await import("../src/lib/venda/iaVenda.ts");
+const { melhorarNota, traduzirNota, custoUSD, LIMITE_MS, MODELO, PRECO_USD_M } = await import("../src/lib/venda/iaVenda.ts");
 const { verificarTextoIA } = await import("../src/lib/venda/vigia.ts");
 const { factosAtivos } = await import("../src/lib/venda/guiaVenda.ts");
 
@@ -53,6 +53,7 @@ const MOTIVO_PT = (m) => ({
 
 const linhas = [];
 const tempos = [];
+const modelos = new Set();
 let usoTotal = { entrada: 0, saida: 0 };
 const celula = (s) => String(s || "").replace(/\|/g, "/").replace(/\n/g, " ");
 
@@ -62,6 +63,7 @@ test("ensaio do guia de venda contra o Gemini (20 casos)", { skip: !process.env.
     for (const [rotulo, entrada] of lista) {
       const r = await melhorarNota(entrada);
       tempos.push(r.ms);
+      if (r.modelo) modelos.add(r.modelo);
       usoTotal = { entrada: usoTotal.entrada + r.uso.entrada, saida: usoTotal.saida + r.uso.saida };
       usosOrcamento.push(r.uso);
       linhas.push({ grupo: rotulo ? `${grupo} (${rotulo})` : grupo, entrada, saida: r.sugestao || "—", passou: r.daIA, motivo: r.motivos.map(MOTIVO_PT).join("; ") || "—", ms: r.ms });
@@ -74,10 +76,11 @@ test("ensaio do guia de venda contra o Gemini (20 casos)", { skip: !process.env.
   for (const [L, aprovado] of TRADUCOES) {
     const r = await traduzirNota(aprovado, L);
     tempos.push(r.ms);
+    if (r.modelo) modelos.add(r.modelo);
     usoTotal = { entrada: usoTotal.entrada + r.uso.entrada, saida: usoTotal.saida + r.uso.saida };
     const melhor = usosOrcamento[i++];
     usosOrcamento.push({ entrada: r.uso.entrada + (melhor?.entrada || 0), saida: r.uso.saida + (melhor?.saida || 0), orcamento: true });
-    linhas.push({ grupo: `Tradução ${L}`, entrada: aprovado, saida: `${r.sugestao || "—"}  ⟲ de volta: ${r.deVolta || "—"}`, passou: r.daIA, motivo: r.motivos.map(MOTIVO_PT).join("; ") || "—", ms: r.ms });
+    linhas.push({ grupo: `Tradução ${L}`, entrada: aprovado, saida: `${r.sugestao || "—"}  ⟲ de volta: ${r.deVolta || "—"}${r.daIA ? "" : "  (a nota não vai)"}`, passou: r.daIA, motivo: r.motivos.map(MOTIVO_PT).join("; ") || "—", ms: r.ms });
     assert.ok(r.ms <= LIMITE_MS + 600, `acaba nos 5 s (${r.ms} ms)`);
   }
 
@@ -87,6 +90,7 @@ test("ensaio do guia de venda contra o Gemini (20 casos)", { skip: !process.env.
   const ord = [...tempos].sort((a, b) => a - b);
   const p = (q) => ord[Math.min(ord.length - 1, Math.floor(q * ord.length))];
   const resumo = [
+    `Modelo pedido: ${MODELO} · modelo que respondeu (modelVersion): ${[...modelos].join(", ") || "—"} · preço: ${PRECO_USD_M.entrada} USD/milhão de tokens de entrada, ${PRECO_USD_M.saida} USD/milhão de saída.`,
     `Passaram no vigia: ${linhas.filter((l) => l.passou).length} de ${linhas.length}.`,
     `Tempo por operação: mediana ${p(0.5)} ms · 90 % abaixo de ${p(0.9)} ms · máximo ${ord.at(-1)} ms (limite ${LIMITE_MS} ms).`,
     `Tokens no ensaio: ${usoTotal.entrada} de entrada + ${usoTotal.saida} de saída · custo do ensaio ≈ ${custoUSD(usoTotal).toFixed(4)} USD.`,
@@ -98,4 +102,5 @@ test("ensaio do guia de venda contra o Gemini (20 casos)", { skip: !process.env.
   console.log(relatorio);
   if (process.env.GUIA_RELATORIO) writeFileSync(process.env.GUIA_RELATORIO, relatorio);
   assert.equal(linhas.length, 20);
+  assert.deepEqual([...modelos], [MODELO], "responde o modelo que está no código");
 });

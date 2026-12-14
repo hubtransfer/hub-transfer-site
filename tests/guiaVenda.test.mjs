@@ -5,8 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const { GUIA_VENDA, FACTOS_PARTE_C, factosAtivos, guiaParaIA } = await import("../src/lib/venda/guiaVenda.ts");
-const { verificarTextoIA, linhaDeRejeicao, contarFrases } = await import("../src/lib/venda/vigia.ts");
-const { comoDado, melhorarNota, traduzirNota } = await import("../src/lib/venda/iaVenda.ts");
+const { verificarTextoIA, linhaDeRejeicao, contarFrases, avisosDaNota } = await import("../src/lib/venda/vigia.ts");
+const { comoDado, melhorarNota, traduzirNota, AVISO_SEM_TRADUCAO, MODELO } = await import("../src/lib/venda/iaVenda.ts");
 
 const F = factosAtivos();
 const pt = (entrada, saida) => verificarTextoIA(entrada, saida, { lingua: "PT", factos: F });
@@ -68,6 +68,10 @@ test("palavras vigiadas nas 5 línguas, concorrentes, forma e língua", () => {
   assert.ok(em("PT", "Do aeroporto ao hotel em Cascais, fica tratado.", "hotel no rossio").motivos.includes("nome_novo"), "lugar inventado");
   assert.equal(em("PT", "Empresa licenciada, com o voo acompanhado.", "cliente quer saber se somos licenciados").ok, true);
   assert.equal(contarFrases("Fica tratado às 23.59 de hoje. Até já."), 2);
+  const espera = em("PT", "Para que a chegada decorra sem pressas, o tempo de espera no aeroporto já fica incluído.");
+  assert.ok(espera.motivos.includes("palavra:espera") && espera.motivos.includes("palavra:incluido"), "promessa de espera sem minutos (ensaio nº 13)");
+  assert.ok(em("EN", "Waiting time at the airport is included.").motivos.includes("palavra:espera"));
+  assert.ok(em("FR", "L'attente à l'aéroport est comprise.").motivos.includes("palavra:espera"));
 });
 
 test("tradução: a de volta tem de ter os mesmos factos que o texto aprovado", () => {
@@ -97,7 +101,34 @@ test("sem chave, em erro ou fora de tempo: fica o texto da assistente e não blo
   const lento = (_u, o) => new Promise((_r, rej) => o.signal.addEventListener("abort", () => rej(Object.assign(new Error("x"), { name: "TimeoutError" }))));
   const t0 = Date.now();
   const r = await traduzirNota("O transporte fica tratado.", "EN", lento, "chave-falsa");
-  assert.equal(r.texto, "O transporte fica tratado.");
+  assert.equal(r.texto, "", "tradução falhada: a nota NÃO vai para o cliente estrangeiro");
+  assert.equal(r.aviso, AVISO_SEM_TRADUCAO);
   assert.deepEqual(r.motivos, ["falha:tempo"]);
   assert.ok(Date.now() - t0 < 5_600, "acaba nos 5 s");
+});
+
+test("tradução rejeitada pelo vigia: a nota não vai e a assistente é avisada; português passa como está", async () => {
+  const falsa = async (_u, o) => {
+    const corpo = JSON.parse(o.body);
+    const volta = corpo.system_instruction.parts[0].text.startsWith("És um tradutor");
+    const texto = volta ? "O transporte fica tratado, garantido." : "Your transfer is sorted, guaranteed.";
+    return new Response(JSON.stringify({ modelVersion: "gemini-3.5-flash-lite", candidates: [{ content: { parts: [{ text: texto }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } }));
+  };
+  const r = await traduzirNota("O transporte fica tratado.", "EN", falsa, "chave-falsa");
+  assert.equal(r.texto, "");
+  assert.equal(r.aviso, AVISO_SEM_TRADUCAO);
+  assert.equal(r.modelo, "gemini-3.5-flash-lite");
+  assert.ok(r.motivos.includes("palavra:garantido"));
+  const pt = await traduzirNota("O transporte fica tratado.", "PT", falsa, "chave-falsa");
+  assert.equal(pt.texto, "O transporte fica tratado.");
+  assert.equal(pt.aviso, undefined);
+  assert.equal(MODELO, "gemini-3.5-flash-lite");
+});
+
+test("a nota da própria assistente passa no vigia: avisos em português simples", () => {
+  assert.deepEqual(avisosDaNota("Cliente simpático, custa 10 euros."), ["tire o preço da nota"]);
+  assert.deepEqual(avisosDaNota("O motorista espera 60 minutos com uma placa."), ["tire os minutos de espera", "não fale da espera (o sistema é que informa)", "tire a placa: a HUB não espera com placa"]);
+  assert.deepEqual(avisosDaNota("Mais barato do que a Uber!!"), ["não fale de outras empresas, táxis nem aplicações", "deixe no máximo um ponto de exclamação"]);
+  assert.deepEqual(avisosDaNota("Viatura premium, garantido."), ["tire «garantido» (não fazemos promessas na nota)", "tire «premium» (só serve como nome do carro)"]);
+  assert.deepEqual(avisosDaNota("Família com 2 crianças, chegam de madrugada ao hotel no Rossio."), [], "uma nota normal pode ir (os números dela são dela)");
 });
