@@ -132,6 +132,16 @@ function contraste(a, b) {
   return (l1 + 0.05) / (l2 + 0.05);
 }
 
+/** Cartão fechado: a Talixo não tem a linha dos estados; as outras viagens têm. Com TALIXO_ALTURA, escreve a altura. */
+async function verificarLinhaFechado(page, cartaoTalixo, vista) {
+  const altura = await cartaoTalixo.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  if (process.env.TALIXO_ALTURA) console.log(`ALTURA ${vista}: ${altura}px`);
+  if (process.env.TALIXO_ALTURA === "antes") return;
+  assert.equal(await cartaoTalixo.getByTestId("linha-estados").count(), 0, "Talixo fechada: sem linha dos estados");
+  const outras = await page.evaluate(() => [...document.querySelectorAll(".rounded-2xl.border-l-4:not([data-talixo])")].map((el) => el.querySelectorAll("[data-testid='linha-estados']").length));
+  assert.ok(outras.length >= 3 && outras.every((n) => n === 1), `as outras viagens mantêm a linha (${outras})`);
+}
+
 /** O aviso «INICIE NA APP TALIXO»: letras do tamanho da hora ou maiores, largura toda do cartão, sem botão nem link. */
 async function verificarAviso(cartao) {
   const aviso = cartao.getByTestId("aviso-talixo");
@@ -233,6 +243,9 @@ for (const [nomeMotor, motor] of MOTORES) {
       assert.ok(!/talixo|\bTLX\b/i.test(textoFora), "o nome da operadora só no cartão da Talixo");
       if (CAPTURAS && nomeMotor === "chromium") await page.screenshot({ path: `${CAPTURAS}/motorista-lista.png` });
 
+      // 1b · cartão FECHADO da Talixo sem a linha dos estados (mais baixo); as outras viagens mantêm-na
+      await verificarLinhaFechado(page, cartaoTalixo, "motorista");
+
       // 2 · abrir o cartão: o ecrã de paragem aparece antes de tudo
       await abrirCartao(cartaoTalixo);
       const paragem = page.getByTestId("paragem-talixo");
@@ -278,6 +291,7 @@ for (const [nomeMotor, motor] of MOTORES) {
 
       // tocar na zona onde estava a barra: vibra e o ecrã de paragem volta
       const antes = await page.evaluate(() => window.__vibracoes);
+      assert.equal(await cartaoTalixo.getByTestId("linha-estados").count(), 1, "aberto: a linha dos estados continua");
       const zona = cartaoTalixo.locator("[data-testid='aviso-talixo'][data-zona='1']");
       assert.equal(await cartaoTalixo.getByTestId("aviso-talixo").count(), 1, "um só aviso com o cartão aberto (no lugar da barra)");
       await zona.evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -393,8 +407,11 @@ for (const [nomeMotor, motor] of MOTORES) {
         await page.screenshot({ path: `${CAPTURAS}/plano-do-dia-lista.png`, fullPage: true });
       }
 
+      await verificarLinhaFechado(page, cartao, "gestor");
       // rede de segurança: escondida. Aberto o cartão, só o aviso e «A sincronização falhou?»
       await abrirCartao(cartao);
+      await cartao.getByTestId("linha-estados").first().waitFor({ timeout: 10_000 });
+      assert.equal(await cartao.getByTestId("linha-estados").count(), 1, "aberto: a linha dos estados continua");
       await cartao.getByTestId("talixo-rede-abrir").waitFor({ timeout: 10_000 });
       assert.equal(await page.getByTestId("paragem-talixo").count(), 0, "o gestor não tem ecrã de paragem");
       assert.equal(await cartao.getByTestId("aviso-talixo").count(), 1);

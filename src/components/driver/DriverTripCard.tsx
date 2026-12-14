@@ -688,8 +688,10 @@ export default function DriverTripCard({
         {/* Carrinho — SEMPRE visível no cartão fechado, recolha ou chegada,
             com ou sem voo (o voo abaixo é extra). Faixa completa: as 5
             etiquetas + horas, igual ao cartão expandido (fim do compact aqui).
-            pt-2 compensa o carrinho que sobressai acima da linha. */}
-        {!expanded && (
+            pt-2 compensa o carrinho que sobressai acima da linha.
+            Exceção (14/12): nas viagens da Talixo, motorista e gestor, o cartão fechado não tem a linha —
+            fica mais baixo e cabem mais viagens no ecrã; os passos fazem-se na app da Talixo. Aberto, a linha volta. */}
+        {!expanded && !talixo && (
           <div className={cartaoLaranja ? "talixo-painel mx-3 mt-2 mb-3 rounded-xl bg-[#141414] px-2 pt-3 pb-1" : "px-4 pt-2"}>
             <LiveProgressStrip n={isDone && !isNoShowTrip ? 5 : passo.n} tsPassos={tsPassos} noShow={isNoShowTrip} horaAgendada={adjustedPickup || hora} />
           </div>
