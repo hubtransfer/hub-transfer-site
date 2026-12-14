@@ -21,7 +21,9 @@ import {
   todayStr,
   isNoShowViagem,
   isCanceladaViagem,
+  ordenarViagensPelaHora,
 } from "@/lib/trips";
+import { contarCategorias } from "@/lib/rotuloViagem";
 
 // ─── LocalStorage Keys ───
 const LS_VIAGENS_URL = "hub_viagens_url";
@@ -65,6 +67,8 @@ interface DiaStats {
   tours: number;
   semMotorista: number;
   totalPay: number;
+  /** Totais por categoria do carro (Sedan inclui as viagens sem categoria conhecida — o backend dá-as como Sedan) */
+  categorias: ReturnType<typeof contarCategorias>;
 }
 
 // ─── Tab Counts ───
@@ -347,14 +351,8 @@ export function useTripsStore(): TripsStore {
       );
     }
 
-    // Sort chronologically by hora
-    list.sort((a, b) => {
-      const timeA = a.pickupTime || "";
-      const timeB = b.pickupTime || "";
-      return timeA.localeCompare(timeB);
-    });
-
-    return list;
+    // Ordem cronológica pela hora que vale (a hora grande do cartão: a nova do voo, quando existe)
+    return ordenarViagensPelaHora(list);
   }, [hubViagens, selectedDate, selectedDriver, diaDriverMap]);
 
   // ──────────────────────────────────────────────
@@ -399,6 +397,7 @@ export function useTripsStore(): TripsStore {
       tours: 0,
       semMotorista: 0,
       totalPay: 0,
+      categorias: contarCategorias(diaActiveList),
     };
 
     for (const v of diaActiveList) {

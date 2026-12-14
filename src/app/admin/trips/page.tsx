@@ -448,6 +448,25 @@ export default function TripsPage() {
                   {c.label}
                 </button>
               ))}
+              {/* Totais por categoria do carro (14/12/2026). Esta página é só do papel admin (aba «Admins»).
+                  Contam as mesmas viagens que os totais ao lado (as que estão por fazer). Business, Luxo e
+                  «sem categoria» só aparecem quando há alguma. */}
+              {[
+                { key: "Sedan", icone: "\u{1F697}", n: store.diaStats.categorias.Sedan, sempre: true },
+                { key: "MPV", icone: "\u{1F690}", n: store.diaStats.categorias.MPV, sempre: true },
+                { key: "Business", icone: "\u{1F4BC}", n: store.diaStats.categorias.Business, sempre: false },
+                { key: "Luxo", icone: "✨", n: store.diaStats.categorias.Luxo, sempre: false },
+                { key: "Sem categoria", icone: "?", n: store.diaStats.categorias.semCategoria, sempre: false },
+              ].filter((c) => c.sempre || c.n > 0).map((c) => (
+                <span
+                  key={c.key}
+                  data-testid={`total-categoria-${c.key}`}
+                  title={c.key === "Sedan" ? "Sedan — inclui as viagens sem categoria indicada" : c.key}
+                  className="text-xs px-3 py-1.5 rounded-full border border-zinc-700 bg-[#141414] text-zinc-200 font-mono font-bold"
+                >
+                  <span aria-hidden>{c.icone}</span> {c.key} {c.n}
+                </span>
+              ))}
             </div>
 
             {/* Date picker bar */}

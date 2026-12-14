@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState, useRef, useCallback, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import type { HubViagem, Driver } from "@/lib/trips";
 import {
   HUB_CENTRAL_URL,
@@ -35,6 +35,9 @@ import VooLink, { urlVoo } from "@/components/admin/VooLink";
 import { crachaParam, comCracha } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import { rotuloMotorista, rotuloGestor, tipoNoCartao } from "@/lib/rotuloViagem";
+import { horaDoCartao, horaMudou } from "@/lib/ordemDoDia";
+import { ehViagemTalixo } from "@/lib/talixo";
+import FaixaTalixo from "@/components/driver/FaixaTalixo";
 
 
 
@@ -356,20 +359,18 @@ export default function DriverTripCard({
   const depOriginal = derivarDepOriginal(depTime, chegadaAtual, arrOriginal);
   const isLanded = (viagem.statusVoo || "").toUpperCase().replace(/[_\s]+/g, " ").includes("ATERRISADO") || (viagem.statusVoo || "").toUpperCase().includes("LANDED");
 
-  // Display time: TLX → pickupTime (K) crua; ETA for flights; pickupTime otherwise
-  const displayTime = useMemo(() => {
-    if (isTLX) return hora; // TLX: a hora da Talixo manda — é por ela que auditam o motorista
-    if (!hasFlight || !flight) return hora; // no flight → pickupTime
-    if (isLanded) return viagem.arrTime || etaChegada || hora;
-    if (etaChegada) return etaChegada;
-    if (arrOriginal) return arrOriginal;
-    if (viagem.arrTime) return viagem.arrTime;
-    return hora;
-  }, [isTLX, hasFlight, flight, isLanded, viagem.arrTime, etaChegada, arrOriginal, hora]);
+  // A hora grande do cartão e a original (riscada quando difere): TLX → a recolha crua; com voo → a aterragem
+  // real, senão a ETA, senão a programada; sem voo → a recolha. É a MESMA função que ordena as listas
+  // (src/lib/ordemDoDia.ts): a ordem do Plano do Dia e do motorista segue sempre a hora que aqui se vê.
+  const { atual: displayTime, original: displayOriginal } = horaDoCartao(viagem, tipo, isTLX);
+  // «mudou»: a hora que vale já não é a original (voo atrasado/adiantado, hora nova da Talixo)
+  const horaNova = horaMudou(displayOriginal, displayTime);
 
-  // Par da hora grande: TLX e viagens sem voo riscam contra a recolha original;
-  // chegadas com voo riscam contra a chegada original do voo
-  const displayOriginal = isTLX || !hasFlight || !flight ? pickupOriginal : arrOriginal;
+  // Talixo (14/12/2026): o motorista faz TODOS os passos na app da Talixo — na nossa app não há barra
+  // de 4 passos nem gesto de concluir; no lugar deles, a faixa «Abrir app da Talixo». O gestor mantém a
+  // barra (rede de segurança se a sincronização falhar). Ver src/lib/talixo.ts.
+  const talixo = ehViagemTalixo(viagem);
+  const passosNaTalixo = talixo && mode === "driver";
 
 
   /* ─ No-Show modal ─ */
@@ -447,6 +448,11 @@ export default function DriverTripCard({
   // Swipe color: gold when armed, green when threshold reached
   const swipeColor = swipePct >= 1 ? "#7EAA6E" : "#F0D030";
 
+  // Gesto de concluir (segurar e arrastar o cartão aberto). Nunca nas viagens da Talixo do motorista.
+  const gestoAtivo = expanded && !isDone && !encerrada && !passosNaTalixo;
+  // Destaque reluzente da Talixo nas listas (motorista e Plano do Dia) — só enquanto a viagem está por fazer
+  const brilhoTalixo = talixo && !isDone && !encerrada;
+
   /* ─── Address helpers ─── */
   const originLoc = useMemo(() => splitLocation(viagem.origin || ""), [viagem.origin]);
   const destLoc = useMemo(() => splitLocation(viagem.destination || ""), [viagem.destination]);
@@ -456,14 +462,17 @@ export default function DriverTripCard({
   /* ================================================================ */
 
   return (
+    // reducedMotion="user": com as animações desligadas no telemóvel, a lista muda de ordem sem deslizar
+    <MotionConfig reducedMotion="user">
     <motion.div
       layout
-      onPointerDown={expanded && !isDone && !encerrada ? onDown : undefined}
-      onPointerMove={expanded && !isDone && !encerrada ? onMove : undefined}
-      onPointerUp={expanded && !isDone && !encerrada ? onUp : undefined}
-      onPointerCancel={expanded && !isDone && !encerrada ? onCancel : undefined}
+      onPointerDown={gestoAtivo ? onDown : undefined}
+      onPointerMove={gestoAtivo ? onMove : undefined}
+      onPointerUp={gestoAtivo ? onUp : undefined}
+      onPointerCancel={gestoAtivo ? onCancel : undefined}
+      data-talixo={talixo ? "1" : undefined}
       className={`
-        relative rounded-2xl border overflow-hidden border-l-4 select-none
+        relative rounded-2xl border overflow-hidden border-l-4 select-none ${brilhoTalixo ? "talixo-brilho" : ""}
         ${isSwipeActive || isCompleting ? "border-l-[#F0D030]" : isCancelada ? "border-l-[#990000]" : isNoShowTrip ? "border-l-[#7F1D1D]" : aguardaAudio ? "border-l-[#F0D030]" : c.border}
         ${encerrada ? "bg-[#151515] border-[#2A2A2A]" : ""}
         ${!encerrada && isDone && !isHistorical ? "opacity-40 bg-[#1A1A1A] border-[#2A2A2A]" : ""}
@@ -526,6 +535,14 @@ export default function DriverTripCard({
             <span className="font-semibold font-mono leading-none" style={{ fontSize: "0.65rem", letterSpacing: "0.5px", color: c.hex }}>{rotulo}</span>
             {/* SITE: reserva feita no site — só o gestor (o motorista nunca vê canal nem referência) */}
             {mode === "admin" && <SeloSite referencia={viagem.referencia} />}
+            {/* «MUDOU»: a hora que vale já não é a original (está riscada ao lado da nova). Na linha de cima,
+                para não tirar largura ao nome do cliente. */}
+            {horaNova && !isDone && !encerrada && (
+              <span data-testid="hora-mudou"
+                className="inline-flex items-center rounded px-1 py-[3px] font-mono text-[9px] font-bold leading-none tracking-wide text-[#0A0A0A] bg-[#F59E0B]">
+                MUDOU
+              </span>
+            )}
           </span>
           <div className="flex items-center gap-2">
           {/* Ajuda — só no motorista, só em viagens por acabar (a página decide).
@@ -620,6 +637,9 @@ export default function DriverTripCard({
             <SeloSemVoo semVoo gestor={mode === "admin"} className="text-[11px] py-1" />
           </div>
         )}
+
+        {/* Talixo (motorista): a faixa «Abrir app da Talixo» a meio do cartão, sempre à vista */}
+        {passosNaTalixo && !isDone && !encerrada && <FaixaTalixo />}
 
         {/* Gestor: a referência (com copiar) e o voo numa linha própria, de largura inteira, antes da barra de estados.
             O motorista nunca vê referência nem operadora. */}
@@ -1044,7 +1064,13 @@ export default function DriverTripCard({
                   <p className="text-xs text-[#999] font-mono">Viagem encerrada como no-show</p>
                   <p className="text-[10px] text-[#F87171]/70 font-mono">📎 tocar para anexar provas</p>
                 </div>
-              ) : (
+              ) : passosNaTalixo ? null : (
+                <>
+                {talixo && mode === "admin" && !isDone && (
+                  <p data-testid="talixo-rede-seguranca" className="text-[11px] font-mono text-[#F0D030]/90 text-center leading-snug">
+                    Talixo: os passos vêm da app da Talixo. Use esta barra só se a sincronização falhar.
+                  </p>
+                )}
                 <SwipeBar
                   tripId={cardId}
                   rowIndex={viagem.rowIndex ?? ""}
@@ -1058,6 +1084,7 @@ export default function DriverTripCard({
                     onRefresh?.();
                   }}
                 />
+                </>
               )}
 
               {/* Admin: um só botão — janela Cancelar e avisar / Cancelar sem avisar /
@@ -1126,5 +1153,6 @@ export default function DriverTripCard({
         }}
       />
     </motion.div>
+    </MotionConfig>
   );
 }

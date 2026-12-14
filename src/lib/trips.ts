@@ -1,5 +1,6 @@
 import { crachaParam } from "./cracha";
 import { crachaRecusado, SessaoRecusadaErro } from "./motoristaSessao";
+import { ordenarPelaHora } from "./ordemDoDia";
 // ─────────────────────────────────────────────────────────────
 //  trips.ts — Types, constants & business logic for the
 //  HUB Transfer operations panel (viagens-ops)
@@ -85,6 +86,7 @@ export interface HubViagem {
   referencia?: string;     // a referência da reserva (operadora ou W-…/M-…) — SÓ para o gestor; o motorista nunca a vê
   // 02/12/2026 — campos NEUTROS do backend para o /driver (que deixa de receber a operadora). Com o backend antigo não vêm:
   horaFixa?: boolean;               // a hora da recolha é a da reserva, tal como está (substitui o sourceLabel === "TLX")
+  appTalixo?: boolean;              // marca própria do backend (pedido de 14/12): os passos fazem-se na app da Talixo — ver src/lib/talixo.ts
   precoPadraoMotorista?: number;    // o valor a mostrar quando a comissao vem vazia (substitui a regra pela platform)
   semVoo?: boolean;                 // a reserva não tem número de voo → selo vermelho «SEM VOO» (gestor: «a pedir ao cliente»)
   categoria?: string;      // NORMAL / MPV / EXECUTIVA / LUXO (HUB-Central v329+)
@@ -617,6 +619,23 @@ export function getSourceLabel(trip: { platform?: string; id?: string; sourceLab
       id.startsWith('wt-') || id.startsWith('wt ')) return 'WT';
 
   return 'HUB';
+}
+
+/**
+ * Hora fixa (Talixo): a hora grande do cartão é a recolha, crua — a mesma regra
+ * do DriverTripCard. O backend novo manda horaFixa; o antigo não: cai no sourceLabel.
+ */
+export function horaFixaDe(v: HubViagem): boolean {
+  return v.horaFixa ?? (getSourceLabel(v) === 'TLX');
+}
+
+/** Ordem do Plano do Dia e da lista do motorista: a hora que vale (ver src/lib/ordemDoDia.ts). */
+export function ordenarViagensPelaHora(lista: readonly HubViagem[]): HubViagem[] {
+  return ordenarPelaHora(
+    lista,
+    (v) => detectTipo(v.origin || '', v.flight || '', v.type, v.tipoViagem),
+    horaFixaDe,
+  );
 }
 
 /**
