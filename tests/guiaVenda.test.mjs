@@ -95,7 +95,7 @@ test("o texto da assistente entra como DADO e não consegue fechar o bloco", () 
 });
 
 test("sem chave, em erro ou fora de tempo: fica o texto da assistente e não bloqueia", async () => {
-  const semChave = await melhorarNota("casal em lua de mel", fetch, "");
+  const semChave = await melhorarNota("casal em lua de mel", null, fetch, "");
   assert.equal(semChave.texto, "casal em lua de mel");
   assert.equal(semChave.daIA, false);
   const lento = (_u, o) => new Promise((_r, rej) => o.signal.addEventListener("abort", () => rej(Object.assign(new Error("x"), { name: "TimeoutError" }))));
@@ -126,9 +126,36 @@ test("tradução rejeitada pelo vigia: a nota não vai e a assistente é avisada
 });
 
 test("a nota da própria assistente passa no vigia: avisos em português simples", () => {
-  assert.deepEqual(avisosDaNota("Cliente simpático, custa 10 euros."), ["tire o preço da nota"]);
+  assert.deepEqual(avisosDaNota("Cliente simpático, custa 10 euros."), ["tire o preço da nota", "tire o que observou sobre a pessoa (idade, medo, nervosismo, simpatia)"]);
   assert.deepEqual(avisosDaNota("O motorista espera 60 minutos com uma placa."), ["tire os minutos de espera", "não fale da espera (o sistema é que informa)", "tire a placa: a HUB não espera com placa"]);
   assert.deepEqual(avisosDaNota("Mais barato do que a Uber!!"), ["não fale de outras empresas, táxis nem aplicações", "deixe no máximo um ponto de exclamação"]);
   assert.deepEqual(avisosDaNota("Viatura premium, garantido."), ["tire «garantido» (não fazemos promessas na nota)", "tire «premium» (só serve como nome do carro)"]);
   assert.deepEqual(avisosDaNota("Família com 2 crianças, chegam de madrugada ao hotel no Rossio."), [], "uma nota normal pode ir (os números dela são dela)");
+});
+
+test("guia 2.2: A10, A11 e o Errado 7 no texto; a A11 no vigia", () => {
+  assert.ok(GUIA_VENDA.includes("versão 2.2") && GUIA_VENDA.includes("A10. Não prometas nada sobre o carro") && GUIA_VENDA.includes("A11. Escreve PARA o cliente"));
+  assert.ok(GUIA_VENDA.includes("Errado 7 — entrada: «senhora de idade, vai sozinha p cascais, tem medo de se perder»"));
+  const e7 = "senhora de idade, vai sozinha p cascais, tem medo de se perder";
+  const errado = pt(e7, "Ir sozinha para Cascais pode gerar receio de se perder, mas o trajeto fica tratado.");
+  assert.ok(errado.motivos.includes("observacao_pessoa"), errado.motivos.join());
+  assert.deepEqual(pt(e7, "O caminho até Cascais fica tratado desde já, de porta a porta."), { ok: true, motivos: [] });
+  assert.ok(pt("o cliente vai a um casamento", "O cliente chega descansado ao casamento.").motivos.includes("terceira_pessoa"));
+  assert.ok(verificarTextoIA("", "The client arrives relaxed.", { lingua: "EN" }).motivos.includes("terceira_pessoa"));
+  assert.ok(pt("cliente simpático", "Um cliente tão simpático merece chegar bem.").motivos.includes("observacao_pessoa"));
+  assert.deepEqual(avisosDaNota("A senhora tem medo de se perder."), [
+    "escreva para o cliente («o seu», «a sua»), não sobre ele («o cliente», «a senhora»)",
+    "tire o que observou sobre a pessoa (idade, medo, nervosismo, simpatia)",
+  ]);
+});
+
+test("abreviaturas da assistente (av, r, pç) e a viagem verdadeira contam como factos", () => {
+  const caso6 = "cliente chega no tp1351 as 7 da manha, vai p o hotel na av da liberdade";
+  assert.deepEqual(pt(caso6, "Com chegada às 7 da manhã no voo TP1351, o caminho até ao hotel na Avenida da Liberdade fica tratado desde já."), { ok: true, motivos: [] });
+  assert.equal(pt("hotel na r augusta", "O caminho até ao hotel na Rua Augusta fica tratado.").ok, true);
+  assert.equal(pt("fica no pç do comercio", "O caminho até à Praça do Comércio fica tratado.").ok, true);
+  const viagem = "origem: Aeroporto de Lisboa; destino: Sintra; data e hora: amanhã, 15/12, 10:30; pessoas: 4; carro: MPV; língua do cliente: inglês";
+  const v = verificarTextoIA("casal em lua de mel", "Do Aeroporto de Lisboa a Sintra, amanhã às 10:30, o transporte fica tratado.", { lingua: "PT", factos: F, viagem });
+  assert.deepEqual(v, { ok: true, motivos: [] });
+  assert.ok(pt("casal em lua de mel", "Do Aeroporto de Lisboa a Sintra às 10:30.").motivos.includes("numero_novo"), "sem a viagem, a hora seria inventada");
 });

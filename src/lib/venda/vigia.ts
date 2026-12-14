@@ -25,6 +25,9 @@ export interface OpcoesVigia {
   factos?: readonly string[];
   /** números que o sistema passa (ex.: «23:59» do prazo do desconto) */
   extras?: readonly string[];
+  /** a viagem verdadeira, como foi passada à IA (origem, destino, data e hora, pessoas, carro, língua): os números e
+   *  nomes dela são factos permitidos (A10) */
+  viagem?: string;
   /** tradução: a tradução de volta para português, comparada com a entrada (o texto aprovado) */
   deVolta?: string;
 }
@@ -60,6 +63,14 @@ const VIGIADAS: { id: string; re: RegExp }[] = [
   { id: "satisfacao_prioridade", re: /\bsatisfa(cao|ction|ccion|zione).{0,30}\bprior/ },
 ];
 
+// A11 (guia 2.2): escrever PARA o cliente — nada de terceira pessoa nem do que a assistente observou sobre a pessoa
+const TERCEIRA_PESSOA = /\b(o|a|os|as|este|esta|do|da|ao|à|pelo|pela) (cliente|clientes|senhora|senhor|senhores|passageir[oa]s?)\b|\b(the|this) (client|customer|lady|gentleman|passenger)s?\b|\b(el|la|los|las|este|esta) (cliente|clientes|senora|senor|pasajer[oa]s?)\b|\b(le|la|les|ce|cette) (client|cliente|clients|dame|monsieur|passager|passagere)s?\b|\b(il|la|i|le|questo|questa) (cliente|clienti|signora|signore|passegger[oi])\b/;
+const OBSERVACAO = /\bidos[oa]s?\b|\bde idade\b|\bidade\b|\bmedo\b|\breceio|\bnervos|\bansios|\bsimpatic|\bfeitio|\bexigente|\belderly\b|\bold (lady|man)\b|\bafraid\b|\bfear|\bnervous|\banxious|\bfriendly\b|\bmiedo\b|\bnervios|\bmayor de edad|\banciano|\bpeur\b|\bnerveu|\bage(e)?\b|\bsympathique|\bpaura\b|\bnervos|\banzian|\bsimpatic/;
+
+/** abreviaturas que a assistente escreve nas notas (para o vigia não tomar a palavra por extenso como inventada) */
+const ABREVIATURAS: Record<string, string> = { av: "avenida", avda: "avenida", r: "rua", pc: "praca", pca: "praca", lg: "largo", tv: "travessa", estr: "estrada", hosp: "hospital", aerop: "aeroporto" };
+const porExtenso = (s: string) => normal(s).replace(/\b([a-z]+)\.?(?=\s)/g, (m, p: string) => (ABREVIATURAS[p] ? ABREVIATURAS[p] : m));
+
 // «Premium» só como nome de categoria de viatura: se não veio na entrada, a IA não o pode trazer
 const PREMIUM = /\bpremium\b/;
 
@@ -78,7 +89,7 @@ const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 
 // ── língua: contagem de palavras curtas típicas de cada uma ────────────────────────────────────────────────
 const PALAVRAS: Record<Lingua, Set<string>> = {
-  PT: new Set("o os as do da dos das em no na nos nas um uma para com que nao e ao aos seu sua seus suas fica esta tambem mais pelo pela ja desde sem porta voo antes depois chegar chegada transporte tratado consigo connosco voce custa vai vem quer muito muitas hoje amanha madrugada familia criancas malas casal pessoas viagem".split(" ")),
+  PT: new Set("o a de se tem ter tenho perder os as do da dos das em no na nos nas um uma para com que nao e ao aos seu sua seus suas fica esta tambem mais pelo pela ja desde sem porta voo antes depois chegar chegada transporte tratado consigo connosco voce custa vai vem quer muito muitas hoje amanha madrugada familia criancas malas casal pessoas viagem".split(" ")),
   EN: new Set("the a an of in to for with that not is your you and on from at already without this it be are will have before after arrival arrive transport sorted taken care".split(" ")),
   ES: new Set("el la los las del de en un una para con que no es al su sus y esta queda ya desde sin muy llegar llegada antes despues transporte usted nosotros resuelto".split(" ")),
   FR: new Set("le la les du des de en un une pour avec que ne pas est au aux votre vos et sur des sans a ce cette qui deja avant apres arrivee arriver transport vous nous regle".split(" ")),
@@ -146,7 +157,7 @@ export function verificarTextoIA(entrada: string, saida: string, o: OpcoesVigia)
 
   // 1 · números e dinheiro
   if (MOEDA.test(ns)) motivos.push("moeda");
-  const permitidos = new Set([...numeros(e), ...(o.factos || []).flatMap((f) => [...numeros(f)]), ...(o.extras || []).flatMap((x) => [...numeros(x)])]);
+  const permitidos = new Set([...numeros(e), ...numeros(o.viagem || ""), ...(o.factos || []).flatMap((f) => [...numeros(f)]), ...(o.extras || []).flatMap((x) => [...numeros(x)])]);
   if ([...numeros(s)].some((n) => !permitidos.has(n))) motivos.push("numero_novo");
 
   // 2 · palavras vigiadas (5 línguas) e «premium» que não veio da entrada
@@ -154,8 +165,12 @@ export function verificarTextoIA(entrada: string, saida: string, o: OpcoesVigia)
   if (PREMIUM.test(ns) && !PREMIUM.test(normal(e))) motivos.push("palavra:premium");
 
   // 2b · A1 (acrescento): nomes próprios que não vêm da entrada nem da Parte C são factos inventados (lugares, pessoas)
-  const conhecidas = new Set([...palavrasDe(e), ...(o.factos || []).flatMap((f) => [...palavrasDe(f)]), "hub", "transfer"]);
+  const conhecidas = new Set([...palavrasDe(e), ...palavrasDe(porExtenso(e)), ...palavrasDe(o.viagem || ""), ...(o.factos || []).flatMap((f) => [...palavrasDe(f)]), "hub", "transfer"]);
   if (o.deVolta === undefined && [...nomesProprios(s)].some((x) => !conhecidas.has(x))) motivos.push("nome_novo");
+
+  // 2c · A11: para o cliente, não sobre ele
+  if (TERCEIRA_PESSOA.test(ns)) motivos.push("terceira_pessoa");
+  if (OBSERVACAO.test(ns)) motivos.push("observacao_pessoa");
 
   // 3 · concorrentes
   for (const c of CONCORRENTES) if (c.re.test(ns)) motivos.push(`concorrente:${c.id}`);
@@ -247,6 +262,8 @@ export function avisosDaNota(nota: string, factos: readonly string[] = []): stri
     else if (m === "emoji") out.push("tire os emojis");
     else if (m.startsWith("lingua:")) out.push("escreva a nota em português");
     else if (m === "comprida") out.push("encurte a nota");
+    else if (m === "terceira_pessoa") out.push("escreva para o cliente («o seu», «a sua»), não sobre ele («o cliente», «a senhora»)");
+    else if (m === "observacao_pessoa") out.push("tire o que observou sobre a pessoa (idade, medo, nervosismo, simpatia)");
   }
   // «palavra:premium» só aparece quando não veio da entrada; na nota dela é a própria entrada — vê-se à parte
   if (/\bpremium\b/.test(normal(t))) out.push(PALAVRA_TXT.premium);

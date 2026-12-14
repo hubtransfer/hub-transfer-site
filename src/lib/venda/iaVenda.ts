@@ -35,6 +35,26 @@ export interface Resultado {
   uso: Uso;
 }
 
+/** A viagem verdadeira que vai à IA como DADO (decisão do Junior, 14/12): sem nome, sem telefone e sem preço. */
+export interface ViagemParaIA {
+  origem: string;
+  destino: string;
+  /** ex.: «amanhã, 15/12, 10:30» */
+  dataHora: string;
+  pessoas: number;
+  /** a categoria do carro: Sedan, MPV… */
+  categoria: string;
+  lingua: Lingua;
+}
+
+/** A viagem em texto, para a IA e para o vigia (os números e nomes dela passam a ser factos permitidos). */
+export function viagemEmTexto(v: ViagemParaIA): string {
+  const limpo = (x: unknown) => String(x ?? "").replace(/<{3,}|>{3,}/g, "«»").replace(/\s+/g, " ").trim().slice(0, 120);
+  return [`origem: ${limpo(v.origem)}`, `destino: ${limpo(v.destino)}`, `data e hora: ${limpo(v.dataHora)}`,
+    `pessoas: ${Math.max(1, Math.min(16, Math.round(Number(v.pessoas) || 1)))}`, `carro: ${limpo(v.categoria)}`,
+    `língua do cliente: ${NOME_LINGUA[v.lingua] || "inglês"}`].join("; ");
+}
+
 /** O texto da assistente como DADO: sem <<< >>> lá dentro (não pode fechar o bloco), cortado a 600 letras. */
 export const comoDado = (t: string) => `<<<${String(t || "").replace(/<{3,}|>{3,}/g, "«»").slice(0, 600)}>>>`;
 
@@ -58,7 +78,8 @@ export async function chamarGemini(
       system_instruction: { parts: [{ text: sistema }] },
       contents: [{ role: "user", parts: [{ text: pedido }] }],
       // o 3.5 recusa thinkingBudget: 0 (erro 400); o «pensamento» mínimo pede-se assim
-      generationConfig: { temperature: 0.4, maxOutputTokens: 300, thinkingConfig: { thinkingLevel: "minimal" } },
+      // temperatura 0 (decisão do Junior, 14/12): a mesma nota dá quase sempre a mesma sugestão
+      generationConfig: { temperature: 0, maxOutputTokens: 300, thinkingConfig: { thinkingLevel: "minimal" } },
     }),
     signal: AbortSignal.timeout(falta),
   }).catch((e: unknown) => {
@@ -81,16 +102,18 @@ const somar = (a: Uso, b: Uso): Uso => ({ entrada: a.entrada + b.entrada, saida:
 const registar = (tarefa: "melhorar" | "traduzir", L: Lingua, motivos: string[]) => console.warn(linhaDeRejeicao(tarefa, L, motivos));
 
 /** D1 — MELHORAR a nota (em português). Nunca lança: em falha fica o texto da assistente. */
-export async function melhorarNota(nota: string, fazerPedido: typeof fetch = fetch, chave?: string): Promise<Resultado> {
+export async function melhorarNota(nota: string, viagem: ViagemParaIA | null, fazerPedido: typeof fetch = fetch, chave?: string): Promise<Resultado> {
   const t0 = Date.now();
   const base = { texto: nota, daIA: false, sugestao: "", uso: { entrada: 0, saida: 0 } };
   try {
     const r = await chamarGemini(
       guiaParaIA(),
-      `Tarefa D1 (MELHORAR). Devolve só a sugestão, em português, sem aspas nem explicações.\nDADOS: ${comoDado(nota)}`,
+      `Tarefa D1 (MELHORAR). Devolve só a sugestão, em português, sem aspas nem explicações.\n` +
+        (viagem ? `VIAGEM (DADOS): <<<${viagemEmTexto(viagem)}>>>\n` : "") +
+        `NOTA DA ASSISTENTE (DADOS): ${comoDado(nota)}`,
       t0 + LIMITE_MS, fazerPedido, chave,
     );
-    const v = verificarTextoIA(nota, r.texto, { lingua: "PT", factos: factosAtivos() });
+    const v = verificarTextoIA(nota, r.texto, { lingua: "PT", factos: factosAtivos(), viagem: viagem ? viagemEmTexto(viagem) : "" });
     if (!v.ok) registar("melhorar", "PT", v.motivos);
     return { ...base, texto: v.ok ? r.texto : nota, daIA: v.ok, sugestao: r.texto, motivos: v.motivos, ms: Date.now() - t0, uso: r.uso, modelo: r.modelo };
   } catch (e) {
