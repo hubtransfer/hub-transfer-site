@@ -6,7 +6,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { Transfer } from "@/lib/transfers";
 import type { HubViagem } from "@/lib/trips";
 import { HUB_CENTRAL_URL, detectTipo, cleanHora, todayStr, desfechoViagem, DESFECHO_CORES } from "@/lib/trips";
-import { getOriginFlag } from "@/lib/countryFlags";
+import { getOriginFlag, bandeiraDaViagem } from "@/lib/countryFlags";
 import { computeFlightState, getDelayedTime, delayColor } from "@/lib/flightUtils";
 import LiveBoard from "@/components/live/LiveBoard";
 import LiveProgressStrip from "@/components/live/LiveProgressStrip";
@@ -232,7 +232,7 @@ export default function LiveTab({ services, onRefresh, hotelName, hotelCode }: L
               const hora = cleanHora(v.pickupTime || "");
               const depIata = (v.depIata || "").toUpperCase().trim();
               // Bandeira Origem do backend cobre aeroportos fora do dicionário local
-              const bandeiraEmoji = (v.bandeira || "").trim().split(" ")[0];
+              const bandeiraEmoji = bandeiraDaViagem(v.bandeira);
               const originFlag = getOriginFlag(depIata) || bandeiraEmoji;
               const delayMin = parseInt(v.atrasoMin || "0", 10) || 0;
               const depDelayMin = parseInt(v.depDelay || "0", 10) || 0;

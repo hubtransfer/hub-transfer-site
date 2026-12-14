@@ -22,7 +22,7 @@ import {
 } from "@/lib/trips";
 import { SeloDesfecho, type OpcaoCancelar } from "@/components/shared/CancelarViagem";
 import { generateDriverWhatsAppURL, generateDriverSmsURL } from "@/lib/driver-templates";
-import { getOriginFlag } from "@/lib/countryFlags";
+import { getOriginFlag, bandeiraDaViagem } from "@/lib/countryFlags";
 import { delayColor, computeFlightState, derivarDepOriginal } from "@/lib/flightUtils";
 import HoraRiscada from "@/components/shared/HoraRiscada";
 import NoShowModal from "@/components/driver/NoShowModal";
@@ -286,7 +286,7 @@ export default function DriverTripCard({
 
   const hasFlightNumber = !!(viagem.flight && viagem.flight.trim());
   // "🇧🇷 Brasil" → só o emoji junto ao voo; o nome do país fica no title
-  const bandeiraEmoji = (viagem.bandeira || "").trim().split(" ")[0];
+  const bandeiraEmoji = bandeiraDaViagem(viagem.bandeira);
   // TRANSFER: sem aeroporto, sem linha de voo
   const hasFlight = tipo !== "TRANSFER" && hasFlightNumber && (tipo === "CHEGADA" || !!(viagem.depAirport || viagem.depIata || viagem.arrTime));
 

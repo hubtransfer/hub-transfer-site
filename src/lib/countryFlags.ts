@@ -198,3 +198,12 @@ export function getOriginCountryCode(depIata: string): string {
   if (!depIata) return '';
   return AIRPORT_COUNTRY[depIata.toUpperCase().trim()] || '';
 }
+
+/**
+ * Bandeira do país de origem vinda do backend (campo `bandeira`, ex.: "🇪🇸 Espanha").
+ * Quando o backend não sabe o país manda «❓»: aí não se mostra nada (14/12/2026).
+ */
+export function bandeiraDaViagem(bandeira: unknown): string {
+  const primeira = String(bandeira ?? "").trim().split(" ")[0];
+  return /[❓❔?]/.test(primeira) ? "" : primeira;
+}
