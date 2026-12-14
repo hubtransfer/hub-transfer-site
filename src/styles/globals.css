@@ -510,3 +510,34 @@
   .talixo-brilho::before, .cartao-talixo.talixo-brilho::before { animation: none; background: none; }
   .faixa-talixo::before { animation: none; display: none; }
 }
+
+/* Aviso «INICIE NA APP TALIXO» (14/12, 4.ª versão): fluorescente, a brilhar, texto preto por cima.
+   O pulso é só na sombra (o fundo e o texto não piscam); a luz passa por trás do texto. */
+.aviso-talixo {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: #CCFF00;
+  border-top: 2px solid #0A0A0A;
+  border-bottom: 2px solid #0A0A0A;
+  box-shadow: 0 0 14px 3px rgba(204, 255, 0, 0.55);
+  animation: aviso-talixo-pulso 1.6s ease-in-out infinite;
+}
+.aviso-talixo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.75) 48%, rgba(255, 255, 255, 0.75) 52%, transparent 70%);
+  transform: translateX(-100%);
+  animation: talixo-luz 2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes aviso-talixo-pulso {
+  0%, 100% { box-shadow: 0 0 10px 2px rgba(204, 255, 0, 0.45); }
+  50% { box-shadow: 0 0 28px 8px rgba(204, 255, 0, 0.95); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aviso-talixo { animation: none; }
+  .aviso-talixo::before { animation: none; display: none; }
+}

@@ -37,7 +37,7 @@ import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import { rotuloMotorista, rotuloGestor, tipoNoCartao } from "@/lib/rotuloViagem";
 import { horaDoCartao, horaMudou } from "@/lib/ordemDoDia";
 import { ehViagemTalixo, chaveParagem, paragemJaVista, marcarParagemVista, armazenamentoDoTelemovel } from "@/lib/talixo";
-import FaixaTalixo from "@/components/driver/FaixaTalixo";
+import AvisoTalixo from "@/components/driver/AvisoTalixo";
 import ParagemTalixo from "@/components/driver/ParagemTalixo";
 
 
@@ -372,8 +372,10 @@ export default function DriverTripCard({
   // barra (rede de segurança se a sincronização falhar). Ver src/lib/talixo.ts.
   const talixo = ehViagemTalixo(viagem);
   const passosNaTalixo = talixo && mode === "driver";
-  // Motorista, viagem da Talixo por fazer: o cartão inteiro laranja, «TALIXO» grande no topo e o ecrã de paragem
-  const cartaoLaranja = passosNaTalixo && !isDone && !encerrada;
+  // Viagem da Talixo por fazer (motorista E gestor, 4.ª versão): o cartão inteiro laranja, «TALIXO» grande no topo e
+  // o aviso «INICIE NA APP TALIXO» no lugar da barra. O ecrã de paragem é só do motorista.
+  const cartaoLaranja = talixo && !isDone && !encerrada;
+  const comParagem = cartaoLaranja && mode === "driver";
 
 
   /* ─ No-Show modal ─ */
@@ -407,11 +409,15 @@ export default function DriverTripCard({
     if (swipeState !== "idle") return;
     setExpanded((e) => {
       const abrir = !e;
-      if (abrir && cartaoLaranja && !paragemJaVista(chaveDaParagem, armazenamentoDoTelemovel())) setParagem(true);
+      if (abrir && comParagem && !paragemJaVista(chaveDaParagem, armazenamentoDoTelemovel())) setParagem(true);
       return abrir;
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartaoLaranja, chaveDaParagem]);
+  }, [comParagem, chaveDaParagem]);
+  // Gestor, Talixo: a rede de segurança (a barra) fica escondida atrás de «A sincronização falhou?» + confirmação
+  const [redeConfirmar, setRedeConfirmar] = useState(false);
+  const [redeAberta, setRedeAberta] = useState(false);
+  useEffect(() => { if (!expanded) { setRedeConfirmar(false); setRedeAberta(false); } }, [expanded]);
   const entendiParagem = useCallback(() => {
     marcarParagemVista(chaveDaParagem, armazenamentoDoTelemovel());
     setParagem(false);
@@ -472,8 +478,8 @@ export default function DriverTripCard({
   // Swipe color: gold when armed, green when threshold reached
   const swipeColor = swipePct >= 1 ? "#7EAA6E" : "#F0D030";
 
-  // Gesto de concluir (segurar e arrastar o cartão aberto). Nunca nas viagens da Talixo do motorista.
-  const gestoAtivo = expanded && !isDone && !encerrada && !passosNaTalixo;
+  // Gesto de concluir (segurar e arrastar o cartão aberto). Nunca nas viagens da Talixo (motorista e gestor).
+  const gestoAtivo = expanded && !isDone && !encerrada && !talixo;
   // Destaque reluzente da Talixo nas listas (motorista e Plano do Dia) — só enquanto a viagem está por fazer
   const brilhoTalixo = talixo && !isDone && !encerrada;
 
@@ -668,8 +674,9 @@ export default function DriverTripCard({
           </div>
         )}
 
-        {/* Talixo (motorista): o aviso «Faça esta viagem na app da Talixo» a meio do cartão, sempre à vista */}
-        {passosNaTalixo && !isDone && !encerrada && <FaixaTalixo />}
+        {/* Talixo (motorista e gestor): «INICIE NA APP TALIXO» a meio do cartão fechado, largura toda.
+            Com o cartão aberto, o aviso passa para o lugar da barra de passos. */}
+        {cartaoLaranja && !expanded && <AvisoTalixo className="my-2" />}
 
         {/* Gestor: a referência (com copiar) e o voo numa linha própria, de largura inteira, antes da barra de estados.
             O motorista nunca vê referência nem operadora. */}
@@ -1094,20 +1101,37 @@ export default function DriverTripCard({
                   <p className="text-xs text-[#999] font-mono">Viagem encerrada como no-show</p>
                   <p className="text-[10px] text-[#F87171]/70 font-mono">📎 tocar para anexar provas</p>
                 </div>
-              ) : passosNaTalixo ? (
-                isDone ? null : (
-                  /* Onde estava a barra de passos: NÃO é um botão. Tocar ou arrastar aqui vibra e volta o ecrã de paragem. */
-                  <div
-                    data-testid="zona-passos-talixo"
-                    role="note"
-                    onPointerDown={tocouNaZonaDosPassos}
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full rounded-2xl border-2 border-dashed border-[#FF7A00] px-4 py-5 text-center touch-none select-none"
-                  >
-                    <p className="text-sm font-extrabold text-[#FF7A00]">Os passos desta viagem fazem-se na app da Talixo</p>
-                    <p className="mt-1 text-[11px] font-mono text-[#D0D0D0]">Chegada, cliente a bordo e fim: tudo na app da Talixo</p>
-                  </div>
-                )
+              ) : cartaoLaranja && mode === "driver" ? (
+                /* Motorista: no lugar da barra de passos, o aviso. Tocar ou arrastar aqui vibra e volta o ecrã de paragem. */
+                <AvisoTalixo zona className="-mx-5 w-[calc(100%+2.5rem)]" onPointerDown={tocouNaZonaDosPassos} />
+              ) : passosNaTalixo ? null : cartaoLaranja && !redeAberta ? (
+                /* Gestor: o aviso; a barra só atrás de «A sincronização falhou?» + confirmação */
+                <>
+                  <AvisoTalixo className="-mx-5 w-[calc(100%+2.5rem)]" />
+                  {redeConfirmar ? (
+                    <div data-testid="talixo-rede-confirmar" role="alertdialog" aria-labelledby={`rede-${cardId}`}
+                      className="rounded-xl border border-[#EF4444]/50 bg-[#1A1111] px-4 py-3 text-center space-y-3">
+                      <p id={`rede-${cardId}`} className="text-sm font-bold text-white">Tem a certeza? Isto muda a viagem no sistema</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button type="button" onClick={() => setRedeConfirmar(false)}
+                          className="h-11 rounded-lg border border-[#3A3A3A] font-mono text-xs font-bold text-[#D0D0D0]">
+                          Cancelar
+                        </button>
+                        <button type="button" onClick={() => { setRedeConfirmar(false); setRedeAberta(true); }}
+                          className="h-11 rounded-lg bg-[#EF4444] font-mono text-xs font-bold text-white">
+                          Sim, mostrar a barra
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center">
+                      <button type="button" data-testid="talixo-rede-abrir" onClick={() => setRedeConfirmar(true)}
+                        className="font-mono text-[11px] text-[#9A9A9A] underline underline-offset-2 px-2 py-1">
+                        A sincronização falhou?
+                      </button>
+                    </div>
+                  )}
+                </>
               ) : (
                 <>
                 {talixo && mode === "admin" && !isDone && (
@@ -1155,7 +1179,7 @@ export default function DriverTripCard({
       </AnimatePresence>
 
       {/* Talixo (motorista): ecrã de paragem */}
-      {paragem && cartaoLaranja && <ParagemTalixo onEntendi={entendiParagem} />}
+      {paragem && comParagem && <ParagemTalixo onEntendi={entendiParagem} />}
 
       {/* No-Show Modal */}
       <NoShowModal

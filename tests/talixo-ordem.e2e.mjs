@@ -1,4 +1,4 @@
-// Testes no telemóvel de 14/12: viagens da Talixo (faixa, sem barra de passos), ordem pela hora que vale e
+// Testes no telemóvel de 14/12: viagens da Talixo (cartão laranja, «INICIE NA APP TALIXO», sem barra de passos), ordem pela hora que vale e
 // totais de Sedan/MPV no Plano do Dia. Antes: npm run build. Correr: node --test tests/talixo-ordem.e2e.mjs
 // Arranca o «next start» na porta 3112; os pedidos ao Apps Script são interceptados no browser.
 // Nada chega ao HUB-Central verdadeiro. Dados todos inventados. Capturas (opcional): TALIXO_CAPTURAS=pasta
@@ -118,6 +118,25 @@ async function esconderFixos(page) {
   });
 }
 
+/** O aviso «INICIE NA APP TALIXO»: letras do tamanho da hora ou maiores, largura toda do cartão, sem botão nem link. */
+async function verificarAviso(cartao) {
+  const aviso = cartao.getByTestId("aviso-talixo");
+  assert.equal(await aviso.count(), 1);
+  const m = await aviso.evaluate((el) => {
+    const c = el.closest("[data-talixo]");
+    const p = el.querySelector("p");
+    return { texto: el.innerText.replace(/\s+/g, " ").trim(), letra: parseFloat(getComputedStyle(p).fontSize), cor: getComputedStyle(p).color,
+      fundo: getComputedStyle(el).backgroundColor, largura: el.getBoundingClientRect().width, larguraCartao: c.getBoundingClientRect().width,
+      botoes: el.querySelectorAll("a, button").length };
+  });
+  assert.equal(m.texto, "INICIE NA APP TALIXO");
+  assert.ok(m.letra >= 24, `letras do tamanho da hora ou maiores (${m.letra}px)`);
+  assert.equal(m.cor, "rgb(10, 10, 10)");
+  assert.equal(m.fundo, "rgb(204, 255, 0)");
+  assert.ok(m.largura >= m.larguraCartao - 12, `largura toda do cartão (${m.largura} de ${m.larguraCartao})`);
+  assert.equal(m.botoes, 0);
+}
+
 /** Captura do cartão inteiro, sem o cabeçalho fixo da página por cima. */
 async function capturarCartao(page, cartao, path) {
   await page.waitForTimeout(600); // o cartão acaba de abrir
@@ -179,9 +198,7 @@ for (const [nomeMotor, motor] of MOTORES) {
       assert.ok(outrosFundos.length >= 3 && outrosFundos.every((c) => c !== "rgb(255, 122, 0)"), "só o cartão da Talixo é laranja");
 
       // 3 · só o aviso, sem botão nem link para a app
-      const faixa = page.getByTestId("faixa-talixo");
-      assert.equal((await faixa.innerText()).replace(/\s+/g, " ").trim(), "Faça esta viagem na app da Talixo");
-      assert.equal(await faixa.locator("a, button").count(), 0);
+      await verificarAviso(cartaoTalixo);
       assert.ok(!/abrir app/i.test(await cartaoTalixo.innerText()));
 
       // a operadora só aparece no cartão da Talixo (exceção pedida pelo Junior)
@@ -231,8 +248,10 @@ for (const [nomeMotor, motor] of MOTORES) {
 
       // tocar na zona onde estava a barra: vibra e o ecrã de paragem volta
       const antes = await page.evaluate(() => window.__vibracoes);
-      await page.getByTestId("zona-passos-talixo").evaluate((el) => el.scrollIntoView({ block: "center" }));
-      await page.getByTestId("zona-passos-talixo").click();
+      const zona = cartaoTalixo.locator("[data-testid='aviso-talixo'][data-zona='1']");
+      assert.equal(await cartaoTalixo.getByTestId("aviso-talixo").count(), 1, "um só aviso com o cartão aberto (no lugar da barra)");
+      await zona.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await zona.click();
       await paragem.waitFor({ timeout: 5_000 });
       assert.equal(await page.evaluate(() => window.__vibracoes), antes + 1, "vibrou");
       const eb = await entendi.boundingBox();
@@ -325,24 +344,44 @@ for (const [nomeMotor, motor] of MOTORES) {
       // «mudou»: o voo atrasado e a Talixo (hora nova da Talixo); as recolhas não
       assert.equal(await page.getByTestId("hora-mudou").count(), 2);
 
-      // Talixo no gestor: brilho, sem a faixa nem o laranja do motorista
-      assert.equal(await page.locator("[data-talixo='1']").count(), 1);
-      assert.equal(await page.getByTestId("faixa-talixo").count(), 0);
-      assert.equal(await page.getByTestId("talixo-titulo").count(), 0);
-      assert.notEqual(await page.locator("[data-talixo='1']").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(255, 122, 0)");
+      // Talixo no gestor: o cartão inteiro laranja como no motorista, «TALIXO» no topo e o aviso
+      const cartao = page.locator("[data-talixo='1']");
+      assert.equal(await cartao.count(), 1);
+      assert.equal(await cartao.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(255, 122, 0)");
+      assert.equal((await cartao.getByTestId("talixo-titulo").innerText()).trim(), "TALIXO");
+      await verificarAviso(cartao);
+      const outros = await page.evaluate(() => [...document.querySelectorAll(".rounded-2xl.border-l-4:not([data-talixo])")].map((el) => getComputedStyle(el).backgroundColor));
+      assert.ok(outros.length >= 3 && outros.every((c) => c !== "rgb(255, 122, 0)"), "só o cartão da Talixo é laranja");
       if (CAPTURAS && nomeMotor === "chromium") {
         await page.screenshot({ path: `${CAPTURAS}/plano-do-dia-topo.png` });
         await esconderFixos(page);
         await page.screenshot({ path: `${CAPTURAS}/plano-do-dia-lista.png`, fullPage: true });
       }
 
-      // rede de segurança: o gestor abre a Talixo e tem a barra, com o aviso
-      const cartao = page.locator("[data-talixo='1']");
+      // rede de segurança: escondida. Aberto o cartão, só o aviso e «A sincronização falhou?»
       await abrirCartao(cartao);
-      await cartao.getByTestId("talixo-rede-seguranca").waitFor({ timeout: 10_000 });
+      await cartao.getByTestId("talixo-rede-abrir").waitFor({ timeout: 10_000 });
       assert.equal(await page.getByTestId("paragem-talixo").count(), 0, "o gestor não tem ecrã de paragem");
-      await cartao.getByText("Arraste ao sair para o cliente").waitFor();
+      assert.equal(await cartao.getByTestId("aviso-talixo").count(), 1);
+      assert.ok(!/Arraste/.test(await cartao.innerText()), "sem barra à vista");
       if (CAPTURAS && nomeMotor === "chromium") await capturarCartao(page, cartao, `${CAPTURAS}/plano-do-dia-talixo-aberto.png`);
+      // «A sincronização falhou?» → confirmação; Cancelar → nada
+      await cartao.getByTestId("talixo-rede-abrir").click();
+      const confirmar = cartao.getByTestId("talixo-rede-confirmar");
+      assert.ok((await confirmar.innerText()).includes("Tem a certeza? Isto muda a viagem no sistema"));
+      if (CAPTURAS && nomeMotor === "chromium") await capturarCartao(page, cartao, `${CAPTURAS}/plano-do-dia-talixo-confirmar.png`);
+      await confirmar.getByRole("button", { name: "Cancelar" }).click();
+      assert.ok(!/Arraste/.test(await cartao.innerText()), "cancelado: continua sem barra");
+      // …e só depois de confirmar aparece a barra, com a nota
+      await cartao.getByTestId("talixo-rede-abrir").click();
+      await cartao.getByTestId("talixo-rede-confirmar").getByRole("button", { name: "Sim, mostrar a barra" }).click();
+      await cartao.getByTestId("talixo-rede-seguranca").waitFor({ timeout: 10_000 });
+      await cartao.getByText("Arraste ao sair para o cliente").waitFor();
+      // fechar e voltar a abrir: a barra volta a ficar escondida
+      await abrirCartao(cartao);
+      await abrirCartao(cartao);
+      await cartao.getByTestId("talixo-rede-abrir").waitFor({ timeout: 10_000 });
+      assert.ok(!/Arraste/.test(await cartao.innerText()), "volta a esconder-se");
 
       // o voo volta à hora: ao actualizar, a viagem volta para o início
       atrasado = false;
