@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { Hourglass, X, CircleHelp, Link as IconeLink, TriangleAlert, Phone, CircleCheck, Euro, FileText, ChevronUp, ChevronDown, CircleX, ClipboardList, Siren, BellOff, AlarmClock, Ban, Flag } from "lucide-react";
+import Icone from "@/components/shared/Icone";
 import type { HubViagem } from "@/lib/trips";
 import { HUB_CENTRAL_URL, cleanHora } from "@/lib/trips";
 import { crachaParam } from "@/lib/cracha";
@@ -86,7 +88,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
       if (!res.ok || (data && data.success === false)) {
         setErro(String(data?.message || data?.error || `Erro ${res.status}`));
       } else {
-        setAviso(action === "esperaContacto" ? "✅ Contacto registado" : valor === "SIM" ? "💶 Espera paga registada" : "🚫 Recusa registada");
+        setAviso(action === "esperaContacto" ? "Contacto registado" : valor === "SIM" ? "Espera paga registada" : "Recusa registada");
         onRefresh?.();
       }
     } catch {
@@ -141,25 +143,25 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
             {/* Cabeçalho */}
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-white">⏳ Espera</h3>
+                <h3 className="text-base font-bold text-white flex items-center gap-1.5"><Icone de={Hourglass} /> Espera</h3>
                 <p className="text-xs text-texto-2 truncate">
                   {viagem.client}{viagem.pickupTime ? ` · ${cleanHora(viagem.pickupTime)}` : ""}
                 </p>
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label="Fechar"
-                className="text-texto-2 hover:text-white transition-colors text-lg leading-none">✕</button>
+                className="text-texto-2 hover:text-white transition-colors p-1"><Icone de={X} tamanho={18} /></button>
             </div>
 
             <div className="bg-black/40 border border-[#2A2A2A] rounded-lg px-3 py-2.5 space-y-1 text-xs">
               <p className="text-white">
-                ⏳ em espera desde <span className="font-bold">{info.desde || "—"}</span>
+                <Icone de={Hourglass} /> em espera desde <span className="font-bold">{info.desde || "—"}</span>
                 {info.incluidaAte && <> · incluída até <span className="font-bold">{info.incluidaAte}</span></>}
                 {minutos !== null && (
                   <span className="text-texto-2"> · {minutos} min{info.terminado ? " (fechada)" : ""}</span>
                 )}
               </p>
               <p className="text-zinc-300">
-                ❓ perguntado ×{info.perguntas}
+                <Icone de={CircleHelp} /> perguntado ×{info.perguntas}
                 {info.ultimaPergunta && <span className="text-texto-2"> (última {info.ultimaPergunta})</span>}
               </p>
             </div>
@@ -177,7 +179,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
             {/* Link de pagamento — SÓ gestão */}
             {!isDriver && info.link && (
               <div className="flex items-center justify-between gap-2 bg-[#D4A017]/10 border border-[#D4A017]/30 rounded-lg px-3 py-2">
-                <span className="text-xs text-[#D4A017] font-bold truncate">🔗 Link enviado</span>
+                <span className="text-xs text-[#D4A017] font-bold truncate inline-flex items-center gap-1"><Icone de={IconeLink} /> Link enviado</span>
                 <button type="button" onClick={copiarLink}
                   className="text-[11px] bg-[#D4A017]/20 text-[#D4A017] px-2.5 py-1 rounded hover:bg-[#D4A017]/30 transition-colors flex-shrink-0">
                   {copiado ? "Copiado!" : "Copiar"}
@@ -186,7 +188,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
             )}
             {!isDriver && !info.link && info.semLink && (
               <p className="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">
-                ⚠️ sem provedor de pagamento — enviar MB WAY/transferência à mão
+                <Icone de={TriangleAlert} /> sem provedor de pagamento — enviar MB WAY/transferência à mão
               </p>
             )}
 
@@ -194,7 +196,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
             {telefone ? (
               <a href={`tel:+${telefone}`}
                 className="w-full h-12 rounded-xl bg-[#1A1A1A] border border-[#2A2A2A] text-sm text-[#E5E5E5] hover:border-[#D4A017]/40 active:bg-[#2A2A2A] transition-colors flex items-center justify-center gap-2">
-                📞 Ligar ao cliente · +{telefone}
+                <Icone de={Phone} /> Ligar ao cliente · +{telefone}
               </a>
             ) : (
               <p className="text-xs text-texto-2 text-center">Cliente sem número de telefone</p>
@@ -207,7 +209,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
                 className="w-full h-12 rounded-xl bg-[#22C55E]/10 border border-[#22C55E]/40 text-txt-verde text-sm font-bold hover:bg-[#22C55E]/25 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
                 {busy === "esperaContacto:SIM"
                   ? <><span className="w-4 h-4 border-2 border-[#22C55E]/30 border-t-[#22C55E] rounded-full animate-spin" />A registar…</>
-                  : "✅ Cliente contactado"}
+                  : <><Icone de={CircleCheck} /> Cliente contactado</>}
               </button>
             )}
 
@@ -221,7 +223,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
                     className="h-12 rounded-xl bg-[#D4A017]/20 border border-[#D4A017]/50 text-[#D4A017] text-sm font-bold hover:bg-[#D4A017]/30 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
                     {busy === "esperaPaga:SIM"
                       ? <span className="w-4 h-4 border-2 border-[#D4A017]/30 border-t-[#D4A017] rounded-full animate-spin" />
-                      : "💶 SIM"}
+                      : <><Icone de={Euro} /> SIM</>}
                   </button>
                   <button type="button" disabled={!!busy}
                     onClick={() => chamar("esperaPaga", "NAO")}
@@ -235,15 +237,15 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
             )}
 
             {!isDriver && erro && <p className="text-xs text-txt-vermelho">{erro}</p>}
-            {!isDriver && aviso && <p className="text-xs text-txt-verde">{aviso}</p>}
+            {!isDriver && aviso && <p className="text-xs text-txt-verde flex items-center gap-1"><Icone de={CircleCheck} />{aviso}</p>}
 
             {/* Guião da chamada — SÓ gestão, colapsado por defeito */}
             {!isDriver && (
               <div className="border border-[#2A2A2A] rounded-lg">
                 <button type="button" onClick={() => setGuiaoOpen((v) => !v)}
                   className="w-full flex items-center justify-between px-3 py-2 text-xs text-zinc-300 hover:text-white transition-colors">
-                  <span>📄 Guião da chamada</span>
-                  <span className="text-texto-2">{guiaoOpen ? "▲" : "▼"}</span>
+                  <span className="inline-flex items-center gap-1.5"><Icone de={FileText} /> Guião da chamada</span>
+                  <span className="text-texto-2"><Icone de={guiaoOpen ? ChevronUp : ChevronDown} /></span>
                 </button>
                 {guiaoOpen && (
                   <p className="px-3 pb-3 text-xs text-texto-2 leading-relaxed font-sans">{GUIAO}</p>
@@ -271,23 +273,23 @@ function EventoPill({ ev, semOperadora = false }: { ev: EsperaEvento; semOperado
   switch (ev.kind) {
     case "resposta":
       return ev.sim
-        ? <span className={PILL_SIM}>✅ SIM {ev.hora}</span>
-        : <span className={PILL_NAO}>❌ NÃO {ev.hora}</span>;
+        ? <span className={PILL_SIM}><Icone de={CircleCheck} className="mr-1" />SIM {ev.hora}</span>
+        : <span className={PILL_NAO}><Icone de={CircleX} className="mr-1" />NÃO {ev.hora}</span>;
     case "regra":
       return semOperadora
-        ? <span className={PILL_SYS}>📋 regra {ev.hora}</span>
-        : <span className={PILL_SYS}>📋 regra {nomeOperadora(ev.operadora)} {ev.hora}</span>;
-    case "equipa":    return <span className={PILL_SYS}>🚨 equipa avisada {ev.hora}</span>;
-    case "mudo":      return <span className={PILL_SYS}>🔇 motorista sem resposta {ev.hora}</span>;
-    case "ligar":     return <span className={PILL_SYS}>📞 ligar 75&apos; {ev.hora}</span>;
-    case "limite":    return <span className={PILL_SYS}>⏰ limite 90&apos; {ev.hora}</span>;
-    case "paga":      return <span className={PILL_PAGA}>💶 espera paga {ev.hora}</span>;
-    case "recusou":   return <span className={PILL_SYS}>🚫 recusou {ev.hora}</span>;
-    case "libertado": return <span className={PILL_SYS}>🏳️ libertado (no-show) {ev.hora}</span>;
+        ? <span className={PILL_SYS}><Icone de={ClipboardList} className="mr-1" />regra {ev.hora}</span>
+        : <span className={PILL_SYS}><Icone de={ClipboardList} className="mr-1" />regra {nomeOperadora(ev.operadora)} {ev.hora}</span>;
+    case "equipa":    return <span className={PILL_SYS}><Icone de={Siren} className="mr-1" />equipa avisada {ev.hora}</span>;
+    case "mudo":      return <span className={PILL_SYS}><Icone de={BellOff} className="mr-1" />motorista sem resposta {ev.hora}</span>;
+    case "ligar":     return <span className={PILL_SYS}><Icone de={Phone} className="mr-1" />ligar 75&apos; {ev.hora}</span>;
+    case "limite":    return <span className={PILL_SYS}><Icone de={AlarmClock} className="mr-1" />limite 90&apos; {ev.hora}</span>;
+    case "paga":      return <span className={PILL_PAGA}><Icone de={Euro} className="mr-1" />espera paga {ev.hora}</span>;
+    case "recusou":   return <span className={PILL_SYS}><Icone de={Ban} className="mr-1" />recusou {ev.hora}</span>;
+    case "libertado": return <span className={PILL_SYS}><Icone de={Flag} className="mr-1" />libertado (no-show) {ev.hora}</span>;
     case "fim":
       return (
         <span className={PILL_SYS}>
-          🏁 fim {ev.hora}
+          <Icone de={Flag} className="mr-1" />fim {ev.hora}
           {ev.extraMin !== null && ` · extra ${ev.extraMin} min`}
           {ev.valor && ` · ${ev.valor}`}
         </span>

@@ -2,6 +2,8 @@
 
 import React, { useState, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
+import { Phone, MessageCircle, Mail, MapPin, Plane, Ban, X, Camera, NotebookPen, type LucideIcon } from "lucide-react";
+import Icone from "@/components/shared/Icone";
 import { ehHubCentral } from "@/lib/auth";
 import { comCracha } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
@@ -20,7 +22,7 @@ interface ProofSlot {
   key: ProofKey;
   label: string;
   hint: string;
-  icon: string;
+  icon: LucideIcon;
   accept: string;
   photos: ProofPhoto[];
 }
@@ -42,11 +44,11 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB
 
 // Sem `capture`: o browser deixa escolher câmara OU galeria em cada slot.
 const INITIAL_SLOTS: () => ProofSlot[] = () => [
-  { key: "calls",          icon: "📞", label: "Chamadas",          hint: "print do registo de chamadas ao cliente",             accept: "image/*", photos: [] },
-  { key: "whatsapp",       icon: "💬", label: "WhatsApp",          hint: "prints das tentativas no WhatsApp",                   accept: "image/*", photos: [] },
-  { key: "sms",            icon: "✉️", label: "SMS",               hint: "print do SMS enviado",                                accept: "image/*", photos: [] },
-  { key: "location",       icon: "📍", label: "Presença no local", hint: "foto no ponto de recolha (placa com nome visível)",   accept: "image/*", photos: [] },
-  { key: "flight_arrival", icon: "✈️", label: "Horário do voo",    hint: "print da chegada do voo",                             accept: "image/*", photos: [] },
+  { key: "calls",          icon: Phone, label: "Chamadas",          hint: "print do registo de chamadas ao cliente",             accept: "image/*", photos: [] },
+  { key: "whatsapp",       icon: MessageCircle, label: "WhatsApp",          hint: "prints das tentativas no WhatsApp",                   accept: "image/*", photos: [] },
+  { key: "sms",            icon: Mail, label: "SMS",               hint: "print do SMS enviado",                                accept: "image/*", photos: [] },
+  { key: "location",       icon: MapPin, label: "Presença no local", hint: "foto no ponto de recolha (placa com nome visível)",   accept: "image/*", photos: [] },
+  { key: "flight_arrival", icon: Plane, label: "Horário do voo",    hint: "print da chegada do voo",                             accept: "image/*", photos: [] },
 ];
 
 /* ─── File to base64 ─── */
@@ -274,10 +276,10 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
         <div className="sticky top-0 z-10 bg-[#0A0A0A] border-b border-[#2A2A2A] px-5 py-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-txt-vermelho font-mono">🚫 Registar ausência do cliente</h2>
+              <h2 className="text-base font-bold text-txt-vermelho font-mono flex items-center gap-1.5"><Icone de={Ban} /> Registar ausência do cliente</h2>
               <p className="text-xs text-texto-2 mt-0.5">{clientName}</p>
             </div>
-            <button type="button" onClick={onClose} className="text-texto-2 hover:text-white text-xl leading-none px-2">✕</button>
+            <button type="button" onClick={onClose} aria-label="Fechar" className="text-texto-2 hover:text-white px-2"><Icone de={X} tamanho={18} /></button>
           </div>
           <p className="text-xs text-[#D0D0D0] mt-2">Envie as seguintes provas:</p>
         </div>
@@ -288,7 +290,7 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
             <div key={slot.key} className="bg-[#1A1A1A] border border-[#2A2A2A] rounded-xl p-3">
               <div className="flex items-center justify-between mb-0.5">
                 <p className="text-xs font-mono text-[#D0D0D0]">
-                  <span className="mr-1">{slot.icon}</span> <span className="font-bold">{slot.label}</span>
+                  <Icone de={slot.icon} className="mr-1" /> <span className="font-bold">{slot.label}</span>
                 </p>
                 {slot.photos.length > 0 && (
                   <span className="text-[10px] font-mono font-bold text-txt-vermelho">
@@ -313,8 +315,9 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
                         type="button"
                         onClick={() => removePhoto(i, j)}
                         className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[#EF4444] text-white text-xs flex items-center justify-center font-bold"
+                        aria-label="Tirar esta foto"
                       >
-                        ✕
+                        <Icone de={X} />
                       </button>
                     </div>
                   ))}
@@ -324,8 +327,8 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
               {/* Tocar outra vez ACRESCENTA — o input `multiple` deixa
                   escolher várias da fototeca de uma só vez */}
               <label className="flex items-center justify-center h-12 border border-dashed border-[#2A2A2A] rounded-lg cursor-pointer hover:border-[#EF4444]/30 transition-colors">
-                <span className="text-xs text-texto-2">
-                  {slot.photos.length > 0 ? "📷 Acrescentar mais fotos" : "📷 Câmara ou galeria (podes escolher várias)"}
+                <span className="text-xs text-texto-2 inline-flex items-center gap-1.5">
+                  <Icone de={Camera} />{slot.photos.length > 0 ? "Acrescentar mais fotos" : "Câmara ou galeria (podes escolher várias)"}
                 </span>
                 <input
                   ref={(el) => { fileRefs.current[i] = el; }}
@@ -341,7 +344,7 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
 
           {/* O que aconteceu — a defesa do motorista, obrigatória */}
           <div className="bg-[#1A1A1A] border border-[#2A2A2A] rounded-xl p-3">
-            <p className="text-xs font-mono text-[#D0D0D0] mb-0.5">📝 <span className="font-bold">O que aconteceu?</span> <span className="text-txt-vermelho">*</span></p>
+            <p className="text-xs font-mono text-[#D0D0D0] mb-0.5"><Icone de={NotebookPen} /> <span className="font-bold">O que aconteceu?</span> <span className="text-txt-vermelho">*</span></p>
             <p className="text-[10px] text-texto-2 mb-2">a tua defesa — conta a história completa, com horas</p>
             <textarea
               value={notes}

@@ -84,6 +84,8 @@ export interface FlightState {
   cancelled: boolean;
   noData: boolean;     // no dep/arr times at all
   statusText: string;  // operational message for driver
+  /** Ícone a mostrar antes do statusText (lucide no componente; sem emojis no texto) */
+  statusIcone?: 'cancelado' | 'aterrou';
 }
 
 const CLR_GREY    = '#6B7280';
@@ -111,11 +113,11 @@ export function computeFlightState(
 ): FlightState {
   const st = norm(statusVoo);
   if (st === 'CANCELADO' || st === 'CANCELLED' || st === 'CANCELED') {
-    return { progress: 0, color: CLR_RED, pulse: false, cancelled: true, noData: false, statusText: '❌ Voo cancelado' };
+    return { progress: 0, color: CLR_RED, pulse: false, cancelled: true, noData: false, statusText: 'Voo cancelado', statusIcone: 'cancelado' };
   }
   if (st === 'ATERRISADO' || st === 'LANDED') {
     const arr = arrTime || etaChegada || pickupTime;
-    return { progress: 100, color: CLR_GREEN, pulse: false, cancelled: false, noData: false, statusText: `✅ Aterrisou às ${arr}` };
+    return { progress: 100, color: CLR_GREEN, pulse: false, cancelled: false, noData: false, statusText: `Aterrisou às ${arr}`, statusIcone: 'aterrou' };
   }
   const bestArrTime = arrTime || etaChegada || '';
   const hasRealDep = !!depTime && depTime.trim() !== '';

@@ -65,6 +65,7 @@ interface DiaStats {
   chegadas: number;
   recolhas: number;
   tours: number;
+  restaurante: number;
   semMotorista: number;
   totalPay: number;
   /** Totais por categoria do carro (Sedan inclui as viagens sem categoria conhecida — o backend dá-as como Sedan) */
@@ -387,20 +388,25 @@ export function useTripsStore(): TripsStore {
   }, [diaPlanoList]);
 
   // ──────────────────────────────────────────────
-  // Computed: Dia Stats (active only)
+  // Computed: Dia Stats — números FIXOS do dia (14/12/2026): contam todas as
+  // viagens do dia (por fazer, em curso, concluídas e no-shows), menos as
+  // canceladas. Só mudam se entrar uma viagem, se uma for cancelada ou se
+  // mudar o dia — concluir uma viagem já não os faz descer.
   // ──────────────────────────────────────────────
   const diaStats = useMemo<DiaStats>(() => {
     const stats: DiaStats = {
-      total: diaActiveList.length,
+      total: diaPlanoList.length,
       chegadas: 0,
       recolhas: 0,
       tours: 0,
+      restaurante: 0,
       semMotorista: 0,
       totalPay: 0,
-      categorias: contarCategorias(diaActiveList),
+      categorias: contarCategorias(diaPlanoList),
     };
 
-    for (const v of diaActiveList) {
+    for (const v of diaPlanoList) {
+      if ((v.type || "").toUpperCase().includes("RESTAURANTE")) stats.restaurante++;
       const tipo = grupoTipo(detectTipo(v.origin || "", v.flight || "", v.type, v.tipoViagem));
       if (tipo === "CHEGADA") stats.chegadas++;
       else if (tipo === "RECOLHA") stats.recolhas++;
@@ -412,7 +418,7 @@ export function useTripsStore(): TripsStore {
     }
 
     return stats;
-  }, [diaActiveList]);
+  }, [diaPlanoList]);
 
   // ──────────────────────────────────────────────
   // Computed: Dia Pay Summary

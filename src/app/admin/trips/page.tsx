@@ -34,19 +34,23 @@ import {
   getSourceLabel,
 } from "@/lib/trips";
 import { validateLogin, getSession } from "@/lib/auth";
+import PastilhaTopo from "@/components/admin/PastilhaTopo";
+import { ChartColumn, PlaneLanding, Hotel, Map as IconeMapa, UtensilsCrossed, Car, Van, Briefcase, Gem, CircleHelp, CalendarDays, Flag, CircleX, Settings, Users, RotateCcw, Ban, Paperclip, Zap, Plane, Check, X, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import Icone from "@/components/shared/Icone";
 import ChangePasswordModal from "@/components/shared/ChangePasswordModal";
 
 /* ================================================================== */
 /*  TAB DEFINITIONS                                                    */
 /* ================================================================== */
 
-const TABS: { key: TabType; icon: string; label: string; mobileLabel: string }[] = [
-  { key: "dia",       icon: "\u{1F5D3}",  label: "Dia Completo",  mobileLabel: "Hoje" },
-  { key: "chegadas",  icon: "\u25BC",      label: "Chegadas",      mobileLabel: "Chegadas" },
-  { key: "recolhas",  icon: "\u25B2",      label: "Recolhas",      mobileLabel: "Recolhas" },
-  { key: "past",      icon: "\u{1F3C1}",  label: "Passadas",      mobileLabel: "Past" },
-  { key: "cancelled", icon: "\u2715",      label: "Canceladas",    mobileLabel: "Cancelled" },
-  { key: "restaurantes", icon: "\u{1F37D}\uFE0F", label: "Restaurantes", mobileLabel: "Rest" },
+// Ícones de traço (lucide) — os mesmos das pastilhas do topo (14/12/2026)
+const TABS: { key: TabType; icon: LucideIcon; label: string; mobileLabel: string }[] = [
+  { key: "dia",       icon: CalendarDays,    label: "Dia Completo",  mobileLabel: "Hoje" },
+  { key: "chegadas",  icon: PlaneLanding,    label: "Chegadas",      mobileLabel: "Chegadas" },
+  { key: "recolhas",  icon: Hotel,           label: "Recolhas",      mobileLabel: "Recolhas" },
+  { key: "past",      icon: Flag,            label: "Passadas",      mobileLabel: "Past" },
+  { key: "cancelled", icon: CircleX,         label: "Canceladas",    mobileLabel: "Cancelled" },
+  { key: "restaurantes", icon: UtensilsCrossed, label: "Restaurantes", mobileLabel: "Rest" },
 ];
 
 /* ================================================================== */
@@ -82,6 +86,29 @@ export default function TripsPage() {
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const [adminName, setAdminName] = useState("");
   const [filtroTipo, setFiltroTipo] = useState("TODOS");
+
+  // ── Pastilhas do topo do Plano do Dia (14/12/2026) ──
+  // Os números são os FIXOS do dia (diaStats: todas menos canceladas); a lista de baixo filtra como antes
+  const nRestaurante = store.diaStats.restaurante;
+  const pastilhasTipo = [
+    { key: "TODOS", nome: "Total", Icone: ChartColumn, n: store.diaStats.total, cor: "text-white" },
+    { key: "CHEGADA", nome: "Chegadas", Icone: PlaneLanding, n: store.diaStats.chegadas, cor: "text-txt-areia" },
+    { key: "RECOLHA", nome: "Recolhas", Icone: Hotel, n: store.diaStats.recolhas, cor: "text-txt-ardosia" },
+    { key: "TOUR", nome: "Tours", Icone: IconeMapa, n: store.diaStats.tours, cor: "text-txt-cobre" },
+    { key: "RESTAURANTE", nome: "Restaurante", Icone: UtensilsCrossed, n: nRestaurante, cor: "text-txt-lilas" },
+  ];
+  const pastilhasCategoria = [
+    { key: "Sedan", nome: "Sedan", Icone: Car, n: store.diaStats.categorias.Sedan },
+    { key: "MPV", nome: "MPV", Icone: Van, n: store.diaStats.categorias.MPV },
+    { key: "Business", nome: "Business", Icone: Briefcase, n: store.diaStats.categorias.Business },
+    { key: "Luxo", nome: "Luxo", Icone: Gem, n: store.diaStats.categorias.Luxo },
+    { key: "Sem categoria", nome: "Sem categoria", Icone: CircleHelp, n: store.diaStats.categorias.semCategoria },
+  ];
+  // O filtro escolhido ficou a 0 (a pastilha escondeu-se): volta ao total
+  const nDoFiltro = pastilhasTipo.find((c) => c.key === filtroTipo)?.n ?? 0;
+  useEffect(() => {
+    if (filtroTipo !== "TODOS" && nDoFiltro === 0) setFiltroTipo("TODOS");
+  }, [filtroTipo, nDoFiltro]);
 
   // ── Auth guard ──
   useEffect(() => {
@@ -288,10 +315,10 @@ export default function TripsPage() {
         <div className="flex items-center gap-3">
           {/* Badges */}
           <span className="hidden sm:inline-flex items-center gap-1 bg-[#D4A847]/10 text-txt-areia text-xs font-bold px-2 py-0.5 rounded-full">
-            <span className="text-[10px]">{"\u25BC"}</span> {store.counts.chegadas}
+            <Icone de={PlaneLanding} /> {store.counts.chegadas}
           </span>
           <span className="hidden sm:inline-flex items-center gap-1 bg-[#8B9DAF]/10 text-txt-ardosia text-xs font-bold px-2 py-0.5 rounded-full">
-            <span className="text-[10px]">{"\u25B2"}</span> {store.counts.recolhas}
+            <Icone de={Hotel} /> {store.counts.recolhas}
           </span>
           {/* Last sync + dot silencioso */}
           <span className="text-xs text-texto-2 tabular-nums font-mono flex items-center gap-1.5">
@@ -303,8 +330,8 @@ export default function TripsPage() {
             )}
             {store.lastSyncTime ? `Sync: ${store.lastSyncTime}` : "Sync: --:--:--"}
           </span>
-          <button onClick={() => setChangePwdOpen(true)} title="Alterar senha" className="text-texto-2 hover:text-[#D4A017] transition-colors">
-            ⚙️
+          <button onClick={() => setChangePwdOpen(true)} title="Alterar senha" aria-label="Alterar senha" className="text-texto-2 hover:text-[#D4A017] transition-colors p-1">
+            <Icone de={Settings} tamanho={18} />
           </button>
         </div>
       </header>
@@ -323,8 +350,8 @@ export default function TripsPage() {
                   : "text-texto-2"
               }`}
             >
-              <span>
-                {tab.icon} {tab.label}
+              <span className="inline-flex items-center gap-2">
+                <Icone de={tab.icon} /> {tab.label}
               </span>
               <span
                 className={`text-xs px-1.5 py-0.5 rounded-full ${
@@ -340,7 +367,7 @@ export default function TripsPage() {
           {/* Partners link */}
           <a href="/admin/partners"
             className="w-full text-left px-4 py-3 font-mono text-sm text-texto-2 hover:bg-hub-black-elevated hover:text-[#F0D030] transition-all flex items-center gap-2 border-t border-[#2A2A2A] mt-1">
-            👥 Parceiros
+            <Icone de={Users} /> Parceiros
           </a>
         </nav>
 
@@ -385,8 +412,9 @@ export default function TripsPage() {
               onClick={store.toggleViagensConfig}
               className="text-texto-2 hover:text-hub-gold transition-colors"
               title="Configurar URL"
+              aria-label="Configurar URL"
             >
-              {"\u2699\uFE0F"}
+              <Icone de={Settings} />
             </button>
           </div>
           {store.showViagensCfg && (
@@ -427,46 +455,35 @@ export default function TripsPage() {
         {/* ── DIA TAB ── */}
         {store.currentTab === "dia" && (
           <div className="px-4 sm:px-6 space-y-3">
-            {/* Type filter badges (clickable) */}
+            {/* Pastilhas do topo (14/12/2026): ícones de traço (lucide-react) na cor do texto, dica com o nome.
+                As que dão 0 ficam escondidas (o total fica sempre). Os totais por categoria do carro contam as
+                mesmas viagens que os outros (as que estão por fazer); esta página é só do papel admin. */}
             <div className="flex gap-2 flex-wrap">
-              {[
-                { key: "TODOS", label: `📊 ${store.diaStats.total}`, cor: "text-white" },
-                { key: "CHEGADA", label: `✈️ ${store.diaStats.chegadas}`, cor: "text-txt-areia" },
-                { key: "RECOLHA", label: `🏨 ${store.diaStats.recolhas}`, cor: "text-txt-ardosia" },
-                { key: "TOUR", label: `🗺️ ${store.diaStats.tours}`, cor: "text-txt-cobre" },
-                { key: "RESTAURANTE", label: `🍽️ ${store.diaActiveList.filter((v) => (v.type || "").toUpperCase().includes("RESTAURANTE")).length}`, cor: "text-txt-lilas" },
-              ].map((c) => (
-                <button
+              {pastilhasTipo.filter((c) => c.key === "TODOS" || c.n > 0).map((c) => (
+                <PastilhaTopo
                   key={c.key}
-                  type="button"
+                  nome={c.nome}
+                  Icone={c.Icone}
+                  texto={String(c.n)}
+                  testId={`filtro-tipo-${c.key}`}
+                  ativa={filtroTipo === c.key}
                   onClick={() => setFiltroTipo(c.key)}
                   className={`text-xs px-3 py-1.5 rounded-full border transition-all cursor-pointer font-mono font-bold ${
                     filtroTipo === c.key
-                      ? `border-hub-gold bg-hub-gold/20 ${c.cor}`
+                      ? `border-hub-gold bg-hub-gold/10 ${c.cor}`
                       : "border-zinc-700 bg-[#16213e]/50 text-texto-2 hover:border-zinc-500"
                   }`}
-                >
-                  {c.label}
-                </button>
+                />
               ))}
-              {/* Totais por categoria do carro (14/12/2026). Esta página é só do papel admin (aba «Admins»).
-                  Contam as mesmas viagens que os totais ao lado (as que estão por fazer). Business, Luxo e
-                  «sem categoria» só aparecem quando há alguma. */}
-              {[
-                { key: "Sedan", icone: "\u{1F697}", n: store.diaStats.categorias.Sedan, sempre: true },
-                { key: "MPV", icone: "\u{1F690}", n: store.diaStats.categorias.MPV, sempre: true },
-                { key: "Business", icone: "\u{1F4BC}", n: store.diaStats.categorias.Business, sempre: false },
-                { key: "Luxo", icone: "✨", n: store.diaStats.categorias.Luxo, sempre: false },
-                { key: "Sem categoria", icone: "?", n: store.diaStats.categorias.semCategoria, sempre: false },
-              ].filter((c) => c.sempre || c.n > 0).map((c) => (
-                <span
+              {pastilhasCategoria.filter((c) => c.n > 0).map((c) => (
+                <PastilhaTopo
                   key={c.key}
-                  data-testid={`total-categoria-${c.key}`}
-                  title={c.key === "Sedan" ? "Sedan — inclui as viagens sem categoria indicada" : c.key}
+                  nome={c.nome}
+                  Icone={c.Icone}
+                  texto={`${c.key} ${c.n}`}
+                  testId={`total-categoria-${c.key}`}
                   className="text-xs px-3 py-1.5 rounded-full border border-zinc-700 bg-[#141414] text-zinc-200 font-mono font-bold"
-                >
-                  <span aria-hidden>{c.icone}</span> {c.key} {c.n}
-                </span>
+                />
               ))}
             </div>
 
@@ -474,21 +491,21 @@ export default function TripsPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => shiftDate(-1)}
-                className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-3 py-1.5 rounded text-xs transition-colors"
+                className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-3 py-1.5 rounded text-xs transition-colors flex items-center"
               >
-                {"\u25C0"} Ontem
+                <span className="inline-flex items-center gap-1"><Icone de={ChevronLeft} /> Ontem</span>
               </button>
               <button
                 onClick={goToday}
-                className="bg-hub-gold/20 text-hub-gold px-3 py-1.5 rounded text-xs font-bold hover:bg-hub-gold/30 transition-colors"
+                className="bg-hub-gold/20 text-hub-gold px-3 py-1.5 rounded text-xs font-bold hover:bg-hub-gold/30 transition-colors flex items-center"
               >
-                {"\u{1F4C5}"} Hoje
+                <span className="inline-flex items-center gap-1.5"><Icone de={CalendarDays} /> Hoje</span>
               </button>
               <button
                 onClick={() => shiftDate(1)}
-                className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-3 py-1.5 rounded text-xs transition-colors"
+                className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-3 py-1.5 rounded text-xs transition-colors flex items-center"
               >
-                Amanhã ▶
+                <span className="inline-flex items-center gap-1">Amanhã <Icone de={ChevronRight} /></span>
               </button>
               <input
                 type="date"
@@ -561,7 +578,7 @@ export default function TripsPage() {
                     });
                 if (store.diaActiveList.length === 0 && store.diaDoneList.length === 0) return (
                   <div className="text-center py-16">
-                    <div className="text-4xl mb-3 opacity-30">{"\u{1F5D3}"}</div>
+                    <div className="mb-3 flex justify-center text-texto-2"><Icone de={CalendarDays} tamanho={32} /></div>
                     <p className="text-texto-2 text-sm">Nenhuma viagem para esta data</p>
                     {store.diaCanceladaList.length > 0 && (
                       <p className="text-texto-2 text-xs mt-1">{store.diaCanceladaList.length} cancelada(s) em «Canceladas»</p>
@@ -647,11 +664,11 @@ export default function TripsPage() {
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-txt-verde">CONCLUÍDA</span>
                       <button onClick={() => { setResetTrip(viagem); setResetPwd(""); setResetError(""); }}
                         className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-amber-400 hover:border-amber-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
-                        🔄 Reactivar
+                        <span className="inline-flex items-center gap-1"><Icone de={RotateCcw} /> Reactivar</span>
                       </button>
                       <button onClick={() => openCancelar(viagem, "noshow")}
                         className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-red-400 hover:border-red-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
-                        🚫 No-Show
+                        <span className="inline-flex items-center gap-1"><Icone de={Ban} /> No-Show</span>
                       </button>
                     </div>
                   );
@@ -691,16 +708,16 @@ export default function TripsPage() {
                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}1A`, color: corDeTexto(typeColor) }}>{tipo}</span>
                         <EsperaControl viagem={viagem} onRefresh={() => store.loadPastDate(store.pastDate)} variant="row" />
                         {cancelada && <SeloDesfecho desfecho="cancelada" />}
-                        {noShow && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-txt-vermelho">🚫 Cliente não compareceu</span>}
+                        {noShow && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-txt-vermelho inline-flex items-center gap-1"><Icone de={Ban} /> Cliente não compareceu</span>}
                         {isDone && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-txt-verde">CONCLUÍDA</span>}
                         <button onClick={() => { setResetTrip(viagem); setResetPwd(""); setResetError(""); }}
                           className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-amber-400 hover:border-amber-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
-                          🔄 Reactivar
+                          <span className="inline-flex items-center gap-1"><Icone de={RotateCcw} /> Reactivar</span>
                         </button>
                         {!noShow && !cancelada && (
                           <button onClick={() => openCancelar(viagem, "noshow")}
                             className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-red-400 hover:border-red-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
-                            🚫 No-Show
+                            <span className="inline-flex items-center gap-1"><Icone de={Ban} /> No-Show</span>
                           </button>
                         )}
                       </div>
@@ -713,7 +730,7 @@ export default function TripsPage() {
             {/* Empty state when no date selected and no done today */}
             {!store.pastDate && store.diaDoneList.length === 0 && (
               <div className="text-center py-10">
-                <div className="text-4xl mb-3 opacity-30">🏁</div>
+                <div className="mb-3 flex justify-center text-texto-2"><Icone de={Flag} tamanho={32} /></div>
                 <p className="text-texto-2 text-sm">Seleccione uma data para consultar viagens passadas</p>
               </div>
             )}
@@ -725,7 +742,7 @@ export default function TripsPage() {
           <div className="px-4 sm:px-6 space-y-2 pb-4">
             {store.diaCanceladaList.length === 0 && store.diaNoShowList.length === 0 ? (
               <div className="text-center py-16">
-                <div className="text-4xl mb-3 opacity-30">✕</div>
+                <div className="mb-3 flex justify-center text-texto-2"><Icone de={CircleX} tamanho={32} /></div>
                 <p className="text-texto-2 text-sm">Nenhuma viagem cancelada / no-show</p>
               </div>
             ) : (
@@ -778,7 +795,7 @@ export default function TripsPage() {
           <div className="px-4 sm:px-6 space-y-3 pb-4">
             {(store.currentList as TripService[]).length === 0 ? (
               <div className="text-center py-16">
-                <div className="text-4xl mb-3 opacity-30">⚡</div>
+                <div className="mb-3 flex justify-center text-texto-2"><Icone de={Zap} tamanho={32} /></div>
                 <p className="text-texto-2 text-sm">Nenhuma viagem activa</p>
               </div>
             ) : (
@@ -809,7 +826,7 @@ export default function TripsPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     {s.flightNumber && (
-                      <span className="text-[10px] text-texto-2 bg-zinc-800 px-2 py-0.5 rounded">✈ {s.flightNumber}</span>
+                      <span className="text-[10px] text-texto-2 bg-zinc-800 px-2 py-0.5 rounded inline-flex items-center gap-1"><Icone de={Plane} /> {s.flightNumber}</span>
                     )}
                     {s.assignedDriver && (
                       <span className="text-[10px] text-hub-gold bg-hub-gold/10 px-2 py-0.5 rounded">{s.assignedDriver}</span>
@@ -817,11 +834,11 @@ export default function TripsPage() {
                     <div className="ml-auto flex gap-1">
                       <button onClick={() => store.markDone(s.id)}
                         className="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded hover:bg-emerald-500/20 transition-colors">
-                        ✓ Done
+                        <span className="inline-flex items-center gap-1"><Icone de={Check} /> Done</span>
                       </button>
                       <button onClick={() => store.markCancelled(s.id)}
-                        className="text-[10px] bg-red-500/10 text-txt-vermelho px-2 py-1 rounded hover:bg-red-500/20 transition-colors">
-                        ✕
+                        className="text-[10px] bg-red-500/10 text-txt-vermelho px-2 py-1 rounded hover:bg-red-500/20 transition-colors" aria-label="Cancelar">
+                        <Icone de={X} />
                       </button>
                     </div>
                   </div>
@@ -847,7 +864,7 @@ export default function TripsPage() {
                 : "text-texto-2 hover:text-zinc-300"
             }`}
           >
-            <span className="text-base">{tab.icon}</span>
+            <Icone de={tab.icon} tamanho={18} />
             <span className="text-[10px] mt-0.5">{tab.mobileLabel}</span>
           </button>
         ))}
@@ -866,7 +883,7 @@ export default function TripsPage() {
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.8)" }}
           onClick={() => setResetTrip(null)}>
           <div className="w-full max-w-sm bg-[#1A1A1A] border border-[#2A2A2A] rounded-xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-amber-400">🔄 Reactivar viagem</h3>
+            <h3 className="text-base font-bold text-amber-400 flex items-center gap-2"><Icone de={RotateCcw} /> Reactivar viagem</h3>
             <p className="text-xs text-texto-2">
               <span className="text-white font-semibold">{resetTrip.client}</span> — {cleanHora(resetTrip.pickupTime || "")} — {resetTrip.flight || "sem voo"}
             </p>
@@ -922,7 +939,7 @@ export default function TripsPage() {
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.8)" }}
           onClick={() => setProofOfferTrip(null)}>
           <div className="w-full max-w-sm bg-[#1A1A1A] border border-[#2A2A2A] rounded-xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-white">📎 Anexar provas agora?</h3>
+            <h3 className="text-base font-bold text-white flex items-center gap-2"><Icone de={Paperclip} /> Anexar provas agora?</h3>
             <p className="text-xs text-texto-2">
               Provas do no-show de <span className="text-white font-semibold">{String(proofOfferTrip.client ?? "")}</span> — chamadas, mensagens, foto no local, horário do voo.
             </p>
@@ -931,7 +948,7 @@ export default function TripsPage() {
                 className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 py-2.5 rounded-lg text-sm font-mono transition-colors">Agora não</button>
               <button onClick={() => { setProofModalTrip(proofOfferTrip); setProofOfferTrip(null); }}
                 className="flex-1 bg-[#EF4444]/10 hover:bg-[#EF4444]/30 text-txt-vermelho py-2.5 rounded-lg text-sm font-mono font-bold transition-colors">
-                📎 Anexar provas
+                <span className="inline-flex items-center gap-1.5"><Icone de={Paperclip} /> Anexar provas</span>
               </button>
             </div>
           </div>

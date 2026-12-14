@@ -104,11 +104,13 @@ function medirNaPagina(MINIMO) {
   const res = [];
   for (const el of document.querySelectorAll("body *")) {
     const proprio = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-    if (!proprio) continue;
+    // ícones de traço (lucide, 14/12/2026): medidos como o texto — a cor deles é a do texto (currentColor)
+    const icone = el instanceof SVGElement && el.hasAttribute("data-icone");
+    if (!proprio && !icone) continue;
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
     if (cs.visibility === "hidden" || cs.display === "none" || r.width === 0 || r.height === 0) continue;
-    if (el.closest("[aria-hidden='true'], .sr-only, script, style, noscript")) continue;
+    if ((icone ? el.parentElement : el)?.closest("[aria-hidden='true'], .sr-only, script, style, noscript")) continue;
     const c = rgba(cs.color); c[3] *= opacidade(el);
     if (c[3] < 0.02) continue;
     const f = fundo(el);
@@ -119,10 +121,24 @@ function medirNaPagina(MINIMO) {
       (botao && /whatsapp|google maps|waze|no-show/i.test(botao.textContent)) ? "botão colorido" :
       el.closest("[data-talixo], [data-testid='aviso-talixo'], [data-testid='paragem-talixo']") ? "Talixo" :
       ["#F0D030", "#D4A017"].includes(hex(visto)) ? "dourado da marca" : "";
-    const texto = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim().slice(0, 40);
+    const texto = icone ? `ícone ${(el.getAttribute("class").match(/lucide-(?!icon\b)([a-z0-9-]+)/) || [])[1]}`
+      : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim().slice(0, 40);
+    if (icone) res.icones = [...(res.icones || []), { texto, tam: Math.round(r.width), traco: el.getAttribute("stroke-width") }];
     res.push({ cor: cs.color, visto: hex(visto), fundo: hex(f), contraste: Math.round(ratio(visto, f) * 10) / 10, cinzento, excluido, texto, letra: cs.fontSize, peso: cs.fontWeight, riscado: /line-through/.test(cs.textDecorationLine) });
   }
-  return res.map((x) => ({ ...x, falha: !x.excluido && x.contraste < MINIMO }));
+  const emojis = document.body.innerText.match(/\p{Extended_Pictographic}/gu) || [];
+  return { medidas: res.map((x) => ({ ...x, falha: !x.excluido && x.contraste < MINIMO })), icones: res.icones || [], emojis };
+}
+
+/** Sem emojis no ecrã; os ícones todos com traço 2 e numa das medidas fixas (14 no texto, 18 na barra de baixo e botões de ícone, 32 nos ecrãs vazios). */
+function verificarIcones(nome, ...leituras) {
+  const icones = leituras.flatMap((l) => l.icones);
+  assert.ok(icones.length > 0, `${nome}: há ícones`);
+  for (const i of icones) {
+    assert.equal(i.traco, "2", `${nome}: ${i.texto} com traço 2`);
+    assert.ok([14, 18, 32].includes(i.tam), `${nome}: ${i.texto} com ${i.tam} px`);
+  }
+  for (const l of leituras) assert.deepEqual(l.emojis, [], `${nome}: emojis no ecrã`);
 }
 
 /** A linha dos estados: rótulos por fazer, o actual, os pontos e o tracejado. */
@@ -174,7 +190,8 @@ test("motorista · todos os textos ≥ 7:1 (cartões abertos)", async () => {
     if (CAPTURAS) await capturar(page, "Cliente No Local", `${CAPTURAS}/motorista-cartao-aberto.png`);
     const aberto = await page.evaluate(medirNaPagina, MINIMO);
     relatorio["motorista-estados"] = await page.evaluate(medirEstados);
-    verificar("motorista", [...fechado, ...aberto]);
+    verificar("motorista", [...fechado.medidas, ...aberto.medidas]);
+    verificarIcones("motorista", fechado, aberto);
     verificarEstados(relatorio["motorista-estados"]);
   } finally {
     await browser.close();
@@ -194,10 +211,12 @@ test("Plano do Dia · todos os textos ≥ 7:1 (cartões abertos)", async () => {
     await page.waitForTimeout(500);
     const fechado = await page.evaluate(medirNaPagina, MINIMO);
     await abrirTodos(page);
+    if (CAPTURAS) await page.screenshot({ path: `${CAPTURAS}/plano-do-dia-barra-de-baixo.png`, clip: { x: 0, y: 844 - 72, width: 390, height: 72 } });
     if (CAPTURAS) await capturar(page, "Cliente No Local", `${CAPTURAS}/plano-do-dia-cartao-aberto.png`);
     const aberto = await page.evaluate(medirNaPagina, MINIMO);
     relatorio["plano-estados"] = await page.evaluate(medirEstados);
-    verificar("plano-do-dia", [...fechado, ...aberto]);
+    verificar("plano-do-dia", [...fechado.medidas, ...aberto.medidas]);
+    verificarIcones("plano-do-dia", fechado, aberto);
     verificarEstados(relatorio["plano-estados"]);
   } finally {
     await browser.close();

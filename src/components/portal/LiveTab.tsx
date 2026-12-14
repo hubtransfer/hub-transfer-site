@@ -1,5 +1,7 @@
 "use client";
 
+import { CircleX, CircleCheck } from "lucide-react";
+import Icone from "@/components/shared/Icone";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { Transfer } from "@/lib/transfers";
 import type { HubViagem } from "@/lib/trips";
@@ -285,7 +287,7 @@ export default function LiveTab({ services, onRefresh, hotelName, hotelCode }: L
                     {depDelayMin > 0 && (
                       <span className="bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded text-xs font-mono font-bold">+{depDelayMin}min partida</span>
                     )}
-                    <span className="font-mono text-[10px]" style={{ color: flight.color }}>{flight.statusText}</span>
+                    <span className="font-mono text-[10px] inline-flex items-center gap-1" style={{ color: flight.color }}>{flight.statusIcone === "cancelado" && <Icone de={CircleX} />}{flight.statusIcone === "aterrou" && <Icone de={CircleCheck} />}{flight.statusText}</span>
                   </div>
 
                   {/* Flight + driver bars block */}

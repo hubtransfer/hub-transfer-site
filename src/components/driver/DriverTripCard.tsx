@@ -1,5 +1,7 @@
 "use client";
 
+import { TriangleAlert, Handshake, Ban, Mic, Car, MapPin, Navigation, CircleCheck, Plane, CircleX, Zap, Paperclip } from "lucide-react";
+import Icone from "@/components/shared/Icone";
 import React, { useMemo, useState, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import type { HubViagem, Driver } from "@/lib/trips";
@@ -598,8 +600,8 @@ export default function DriverTripCard({
               }
             >
               {ajuda.tom === "espera" && <span className="w-1.5 h-1.5 rounded-full bg-[#F0D030] animate-pulse" />}
-              {ajuda.tom === "alerta" && <span aria-hidden>⚠</span>}
-              {ajuda.tom === "normal" && <span aria-hidden>🤝</span>}
+              {ajuda.tom === "alerta" && <Icone de={TriangleAlert} />}
+              {ajuda.tom === "normal" && <Icone de={Handshake} />}
               {ajuda.texto}
             </button>
           )}
@@ -613,19 +615,19 @@ export default function DriverTripCard({
           {isCancelada ? (
             <SeloDesfecho desfecho="cancelada" className="text-[9px]" />
           ) : isNoShowTrip ? (
-            <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[#7F1D1D]/50 text-txt-vermelho">
-              🚫 No-Show
+            <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[#7F1D1D]/50 text-txt-vermelho inline-flex items-center gap-1">
+              <Icone de={Ban} /> No-Show
             </span>
           ) : aguardaAudio && mode !== "driver" ? (
-            <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[#F0D030]/15 text-[#F0D030]">
-              🎙️ FALTA O ÁUDIO
+            <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[#F0D030]/15 text-[#F0D030] inline-flex items-center gap-1">
+              <Icone de={Mic} /> FALTA O ÁUDIO
             </span>
           ) : !aguardaAudio && viagem.statusMotorista && viagem.statusMotorista !== "AGUARDANDO" && (
-            <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded" style={{
+            <span data-testid="etiqueta-estado" className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded inline-flex items-center gap-1" style={{
               backgroundColor: viagem.statusMotorista === "A_CAMINHO" ? "#9CA3AF20" : viagem.statusMotorista === "NO_LOCAL" ? "#3B82F61A" : viagem.statusMotorista === "EM_VIAGEM" ? "#22C55E1A" : viagem.statusMotorista === "FINALIZADO" ? "#D4A01720" : "#6B728020",
               color: viagem.statusMotorista === "A_CAMINHO" ? "#BDBDBD" : viagem.statusMotorista === "NO_LOCAL" ? corDeTexto("#3B82F6") : viagem.statusMotorista === "EM_VIAGEM" ? corDeTexto("#22C55E") : viagem.statusMotorista === "FINALIZADO" ? "#D4A017" : corDeTexto("#6B7280"),
             }}>
-              {viagem.statusMotorista === "A_CAMINHO" ? "🚗 A caminho" : viagem.statusMotorista === "NO_LOCAL" ? "📍 No local" : viagem.statusMotorista === "EM_VIAGEM" ? "🚗 Em viagem" : viagem.statusMotorista === "FINALIZADO" ? "✅ Concluído" : viagem.statusMotorista}
+              {viagem.statusMotorista === "A_CAMINHO" ? <><Icone de={Car} /> A caminho</> : viagem.statusMotorista === "NO_LOCAL" ? <><Icone de={MapPin} /> No local</> : viagem.statusMotorista === "EM_VIAGEM" ? <><Icone de={Navigation} /> Em viagem</> : viagem.statusMotorista === "FINALIZADO" ? <><Icone de={CircleCheck} /> Concluído</> : viagem.statusMotorista}
             </span>
           )}
           </div>
@@ -659,7 +661,7 @@ export default function DriverTripCard({
         {isTLX && hasFlight && chegadaAtual && (
           <div className="px-4 -mt-0.5">
             <span className="font-mono text-xs text-texto-2">
-              ✈️ voo{" "}
+              <Icone de={Plane} /> voo{" "}
               <HoraRiscada original={arrOriginal} atual={chegadaAtual}
                 className="font-semibold text-white"
                 classNameSemRisco="text-texto-2"
@@ -711,7 +713,7 @@ export default function DriverTripCard({
               style={{ borderRadius: "14px", border: "2px solid #F0D030", color: "#FFE55C", background: "linear-gradient(180deg, rgba(240,208,48,0.20), rgba(240,208,48,0.09))" }}
             >
               <span style={{ fontSize: "16px", fontWeight: 800, letterSpacing: "0.06em" }}>
-                🎙️ FALTA O ÁUDIO
+                <span className="inline-flex items-center gap-2"><Icone de={Mic} /> FALTA O ÁUDIO</span>
               </span>
               <span style={{ fontSize: "11px", fontWeight: 600, color: "#C9A227" }}>
                 carregar para falar com a Roberta
@@ -727,16 +729,16 @@ export default function DriverTripCard({
               rotaVooValida ? (
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs font-bold text-[#D4A017] whitespace-nowrap">{rotaOrigem}</span>
-                  <span className="font-mono text-xs text-texto-2 italic">{vooNaLinhaRef ? "Dados em breve" : <>✈️ {viagem.flight} · Dados em breve</>}</span>
+                  <span className="font-mono text-xs text-texto-2 italic">{vooNaLinhaRef ? "Dados em breve" : <><Icone de={Plane} /> {viagem.flight} · Dados em breve</>}</span>
                   <span className="font-mono text-xs font-bold text-[#D4A017] whitespace-nowrap">{rotaDestino}</span>
                 </div>
               ) : (
-                <p className="font-mono text-xs text-texto-2 italic">{!vooNaLinhaRef && <>✈️ {viagem.flight}</>}{bandeiraEmoji && <span title={viagem.bandeira}>{vooNaLinhaRef ? "" : " "}{bandeiraEmoji}</span>}{vooNaLinhaRef ? (bandeiraEmoji ? " Dados em breve" : "Dados em breve") : " · Dados em breve"}</p>
+                <p className="font-mono text-xs text-texto-2 italic">{!vooNaLinhaRef && <><Icone de={Plane} /> {viagem.flight}</>}{bandeiraEmoji && <span title={viagem.bandeira}>{vooNaLinhaRef ? "" : " "}{bandeiraEmoji}</span>}{vooNaLinhaRef ? (bandeiraEmoji ? " Dados em breve" : "Dados em breve") : " · Dados em breve"}</p>
               )
             ) : flight.cancelled ? (
               <div className="flex items-center gap-2">
                 <div className="flex-1" style={{ height: "3px", borderRadius: "2px", backgroundColor: "#EF4444", opacity: 0.3 }} />
-                <span className="font-mono text-[10px] text-txt-vermelho font-bold">❌ CANCELADO</span>
+                <span className="font-mono text-[10px] text-txt-vermelho font-bold inline-flex items-center gap-1"><Icone de={CircleX} /> CANCELADO</span>
               </div>
             ) : (
               <div className="space-y-0.5 sm:space-y-1">
@@ -791,7 +793,7 @@ export default function DriverTripCard({
                 {/* L4: Pickup */}
                 {hora && (
                   <p className="text-center font-mono text-sm" style={{ color: "#D4A017" }}>
-                    🚗 Pickup:{" "}
+                    <Icone de={Car} /> Pickup:{" "}
                     <HoraRiscada original={pickupOriginal} atual={adjustedPickup || hora}
                       origClassName="line-through text-texto-2" />
                   </p>
@@ -835,11 +837,11 @@ export default function DriverTripCard({
                     {rotaVooValida ? (
                       <span className="font-mono text-xs font-bold whitespace-nowrap" style={{ color: corDeTexto(c.hex) }}>{rotaOrigem}</span>
                     ) : (
-                      <span className="text-xl leading-none" title={viagem.bandeira || undefined}>{bandeiraEmoji || "✈️"}</span>
+                      <span className="text-xl leading-none" title={viagem.bandeira || undefined}>{bandeiraEmoji || <Icone de={Plane} className="text-texto-2" />}</span>
                     )}
                     <div className="flex-1">
                       <p className="text-center mb-1.5">{mode === "admin" ? <VooLink voo={viagem.flight} className="text-sm" /> : <a href={`https://www.google.com/search?q=flight+${encodeURIComponent(viagem.flight)}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="font-mono text-sm text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer">{viagem.flight}</a>}</p>
-                      <p className="text-center font-mono text-[11px] italic font-medium text-[#E0E0E0]">✈️ Acompanhamento do voo activa em breve</p>
+                      <p className="text-center font-mono text-[11px] italic font-medium text-[#E0E0E0]"><Icone de={Plane} /> Acompanhamento do voo activa em breve</p>
                     </div>
                     <div className="text-center min-w-[48px]">
                       {rotaVooValida ? (
@@ -870,7 +872,9 @@ export default function DriverTripCard({
                         <span className="bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded text-xs font-mono font-bold">+{depDelayMin}min partida</span>
                       )}
                     </div>
-                    <p className="text-center font-mono text-[10px] mb-3" style={{ color: corDeTexto(flight.color) }}>
+                    <p className="flex items-center justify-center gap-1 font-mono text-[10px] mb-3" style={{ color: corDeTexto(flight.color) }}>
+                      {flight.statusIcone === "cancelado" && <Icone de={CircleX} />}
+                      {flight.statusIcone === "aterrou" && <Icone de={CircleCheck} />}
                       {flight.statusText}
                     </p>
 
@@ -942,7 +946,7 @@ export default function DriverTripCard({
                     {/* Pickup time */}
                     <div className="mt-1 pt-1 border-t border-[#2A2A2A]/50 text-center">
                       <span className="font-mono text-xs" style={{ color: "#D4A017" }}>
-                        🚗 Pickup:{" "}
+                        <Icone de={Car} /> Pickup:{" "}
                         <HoraRiscada original={pickupOriginal} atual={adjustedPickup || hora}
                           origClassName="line-through text-texto-2" />
                       </span>
@@ -1057,7 +1061,7 @@ export default function DriverTripCard({
                   style={{ borderRadius: "14px", border: "2px solid #F0D030", color: "#FFE55C", background: "linear-gradient(180deg, rgba(240,208,48,0.20), rgba(240,208,48,0.09))" }}
                 >
                   <span style={{ fontSize: "16px", fontWeight: 800, letterSpacing: "0.06em" }}>
-                    🎙️ FALTA O ÁUDIO
+                    <span className="inline-flex items-center gap-2"><Icone de={Mic} /> FALTA O ÁUDIO</span>
                   </span>
                   <span style={{ fontSize: "11px", fontWeight: 600, color: "#C9A227" }}>
                     carregar para falar com a Roberta
@@ -1077,7 +1081,7 @@ export default function DriverTripCard({
                 <button type="button" onClick={() => onDispatch(cardId, grupoTipo(tipo), viagem.client, lang, viagem.origin, hora)}
                   className="w-full h-14 rounded-xl border transition-colors font-mono text-base font-bold"
                   style={{ backgroundColor: `${c.hex}1A`, color: corDeTexto(c.hex), borderColor: `${c.hex}33` }}>
-                  ⚡ Enviar Template Motorista
+                  <span className="inline-flex items-center gap-2"><Icone de={Zap} /> Enviar Template Motorista</span>
                 </button>
               )}
 
@@ -1100,9 +1104,9 @@ export default function DriverTripCard({
                   className="w-full rounded-2xl py-5 px-4 text-center space-y-1 cursor-pointer active:opacity-80 transition-opacity"
                   style={{ background: "#1A1414", border: "1px solid rgba(239,68,68,0.25)" }}
                 >
-                  <p className="text-base font-bold text-txt-vermelho">🚫 Cliente não compareceu</p>
+                  <p className="text-base font-bold text-txt-vermelho flex items-center justify-center gap-1.5"><Icone de={Ban} /> Cliente não compareceu</p>
                   <p className="text-xs text-texto-2 font-mono">Viagem encerrada como no-show</p>
-                  <p className="text-[10px] text-txt-vermelho font-mono">📎 tocar para anexar provas</p>
+                  <p className="text-[10px] text-txt-vermelho font-mono flex items-center justify-center gap-1"><Icone de={Paperclip} /> tocar para anexar provas</p>
                 </div>
               ) : cartaoLaranja && mode === "driver" ? (
                 /* Motorista: no lugar da barra de passos, o aviso. Tocar ou arrastar aqui vibra e volta o ecrã de paragem. */
@@ -1165,14 +1169,14 @@ export default function DriverTripCard({
                 !isCancelada && (
                   <button type="button" onClick={() => onCancelar(viagem)}
                     className="w-full h-12 rounded-xl bg-transparent border border-[#EF4444]/30 text-[#EF4444] font-mono text-sm font-bold hover:bg-[#EF4444]/15 active:bg-[#EF4444]/20 transition-colors">
-                    🚫 Cancelar / No-show
+                    <span className="inline-flex items-center gap-1.5"><Icone de={Ban} /> Cancelar / No-show</span>
                   </button>
                 )
               ) : (
                 !isDone && !encerrada && (
                   <button type="button" onClick={() => setNoShowOpen(true)}
                     className="w-full h-12 rounded-xl bg-transparent border border-[#EF4444]/30 text-[#EF4444] font-mono text-sm font-bold hover:bg-[#EF4444]/15 active:bg-[#EF4444]/20 transition-colors">
-                    🚫 Cliente No-Show
+                    <span className="inline-flex items-center gap-1.5"><Icone de={Ban} /> Cliente No-Show</span>
                   </button>
                 )
               )}

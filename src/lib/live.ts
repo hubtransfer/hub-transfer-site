@@ -1,6 +1,7 @@
 // LIVE — feed liveHotel do HUB Central (GAS)
 // Feed sem preços por contrato: nunca inventar campos de dinheiro aqui.
 
+import { Ban, CircleCheck, Luggage, MapPin, Car, Clock, type LucideIcon } from "lucide-react";
 import { HUB_CENTRAL_URL } from "./trips";
 import { crachaParam } from "./cracha";
 
@@ -123,14 +124,15 @@ export function statusMotoristaToPasso(status?: string): { n: number; noShow: bo
   return { n: 1, noShow: false }; // AGUARDANDO / vazio → Agendada
 }
 
-/** Rótulo do passo ACTUAL (um só — para a faixa compacta em telemóvel). */
-export function rotuloPassoAtual(n: number, noShow?: boolean): { texto: string; cor: string } {
-  if (noShow) return { texto: "🚫 Cliente não compareceu", cor: "#EF4444" };
-  if (n >= 5) return { texto: "✅ Concluída", cor: "#4CAF50" };
-  if (n === 4) return { texto: "🧳 Cliente a bordo", cor: "#D4A017" };
-  if (n === 3) return { texto: "📍 No local", cor: "#D4A017" };
-  if (n === 2) return { texto: "🚗 A caminho", cor: "#D4A017" };
-  return { texto: "🕐 Agendada", cor: "#BDBDBD" };
+/** Rótulo do passo ACTUAL (um só — para a faixa compacta em telemóvel).
+ *  Ícone de traço (lucide) em vez de emoji, desde 14/12/2026. */
+export function rotuloPassoAtual(n: number, noShow?: boolean): { texto: string; cor: string; icone: LucideIcon } {
+  if (noShow) return { texto: "Cliente não compareceu", cor: "#EF4444", icone: Ban };
+  if (n >= 5) return { texto: "Concluída", cor: "#4CAF50", icone: CircleCheck };
+  if (n === 4) return { texto: "Cliente a bordo", cor: "#D4A017", icone: Luggage };
+  if (n === 3) return { texto: "No local", cor: "#D4A017", icone: MapPin };
+  if (n === 2) return { texto: "A caminho", cor: "#D4A017", icone: Car };
+  return { texto: "Agendada", cor: "#BDBDBD", icone: Clock };
 }
 
 export function isNoShow(v: LiveViagem): boolean {
