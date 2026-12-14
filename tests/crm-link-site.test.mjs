@@ -1,13 +1,14 @@
 // 08/12: o link da venda sai do SITE — o bilhete, o código curto, a sessão da Stripe, a página /p/XXXXXX e o aviso ao backend.
 // Correr: node --test tests/crm-link-site.test.mjs   (tudo local: a Stripe e o HUB-Central simulados)
+import "./apoio/resolver-ts.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import {
-  CURTO_RE, Memoria, TEXTOS_CURTO, acaoLink, codigoCurto, criarLink, criarTabela, destinoCurto, fimSessao, formSessao, lerBilhete, linguaDe, linguaDoBrowser, precoTxt,
-} from "../src/lib/crm/linkSite.ts";
-import { juntarVenda, linkSiteIndisponivel } from "../src/lib/crm/venda.ts";
-import { corpoDoEvento } from "../src/lib/pagamento/webhook.ts";
+const {
+  paginaDaSessao, CURTO_RE, Memoria, TEXTOS_CURTO, acaoLink, codigoCurto, criarLink, criarTabela, destinoCurto, fimSessao, formSessao, lerBilhete, linguaDe, linguaDoBrowser, precoTxt,
+} = await import("../src/lib/crm/linkSite.ts");
+const { juntarVenda, linkSiteIndisponivel } = await import("../src/lib/crm/venda.ts");
+const { corpoDoEvento } = await import("../src/lib/pagamento/webhook.ts");
 
 const SEG = "segredo-do-link-teste";
 const AGORA = Date.UTC(2026, 11, 8, 18, 0, 0);
@@ -123,7 +124,9 @@ test("a página curta: aberta → a Stripe; paga → «já está feito»; expira
   const cur = codigoCurto(SEG, "V-0007", 0);
   const base = { id: "cs_a", url: "https://checkout.stripe.com/c/pay/cs_a", expires_at: AGORA / 1000 + 3600, metadata: { curto: cur, venda: "V-0007", L: "IT" } };
   const ir = (s, c = cur) => destinoCurto(c, { chave: "k", busca: stripe({ sessoes: s }).busca, agoraMs: AGORA });
-  assert.deepEqual(await ir([{ ...base, status: "open" }]), { tipo: "stripe", url: base.url });
+  const ab = await ir([{ ...base, status: "open" }]);
+  assert.equal(ab.tipo, "stripe");
+  assert.equal(ab.url, base.url);
   assert.deepEqual(await ir([{ ...base, status: "complete" }]), { tipo: "pago", L: "IT" });
   assert.deepEqual(await ir([{ ...base, status: "expired", url: null }]), { tipo: "expirado", L: "IT", venda: "V-0007", sessao: "cs_a" });
   assert.equal((await ir([{ ...base, status: "open", expires_at: AGORA / 1000 - 1 }])).tipo, "expirado", "passou a hora");
@@ -263,4 +266,42 @@ test("o aviso da página do desconto, nas 5 línguas, com o preço escrito à ma
   assert.equal(v("IT"), "Lo sconto è scaduto: il prezzo torna a quello di listino: 22,00 €");
   assert.equal(TEXTOS_CURTO.PT.descontoSub, "O desconto era válido até às 23:59 do dia em que foi oferecido.");
   for (const L of ["PT", "EN", "ES", "FR", "IT"]) assert.match(TEXTOS_CURTO[L].descontoBotao, /\{preco\}/);
+});
+
+// ── 14/12: o orçamento rápido — a nota e a viagem vão na sessão; o servidor confere a nota outra vez ──
+
+test("orçamento rápido: a nota (já traduzida) e a viagem vão na sessão; a página lê-as de lá", async () => {
+  const st = stripe();
+  const corpo = { action: "crmLinkCriar", bilhete: bilhete({ L: "EN", o: "Aeroporto de Lisboa", de: "Hotel Avenida Palace, Lisboa", p: 2, cat: "Sedan", c: 1980, ct: 2200, dl: AGORA + 5 * 3600e3 }),
+    nota: "Do aeroporto à porta do seu hotel, junto ao Rossio: o transporte fica tratado.", notaCliente: "From the airport to the door of your hotel, near Rossio: your transfer is taken care of." };
+  const d = { env: { segredo: SEG, chave: "rk_test", segredoHub: "", urlBackend: "" }, busca: st.busca, agoraMs: () => AGORA, memoria: new Memoria(), agendar: () => {}, avisar: async () => ({ ok: true }), registar: () => {} };
+  const r = await acaoLink(corpo, d);
+  assert.equal(r.ok, true);
+  assert.equal(r.nota, "foi");
+  const m = st.sessoes[0].metadata;
+  assert.equal(m.nota, corpo.notaCliente);
+  assert.deepEqual([m.o, m.de, m.p, m.cat], ["Aeroporto de Lisboa", "Hotel Avenida Palace, Lisboa", "2", "Sedan"]);
+  const pg = paginaDaSessao({ ...st.sessoes[0], amount_total: 1980 });
+  assert.deepEqual([pg.cent, pg.tabela, pg.nota, pg.carro, pg.pessoas], [1980, 2200, corpo.notaCliente, "Sedan", 2]);
+  assert.ok(pg.ate > AGORA);
+  // sem desconto: nada riscado
+  assert.equal(paginaDaSessao({ amount_total: 2200, metadata: {} }).tabela, 0);
+});
+
+test("orçamento rápido: uma nota que não passa no vigia (preço, outra língua…) não vai — o link sai na mesma", async () => {
+  const casos = [
+    [{ nota: "O transporte custa 10 euros.", notaCliente: "The transfer costs 10 euros." }, "fora"],
+    [{ nota: "O transporte fica tratado.", notaCliente: "Le transfert est réglé." }, "fora"], // a tradução na língua errada (o bilhete é EN)
+    [{ nota: "O transporte fica tratado.", notaCliente: "" }, "fora"], // sem tradução: não vai em português
+    [{ nota: "O transporte fica tratado, garantido.", notaCliente: "Your transfer is sorted, guaranteed." }, "fora"],
+    [{}, "sem"],
+  ];
+  for (const [extra, esperado] of casos) {
+    const st = stripe();
+    const d = { env: { segredo: SEG, chave: "rk_test", segredoHub: "", urlBackend: "" }, busca: st.busca, agoraMs: () => AGORA, memoria: new Memoria(), agendar: () => {}, avisar: async () => ({ ok: true }), registar: () => {} };
+    const r = await acaoLink({ action: "crmLinkCriar", bilhete: bilhete({ L: "EN" }), ...extra }, d);
+    assert.equal(r.ok, true, JSON.stringify(extra));
+    assert.equal(r.nota, esperado, JSON.stringify(extra));
+    assert.equal(st.sessoes[0].metadata.nota, undefined, JSON.stringify(extra));
+  }
 });

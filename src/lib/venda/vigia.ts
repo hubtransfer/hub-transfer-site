@@ -311,3 +311,17 @@ export function avisosDaNota(nota: string, factos: readonly string[] = []): stri
   if (/\bpremium\b/.test(normal(t))) out.push(PALAVRA_TXT.premium);
   return [...new Set(out)];
 }
+
+/** A nota que pode ir na página do cliente (o servidor confere outra vez, no crmLinkCriar, o que o ecrã mandou):
+ *  `pt` = a nota em português (a dela ou a sugestão que ela aceitou); `naLingua` = a tradução (vazia em PT).
+ *  Devolve o texto a mostrar ou "" (a nota não vai). Nunca lança. */
+export function notaParaPagina(pt: unknown, naLingua: unknown, L: Lingua): string {
+  const p = String(pt ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+  if (!p || avisosDaNota(p).length) return "";
+  if (L === "PT") return p;
+  const t = String(naLingua ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+  if (!t) return "";
+  // a volta já foi conferida no ecrã; aqui confere-se o resto (moedas, números, palavras vigiadas, concorrentes,
+  // forma e a língua) contra a nota em português (deVolta = pt: a comparação de factos fica neutra)
+  return verificarTextoIA(p, t, { lingua: L, deVolta: p }).ok ? t : "";
+}

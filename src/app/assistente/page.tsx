@@ -135,7 +135,9 @@ export default function PaginaAssistente() {
   const pedir = useCallback(
     async <T extends RespostaBase>(corpo: Record<string, unknown>): Promise<T> => {
       try {
-        const r = await pedirCrm<T>({ ...corpo, cracha: sessao?.cracha || "" });
+        // 14/12: o passe da IA só vai nas acções da IA (vendaMelhorar / vendaTraduzir), que correm no site
+        const ia = String(corpo.action || "").startsWith("venda") && sessao?.passeIA ? { passeIA: sessao.passeIA } : {};
+        const r = await pedirCrm<T>({ ...corpo, ...ia, cracha: sessao?.cracha || "" });
         // a faixa segue a última gravação: aparece num ensaio e sai quando volta a gravar a sério
         if (r.ensaio === true) setEnsaio(true);
         else if (corpo.action === "crmRegistar" || corpo.action === "crmCarrinho" || corpo.action === "crmNotaVoz") setEnsaio(false);
@@ -201,7 +203,7 @@ function Entrada({ aviso, onEntrar }: { aviso: string; onEntrar: (s: Sessao) => 
     try {
       const r = await pedirCrm<RespostaBase>({ action: "crmEntrar", codigo: codigo.trim().toUpperCase() });
       if (typeof r.cracha !== "string" || !r.cracha) throw new CrmErro("erro", "Erro no sistema. Tente outra vez.", r);
-      onEntrar(gravarSessao(r.cracha, String(r.nome || "Assistente"), r.expiraEm));
+      onEntrar(gravarSessao(r.cracha, String(r.nome || "Assistente"), r.expiraEm, Date.now(), r.passeIA));
     } catch (e) {
       setErro(e instanceof CrmErro ? e.message : "Erro no sistema. Tente outra vez.");
     } finally {

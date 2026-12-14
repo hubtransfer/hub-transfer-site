@@ -31,7 +31,7 @@ const notasVoz = []; // 06/12: as notas por voz gravadas (fora do ensaio) — vo
 const TRANSCRITO = "Quer mesa no sábado para dois, perto do hotel.";
 // 07/12: a venda na chamada (CRM_VENDA.js) — o estado das vendas falsas; o teste aprova e paga quando quer
 const vendas = new Map();
-const vendaCtl = { aprovar: false, pagar: false, n: 0 };
+const vendaCtl = { aprovar: false, pagar: false, n: 0, bilhete: false, passe: false };
 const SERVICOS = [
   { codigo: "TRANSFER", nome: "Transfer (aeroporto ou entre moradas)", viagens: 1, transfer: true },
   { codigo: "TOUR", nome: "Passeio a Sintra", viagens: 1, transfer: false },
@@ -70,7 +70,7 @@ function crm(p) {
       return { ok: false, motivo: "codigo", message: "Código incorrecto.", tentativasRestantes: Math.max(0, 5 - falhas) };
     }
     falhas = 0;
-    return { ok: true, cracha: CRACHA, nome: "Rita Assistente", papel: "assistente", expiraEm: new Date(Date.now() + 12 * 3600e3).toISOString() };
+    return { ok: true, cracha: CRACHA, nome: "Rita Assistente", papel: "assistente", expiraEm: new Date(Date.now() + 12 * 3600e3).toISOString(), ...(vendaCtl.passe ? { passeIA: "passe-falso-e2e" } : {}) };
   }
   if (!p.cracha) return { ok: false, motivo: "sem_cracha", message: "Sem acesso." };
   if (p.cracha !== CRACHA) return { ok: false, motivo: "cracha", message: "Sem acesso." };
@@ -169,7 +169,7 @@ function crm(p) {
     if (c.valor === null) return { ok: false, motivo: "falta_preco" };
     const v = { id: modo === "ensaio" ? "ENSAIO" : `V-${String(++vendaCtl.n).padStart(4, "0")}`, estado: c.aprovar ? "espera" : "aprovada", servico: p.servico, resumo: `${p.servico === "TRANSFER" ? "🛬 Chegada" : "Passeio a Sintra"} · ${p.hora}`, sug: c.sug, valor: c.valor, desconto: c.desconto };
     if (modo !== "ensaio") vendas.set(v.id, v);
-    return { ok: true, ...(modo === "ensaio" ? { ensaio: true, falta: ["HIBRIDO_CRM"] } : {}), venda: pub(v), precisaAprovacao: c.aprovar };
+    return { ok: true, ...(modo === "ensaio" ? { ensaio: true, falta: ["HIBRIDO_CRM"] } : {}), ...(vendaCtl.bilhete ? { bilhete: "bilhete-falso-e2e" } : {}), venda: pub(v), precisaAprovacao: c.aprovar };
   }
   if (p.action === "crmVendaLink") {
     if (p.venda === "ENSAIO") return { ok: true, ensaio: true };
@@ -856,13 +856,14 @@ for (const ecra of ECRAS) {
         assert.equal(await page.getByTestId("fechar-venda-abrir").count(), 0, "sem resultado não há venda");
         await page.getByTestId("resultado-COMPROU").click();
         await page.getByTestId("fechar-venda-abrir").click();
+        await v().getByTestId("venda-modo-completo").click();
         await v().getByTestId("servico-TRANSFER").click();
         assert.equal(ultimo("crmVendaServicos").ref, "C-0101");
         await v().getByTestId("pastilha-aeroporto-origem").click();
         await v().getByTestId("lugar-destino").fill("Hotel Avenida Palace, Lisboa");
         assert.match(await v().getByTestId("venda-sentido").innerText(), /hegada/);
         await v().getByTestId("venda-data").fill(amanhaLisboa());
-        await v().getByTestId("venda-hora").fill("10:30");
+        await v().getByTestId("venda-hora").selectOption("10:30");
         await v().getByTestId("venda-voo").fill("tp1351");
         await v().getByTestId("venda-pessoas-mais").click();
         await v().getByTestId("venda-malas-mais").click();
@@ -907,12 +908,13 @@ for (const ecra of ECRAS) {
         await v().waitFor();
         const n = ultimo("crmNovoCliente");
         assert.deepEqual({ nome: n.nome, telefone: n.telefone, lingua: n.lingua }, { nome: "Oliver Grant", telefone: "+447700900123", lingua: "EN" });
+        await v().getByTestId("venda-modo-completo").click();
         await v().getByTestId("servico-TOUR").click();
         assert.equal(await v().getByTestId("venda-nome").inputValue(), "Oliver Grant");
         await v().getByTestId("lugar-origem").fill("Hotel Tivoli, Lisboa");
         await v().getByTestId("lugar-destino").fill("Palácio da Pena, Sintra");
         await v().getByTestId("venda-data").fill(amanhaLisboa());
-        await v().getByTestId("venda-hora").fill("09:00");
+        await v().getByTestId("venda-hora").selectOption("09:00");
         await page.waitForFunction(() => document.querySelector('[data-testid="venda-preco"]')?.value === "120", null, { timeout: 5000 });
         await v().getByTestId("venda-preco").fill("90");
         await v().getByTestId("venda-aviso-aprovacao").waitFor();
@@ -941,11 +943,12 @@ for (const ecra of ECRAS) {
         assert.equal(await page.getByTestId("novo-lingua-PT").getAttribute("aria-pressed"), "true");
         await page.getByTestId("novo-criar").click();
         await v().getByTestId("venda-ensaio").waitFor();
+        await v().getByTestId("venda-modo-completo").click();
         await v().getByTestId("servico-TOUR").click();
         await v().getByTestId("lugar-origem").fill("Hotel Tivoli, Lisboa");
         await v().getByTestId("lugar-destino").fill("Cascais");
         await v().getByTestId("venda-data").fill(amanhaLisboa());
-        await v().getByTestId("venda-hora").fill("14:00");
+        await v().getByTestId("venda-hora").selectOption("14:00");
         await page.waitForFunction(() => document.querySelector('[data-testid="venda-preco"]')?.value === "120", null, { timeout: 5000 });
         await v().getByTestId("venda-confirmar").click();
         await v().getByTestId("venda-gerar-link").click();
@@ -961,6 +964,151 @@ for (const ecra of ECRAS) {
         modo = "ligado";
       });
     } finally {
+      await browser.close();
+    }
+  });
+}
+
+// ── 14/12: o ORÇAMENTO RÁPIDO (desenho v2) ────────────────────────────────────────────────
+// A IA (vendaMelhorar / vendaTraduzir) e o link do site (crmLinkCriar) correm na rota do site com chaves que o ensaio não tem:
+// aqui são simulados no browser (page.route), para ver o ecrã todo. O resto vai ao backend falso, como nos outros testes.
+
+for (const ecra of ECRAS) {
+  test(`orçamento rápido · ${ecra.nome}`, async (t) => {
+    const browser = await ecra.motor.launch();
+    const ctx = await browser.newContext(ecra.ctx);
+    const page = await ctx.newPage();
+    const foto = async (nome) => CAPTURAS && page.screenshot({ path: `${CAPTURAS}/${ecra.nome}-rapido-${nome}.png`, fullPage: true });
+    const v = () => page.getByTestId("venda");
+    const ia = { pedidos: [], melhorar: null, traduzir: null, link: null };
+    await page.route("**/api/assistente", async (route) => {
+      const p = JSON.parse(route.request().postData() || "{}");
+      const resp = p.action === "vendaMelhorar" ? ia.melhorar : p.action === "vendaTraduzir" ? ia.traduzir : p.action === "crmLinkCriar" ? ia.link : p.action === "crmLinkPago" ? { ok: true, pago: false, estado: "open" } : undefined;
+      if (resp === undefined) return route.continue();
+      ia.pedidos.push(p);
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(typeof resp === "function" ? resp(p) : resp) });
+    });
+    const ultimoIA = (a) => [...ia.pedidos].reverse().find((x) => x.action === a);
+    try {
+      modo = "ligado";
+      falhas = 0;
+      ligadosHoje.clear();
+      feitasBack.clear();
+      vendas.clear();
+      Object.assign(vendaCtl, { aprovar: false, pagar: false, n: 0, bilhete: true, passe: true });
+      await page.goto(`${BASE}/assistente`);
+      await page.evaluate(() => sessionStorage.clear());
+      await page.reload();
+      await page.getByTestId("codigo").fill(CODIGO);
+      await page.getByTestId("entrar").click();
+      await proxima(page);
+      await page.getByTestId("resultado-COMPROU").click();
+      await page.getByTestId("fechar-venda-abrir").click();
+      await v().getByTestId("rapido").waitFor();
+
+      await t.test("De / Para: o Google sempre à vista, botões com os preços da tabela (Sedan); hora de 5 em 5 min", async () => {
+        assert.equal(await v().getByTestId("venda-modo-rapido").getAttribute("aria-pressed"), "true", "começa no Rápido");
+        assert.equal(await v().getByTestId("lugar-origem").count(), 1);
+        assert.equal(await v().getByTestId("lugar-destino").count(), 1);
+        const precos = [];
+        for (const z of ["LISBOA", "SINTRA", "CASCAIS", "CAPARICA"]) precos.push(await v().getByTestId(`rapido-preco-${z}`).innerText());
+        assert.deepEqual(precos, ["22 €", "35 €", "35 €", "42 €"]);
+        await v().getByTestId("rapido-de-AERO").click();
+        await v().getByTestId("rapido-para-LISBOA").click();
+        assert.equal(await v().getByTestId("lugar-origem").inputValue(), "Aeroporto de Lisboa");
+        assert.equal(await v().getByTestId("lugar-destino").inputValue(), "Lisboa");
+        await v().getByTestId("rapido-amanha").click();
+        const horas = await v().getByTestId("rapido-hora").locator("option").allInnerTexts();
+        assert.equal(horas.length, 289, "—:— + 288 horas");
+        assert.ok(horas.slice(1).every((h) => /^\d{2}:[0-5][05]$/.test(h)), "só de 5 em 5 minutos");
+        await v().getByTestId("rapido-hora").selectOption("10:30");
+        await page.waitForFunction(() => /22,00/.test(document.querySelector('[data-testid="rapido-valor"]')?.textContent || ""), null, { timeout: 5000 });
+        assert.match(await v().getByTestId("rapido-carro").innerText(), /Sedan/);
+        await v().getByTestId("rapido-desconto-10").click();
+        await page.waitForFunction(() => /19,80/.test(document.querySelector('[data-testid="rapido-valor"]')?.textContent || ""), null, { timeout: 5000 });
+        assert.match(await v().getByTestId("rapido-tabela").innerText(), /22,00 €/, "o riscado é o preço da tabela");
+        await semDeslize(page, "orçamento rápido");
+        await foto("1-rota-preco");
+      });
+
+      await t.test("o vigia trava a nota dela, em português simples, e o botão fica parado", async () => {
+        await v().getByTestId("rapido-nota").fill("Cliente simpático. O motorista espera 60 minutos com uma placa, custa 35 euros.");
+        const avisos = await v().getByTestId("rapido-avisos").innerText();
+        for (const a of [/tire o preço da nota/, /tire os minutos de espera/, /tire a placa/, /tire o que observou sobre a pessoa/]) assert.match(avisos, a);
+        assert.ok(await v().getByTestId("rapido-gerar").isDisabled());
+        assert.match(await v().getByTestId("rapido-gerar").innerText(), /Corrija a nota para enviar/);
+        assert.equal(ia.pedidos.length, 0, "uma nota com avisos nem vai à IA");
+        await foto("2-vigia");
+      });
+
+      await t.test("Melhorar → sugestão → «Usar»; língua EN → a tradução que o cliente vai ver", async () => {
+        const SUG = "Do aeroporto à porta do seu hotel, junto ao Rossio: o transporte fica tratado para que o dia do casamento comece sem preocupações.";
+        const EN = "From the airport to the door of your hotel, near Rossio: your transport is taken care of so that your wedding day starts without worries.";
+        ia.melhorar = { ok: true, texto: SUG, daIA: true, sugestao: SUG, motivos: [], avisos: [], ms: 600 };
+        ia.traduzir = { ok: true, texto: EN, daIA: true, sugestao: EN, motivos: [], avisos: [], ms: 1100 };
+        await v().getByTestId("rapido-nota").fill("hotel bonito perto do rossio, vai a um casamento");
+        await v().getByTestId("rapido-nota-ok").waitFor();
+        assert.equal(await v().getByTestId("rapido-lingua-PT").getAttribute("aria-pressed"), "true", "a Marta é PT");
+        await v().getByTestId("rapido-melhorar").click();
+        await v().getByTestId("rapido-sugestao").waitFor();
+        const m = ultimoIA("vendaMelhorar");
+        assert.equal(m.passeIA, "passe-falso-e2e", "a IA leva o passe");
+        assert.deepEqual(Object.keys(m.viagem).sort(), ["categoria", "dataHora", "destino", "lingua", "origem", "pessoas"], "a viagem sem nome, telefone nem preço");
+        assert.equal(m.viagem.categoria, "Sedan");
+        assert.ok(!JSON.stringify(m).includes("Marta"), "sem o nome do cliente");
+        await v().getByTestId("rapido-usar").click();
+        assert.equal(await v().getByTestId("rapido-nota").inputValue(), SUG);
+        await v().getByTestId("rapido-lingua-EN").click();
+        await v().getByTestId("rapido-traducao").waitFor({ timeout: 5000 });
+        assert.match(await v().getByTestId("rapido-traducao").innerText(), /your wedding day/);
+        assert.match(await v().getByTestId("rapido-traducao").innerText(), /Tradução verificada/);
+        assert.equal(ultimoIA("vendaTraduzir").lingua, "EN");
+        assert.match(await v().getByTestId("rapido-gerar").innerText(), /^Gerar o link/);
+        await foto("3-nota-traducao");
+      });
+
+      await t.test("tradução recusada: a nota não vai, a assistente é avisada, o orçamento segue", async () => {
+        ia.traduzir = { ok: true, texto: "", daIA: false, sugestao: "", motivos: ["palavra:garantido"], avisos: [], aviso: "A nota não foi traduzida…", ms: 900 };
+        await v().getByTestId("rapido-lingua-IT").click();
+        await v().getByTestId("rapido-sem-traducao").waitFor({ timeout: 5000 });
+        assert.match(await v().getByTestId("rapido-gerar").innerText(), /sem a nota/);
+        assert.ok(!(await v().getByTestId("rapido-gerar").isDisabled()), "o orçamento não fica preso");
+        await foto("4-sem-traducao");
+        ia.traduzir = { ok: true, texto: "From the airport to your hotel, your transport is taken care of.", daIA: true, sugestao: "x", motivos: [], avisos: [], ms: 900 };
+        await v().getByTestId("rapido-lingua-EN").click();
+        await v().getByTestId("rapido-traducao").waitFor({ timeout: 5000 });
+      });
+
+      await t.test("o MPV ainda sem preço (pede preço, fica parado); mais de 4 → não cabe, vai ao HUB Preços", async () => {
+        for (let i = 0; i < 3; i++) await v().getByTestId("rapido-pessoas-mais").click();
+        assert.match(await v().getByTestId("rapido-carro").innerText(), /MPV/);
+        assert.equal(await v().getByTestId("rapido-preco-LISBOA").innerText(), "pede preço");
+        await v().getByTestId("rapido-mpv").waitFor();
+        assert.ok(await v().getByTestId("rapido-gerar").isDisabled());
+        assert.match(await v().getByTestId("rapido-gerar").innerText(), /MPV ainda não tem preço/);
+        await v().getByTestId("rapido-pessoas-mais").click();
+        assert.match(await v().getByTestId("rapido-carro").innerText(), /não cabe num carro/);
+        await foto("5-mpv-grupo");
+        for (let i = 0; i < 3; i++) await v().getByTestId("rapido-pessoas-menos").click();
+        await page.waitForFunction(() => /19,80/.test(document.querySelector('[data-testid="rapido-valor"]')?.textContent || ""), null, { timeout: 5000 });
+      });
+
+      await t.test("Gerar o link: a venda ao preço com desconto; a nota (PT + tradução) vai com o link", async () => {
+        ia.link = { ok: true, url: "https://hubtransfer.pt/p/ABCDEF", curto: "ABCDEF", sessao: "cs_test_rapido", expiraEm: "2026-12-15 23:59", total: 19.8, nota: "foi" };
+        await v().getByTestId("rapido-gerar").click();
+        await v().getByTestId("venda-link").waitFor({ timeout: 10_000 });
+        const c = ultimo("crmVendaCriar");
+        assert.deepEqual({ servico: c.servico, sentido: c.sentido, preco: c.preco, pessoas: c.pessoas, hora: c.hora, origem: c.origem?.texto, destino: c.destino?.texto }, { servico: "TRANSFER", sentido: "chegada", preco: 19.8, pessoas: 2, hora: "10:30", origem: "Aeroporto de Lisboa", destino: "Lisboa" });
+        assert.equal(c.passeIA, undefined, "o passe da IA não vai ao HUB-Central");
+        const l = ultimoIA("crmLinkCriar");
+        assert.equal(l.bilhete, "bilhete-falso-e2e");
+        assert.match(l.nota, /junto ao Rossio/);
+        assert.match(l.notaCliente, /your transport is taken care of/);
+        assert.equal(await v().getByTestId("venda-link").inputValue(), "https://hubtransfer.pt/p/ABCDEF");
+        await foto("6-link");
+      });
+    } finally {
+      Object.assign(vendaCtl, { bilhete: false, passe: false });
       await browser.close();
     }
   });

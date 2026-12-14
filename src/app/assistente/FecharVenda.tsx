@@ -8,10 +8,8 @@
 // sozinho para «✅ Pago». Em ensaio nada é criado nem enviado: os botões «Simular … (ensaio)» mostram o resto do caminho.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, CreditCard, Minus, Plus, Send, UserPlus, X } from "lucide-react";
+import { Check, Copy, CreditCard, Send, UserPlus, X } from "lucide-react";
 import { CrmErro, ehSessaoRecusada, hojeLisboa, type RespostaBase } from "@/lib/crm/crm";
-import { useGoogleMaps } from "@/hooks/useGoogleMaps";
-import { CAMPOS_GOOGLE, ehAeroporto, escolhaDoSitio, procurarSitio, type SitioGoogle } from "@/lib/reserva/google";
 import {
   ESTADO_TXT,
   LINK_TENTATIVAS,
@@ -45,6 +43,10 @@ import {
   type Venda,
 } from "@/lib/crm/venda";
 import { BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CAMPO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
+import { LugarCampo, Numero, SeletorHora } from "./CamposVenda";
+import { OrcamentoRapido, notaParaLink, type NotaRapida } from "./OrcamentoRapido";
+import { linguaDoTelefone } from "@/lib/venda/orcamento";
+import type { Lingua } from "@/lib/venda/vigia";
 
 type Pedir = <T extends RespostaBase>(corpo: Record<string, unknown>) => Promise<T>;
 
@@ -58,126 +60,6 @@ export interface ClienteVenda {
 }
 
 const msgErro = (e: unknown) => (e instanceof CrmErro ? e.message : "Erro no sistema.");
-
-// ── O campo de morada (o Google, como na gaveta do site) ─────────
-
-type AC = { addListener: (e: string, cb: () => void) => void; getPlace: () => SitioGoogle };
-type GM = { maps: { places?: { Autocomplete: new (el: HTMLInputElement, o: Record<string, unknown>) => AC }; event: { clearInstanceListeners: (i: unknown) => void } } };
-const LISBOA_BIAS = { north: 39.17, south: 38.27, east: -8.56, west: -9.72 };
-
-function LugarCampo({
-  id,
-  rotulo,
-  valor,
-  onEscolher,
-  erro,
-}: {
-  id: "origem" | "destino";
-  rotulo: string;
-  valor: LugarVenda | null;
-  onEscolher: (l: LugarVenda | null, aeroporto: boolean) => void;
-  erro?: string;
-}) {
-  const google = useGoogleMaps();
-  const el = useRef<HTMLInputElement>(null);
-  const [texto, setTexto] = useState(valor?.texto || "");
-  const [aProcurar, setAProcurar] = useState(false);
-  const fim = useRef(onEscolher);
-  useEffect(() => {
-    fim.current = onEscolher;
-  });
-
-  useEffect(() => {
-    if (!google || !el.current) return;
-    const gm = (window as unknown as { google?: GM }).google;
-    if (!gm?.maps?.places) return;
-    const ac = new gm.maps.places.Autocomplete(el.current, {
-      types: ["establishment", "geocode"],
-      componentRestrictions: { country: "pt" },
-      bounds: LISBOA_BIAS,
-      strictBounds: false,
-      fields: CAMPOS_GOOGLE,
-    });
-    ac.addListener("place_changed", () => {
-      const t = el.current?.value || "";
-      const e = escolhaDoSitio(ac.getPlace(), t);
-      setTexto(e?.lugar.texto || t);
-      fim.current(e ? e.lugar : t.trim() ? { texto: t.trim() } : null, e ? e.aeroporto : ehAeroporto(t));
-    });
-    return () => gm.maps.event.clearInstanceListeners(ac);
-  }, [google]);
-
-  const aeroporto = async () => {
-    const t = "Aeroporto de Lisboa";
-    setTexto(t);
-    setAProcurar(true);
-    fim.current({ texto: t }, true);
-    const e = await procurarSitio("Aeroporto Humberto Delgado Lisboa", t);
-    setAProcurar(false);
-    if (e) fim.current(e.lugar, true);
-  };
-
-  const confirmado = !!valor && "placeId" in valor && !!valor.placeId;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={`venda-${id}`} className="text-sm font-semibold">
-          {rotulo}
-        </label>
-        <button type="button" data-testid={`pastilha-aeroporto-${id}`} onClick={aeroporto} className={`${BOTAO_PEQUENO} h-8 text-xs`}>
-          ✈️ Aeroporto
-        </button>
-      </div>
-      <input
-        ref={el}
-        id={`venda-${id}`}
-        data-testid={`lugar-${id}`}
-        value={texto}
-        autoComplete="off"
-        placeholder="Hotel, morada ou restaurante"
-        onChange={(e) => {
-          const t = e.target.value;
-          setTexto(t);
-          // escrito à mão (sem escolher no Google): segue só o texto — sem preço automático pelas zonas
-          onEscolher(t.trim() ? { texto: t.trim() } : null, ehAeroporto(t));
-        }}
-        className={`${CAMPO} h-11`}
-      />
-      {erro ? (
-        <p role="alert" className="text-xs text-[var(--erro)]">
-          {erro}
-        </p>
-      ) : aProcurar ? (
-        <p className="text-xs text-[var(--fraco)]">A confirmar no Google…</p>
-      ) : texto.trim() ? (
-        <p data-testid={`lugar-${id}-estado`} className="text-xs text-[var(--fraco)]">
-          {confirmado ? "📍 Confirmado no Google" : "Escolha uma sugestão do Google para o preço automático."}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-// ── Um número com − e + (pessoas, malas) ─────────────────────────
-
-function Numero({ rotulo, valor, min, max, onValor, testid }: { rotulo: string; valor: number; min: number; max: number; onValor: (n: number) => void; testid: string }) {
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--linha)] bg-white/[0.03] px-3 py-1.5">
-      <span className="text-sm">{rotulo}</span>
-      <div className="flex items-center gap-2">
-        <button type="button" aria-label={`Menos ${rotulo.toLowerCase()}`} data-testid={`${testid}-menos`} disabled={valor <= min} onClick={() => onValor(valor - 1)} className={`${BOTAO_PEQUENO} size-9 px-0`}>
-          <Minus aria-hidden className="size-4" />
-        </button>
-        <span data-testid={testid} className="crm-mono w-6 text-center text-base font-semibold">
-          {valor}
-        </span>
-        <button type="button" aria-label={`Mais ${rotulo.toLowerCase()}`} data-testid={`${testid}-mais`} disabled={valor >= max} onClick={() => onValor(valor + 1)} className={`${BOTAO_PEQUENO} size-9 px-0`}>
-          <Plus aria-hidden className="size-4" />
-        </button>
-      </div>
-    </div>
-  );
-}
 
 // ── Fechar a venda ───────────────────────────────────────────────
 
@@ -226,6 +108,11 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
   const linkEl = useRef<HTMLInputElement>(null);
   const telefone = telefoneComIndicativo(c.telefone);
   const muda = (o: Partial<FormVenda>) => setF((x) => ({ ...x, ...o }));
+  // 14/12: o orçamento rápido (desenho v2) é o modo de começo; o «Completo» é o formulário de sempre
+  const [modo, setModo] = useState<"rapido" | "completo">("rapido");
+  const linguaInicial = (["PT", "EN", "ES", "FR", "IT"].includes(String(c.lingua || "").toUpperCase()) ? String(c.lingua).toUpperCase() : linguaDoTelefone(c.telefone)) as Lingua;
+  const [nota, setNota] = useState<NotaRapida>({ pt: "", L: linguaInicial, traducao: "", estado: "" });
+  const [notaNoLink, setNotaNoLink] = useState<"" | "sem" | "foi" | "fora" | "ja_havia_link">("");
 
   // os serviços, o desconto máximo e os interruptores deste cliente
   useEffect(() => {
@@ -239,6 +126,14 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
   }, [pedir, c.ref, telefone]);
 
   const servicos = useMemo(() => cat?.servicos || [], [cat]);
+  const servTransfer = servicos.find((s) => s.transfer);
+  useEffect(() => {
+    if (modo === "rapido" && servTransfer && f.servico !== servTransfer.codigo && !venda) {
+      setF((x) => ({ ...x, servico: servTransfer.codigo }));
+      setPrecoEditado(false);
+      setCot(null);
+    }
+  }, [modo, servTransfer, f.servico, venda]);
   const serv = servicos.find((s) => s.codigo === f.servico);
   const comMoradas = !!serv && (serv.transfer || serv.viagens > 0);
   const sentido = sentidoDe(f.origemAero, f.destinoAero);
@@ -308,7 +203,10 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
   const linkDoSite = async (v: Venda): Promise<boolean> => {
     if (!bilhete.current) return false;
     try {
-      const r = await pedir<RespostaLinkSite>({ action: "crmLinkCriar", bilhete: bilhete.current });
+      // 14/12: a nota do orçamento rápido vai com o link (o servidor confere-a outra vez); no modo completo, sem nota
+      const n = modo === "rapido" ? notaParaLink(nota) : { nota: "", notaCliente: "" };
+      const r = await pedir<RespostaLinkSite & { nota?: string }>({ action: "crmLinkCriar", bilhete: bilhete.current, ...(n.nota ? n : {}) });
+      if (r.nota === "sem" || r.nota === "foi" || r.nota === "fora" || r.nota === "ja_havia_link") setNotaNoLink(r.nota);
       setLink({ url: r.url, expiraEm: r.expiraEm || "", carrinho: "", total: r.total ?? v.valor, sessao: r.sessao });
       setVenda({ ...v, estado: "link", curto: r.url, sessao: r.sessao });
       return true;
@@ -478,7 +376,35 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
       )}
       {!cat && !erroCat && <p className="text-sm text-[var(--fraco)]">A carregar os serviços…</p>}
 
-      {cat && !venda && (
+      {cat && !venda && servTransfer && (
+        <div role="group" aria-label="O modo" className="grid grid-cols-2 gap-1 rounded-full border border-[var(--linha)] bg-white/[0.03] p-1 text-sm font-bold">
+          {(["rapido", "completo"] as const).map((m) => (
+            <button key={m} type="button" data-testid={`venda-modo-${m}`} aria-pressed={modo === m} onClick={() => setModo(m)} className={`h-9 rounded-full ${modo === m ? "bg-[var(--ouro)] text-[#0a0a0a]" : "text-[var(--fraco)]"}`}>
+              {m === "rapido" ? "Rápido" : "Completo"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {cat && !venda && modo === "rapido" && servTransfer && (
+        <OrcamentoRapido
+          f={f}
+          muda={muda}
+          hoje={hoje}
+          cat={cat}
+          cot={cot}
+          setPrecoEditado={setPrecoEditado}
+          pedir={pedir}
+          nota={nota}
+          setNota={setNota}
+          confirmar={confirmar}
+          ocupado={ocupado}
+          falta={falta}
+          erro={erro}
+        />
+      )}
+
+      {cat && !venda && (modo === "completo" || !servTransfer) && (
         <>
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">O serviço</legend>
@@ -524,7 +450,7 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
                 </label>
                 <label className="flex flex-col gap-1 text-sm font-semibold">
                   {sentido === "chegada" && serv.transfer ? "Hora de aterragem" : "Hora de recolha"}
-                  <input type="time" data-testid="venda-hora" value={f.hora} onChange={(e) => muda({ hora: e.target.value })} className={`${CAMPO} h-11`} />
+                  <SeletorHora valor={f.hora} onValor={(h) => muda({ hora: h })} testid="venda-hora" />
                 </label>
               </div>
               {erroDe("data") && (
@@ -718,6 +644,17 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
                 </button>
               )}
             </div>
+          )}
+
+          {notaNoLink === "fora" && (
+            <p data-testid="venda-nota-fora" role="status" className="text-sm text-[var(--ouro)]">
+              A nota não passou na verificação final e não vai na página do cliente. O orçamento segue sem ela.
+            </p>
+          )}
+          {notaNoLink === "ja_havia_link" && (
+            <p data-testid="venda-nota-ja" role="status" className="text-xs text-[var(--fraco)]">
+              Este link já existia: fica a nota que foi com ele.
+            </p>
           )}
 
           {venda.estado === "paga" && (
