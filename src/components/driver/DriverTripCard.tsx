@@ -36,8 +36,9 @@ import { crachaParam, comCracha } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import { rotuloMotorista, rotuloGestor, tipoNoCartao } from "@/lib/rotuloViagem";
 import { horaDoCartao, horaMudou } from "@/lib/ordemDoDia";
-import { ehViagemTalixo } from "@/lib/talixo";
+import { ehViagemTalixo, chaveParagem, paragemJaVista, marcarParagemVista, armazenamentoDoTelemovel } from "@/lib/talixo";
 import FaixaTalixo from "@/components/driver/FaixaTalixo";
+import ParagemTalixo from "@/components/driver/ParagemTalixo";
 
 
 
@@ -371,6 +372,8 @@ export default function DriverTripCard({
   // barra (rede de segurança se a sincronização falhar). Ver src/lib/talixo.ts.
   const talixo = ehViagemTalixo(viagem);
   const passosNaTalixo = talixo && mode === "driver";
+  // Motorista, viagem da Talixo por fazer: o cartão inteiro laranja, «TALIXO» grande no topo e o ecrã de paragem
+  const cartaoLaranja = passosNaTalixo && !isDone && !encerrada;
 
 
   /* ─ No-Show modal ─ */
@@ -397,7 +400,28 @@ export default function DriverTripCard({
 
   /* ─ Expand / Collapse ─ */
   const [expanded, setExpanded] = useState(false);
-  const toggleExpand = useCallback(() => { if (swipeState === "idle") setExpanded((e) => !e); }, []);
+  /* ─ Talixo (motorista): ecrã de paragem ao abrir, uma vez por viagem ─ */
+  const [paragem, setParagem] = useState(false);
+  const chaveDaParagem = chaveParagem(viagem);
+  const toggleExpand = useCallback(() => {
+    if (swipeState !== "idle") return;
+    setExpanded((e) => {
+      const abrir = !e;
+      if (abrir && cartaoLaranja && !paragemJaVista(chaveDaParagem, armazenamentoDoTelemovel())) setParagem(true);
+      return abrir;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartaoLaranja, chaveDaParagem]);
+  const entendiParagem = useCallback(() => {
+    marcarParagemVista(chaveDaParagem, armazenamentoDoTelemovel());
+    setParagem(false);
+  }, [chaveDaParagem]);
+  // Tocar ou arrastar onde estava a barra de passos: vibra e o ecrã de paragem volta
+  const tocouNaZonaDosPassos = useCallback((e: React.SyntheticEvent) => {
+    e.stopPropagation();
+    try { navigator.vibrate?.([200, 100, 200]); } catch { /* sem vibração */ }
+    setParagem(true);
+  }, []);
 
   /* ─ Swipe-to-complete (Uber style) ─ */
   const [swipeState, setSwipeState] = useState<"idle" | "holding" | "armed" | "swiping" | "completing">("idle");
@@ -472,7 +496,7 @@ export default function DriverTripCard({
       onPointerCancel={gestoAtivo ? onCancel : undefined}
       data-talixo={talixo ? "1" : undefined}
       className={`
-        relative rounded-2xl border overflow-hidden border-l-4 select-none ${brilhoTalixo ? "talixo-brilho" : ""}
+        relative rounded-2xl border overflow-hidden border-l-4 select-none ${brilhoTalixo ? "talixo-brilho" : ""} ${cartaoLaranja ? "cartao-talixo" : ""}
         ${isSwipeActive || isCompleting ? "border-l-[#F0D030]" : isCancelada ? "border-l-[#990000]" : isNoShowTrip ? "border-l-[#7F1D1D]" : aguardaAudio ? "border-l-[#F0D030]" : c.border}
         ${encerrada ? "bg-[#151515] border-[#2A2A2A]" : ""}
         ${!encerrada && isDone && !isHistorical ? "opacity-40 bg-[#1A1A1A] border-[#2A2A2A]" : ""}
@@ -527,7 +551,13 @@ export default function DriverTripCard({
       {/* ════════════════════════════════════════════════ */}
       {/*  COLLAPSED VIEW (always visible)                */}
       {/* ════════════════════════════════════════════════ */}
-      <div className="cursor-pointer" onClick={toggleExpand}>
+      <div className={`cursor-pointer ${cartaoLaranja ? "talixo-tinta" : ""}`} onClick={toggleExpand}>
+        {/* Talixo (motorista): o nome em letras do tamanho da hora — reconhece-se na lista sem ler */}
+        {cartaoLaranja && (
+          <p data-testid="talixo-titulo" className="px-4 pt-3 -mb-1 font-black leading-none tracking-wide" style={{ fontSize: "1.5rem" }}>
+            TALIXO
+          </p>
+        )}
         {/* L1: Tipo · Categoria (motorista) ou Operadora · Tipo · Categoria (gestor) + estado.
             Sem «uppercase»: a categoria mostra-se como vem («Sedan», «MPV»). */}
         <div className="px-4 pt-3 flex items-center justify-between">
@@ -539,7 +569,7 @@ export default function DriverTripCard({
                 para não tirar largura ao nome do cliente. */}
             {horaNova && !isDone && !encerrada && (
               <span data-testid="hora-mudou"
-                className="inline-flex items-center rounded px-1 py-[3px] font-mono text-[9px] font-bold leading-none tracking-wide text-[#0A0A0A] bg-[#F59E0B]">
+                className={`inline-flex items-center rounded px-1 py-[3px] font-mono text-[9px] font-bold leading-none tracking-wide ${cartaoLaranja ? "talixo-painel text-[#FF7A00] bg-[#0A0A0A]" : "text-[#0A0A0A] bg-[#F59E0B]"}`}>
                 MUDOU
               </span>
             )}
@@ -652,7 +682,7 @@ export default function DriverTripCard({
             etiquetas + horas, igual ao cartão expandido (fim do compact aqui).
             pt-2 compensa o carrinho que sobressai acima da linha. */}
         {!expanded && (
-          <div className="px-4 pt-2">
+          <div className={cartaoLaranja ? "talixo-painel mx-3 mt-2 mb-3 rounded-xl bg-[#141414] px-2 pt-3 pb-1" : "px-4 pt-2"}>
             <LiveProgressStrip n={isDone && !isNoShowTrip ? 5 : passo.n} tsPassos={tsPassos} noShow={isNoShowTrip} horaAgendada={adjustedPickup || hora} />
           </div>
         )}
@@ -682,7 +712,7 @@ export default function DriverTripCard({
 
         {/* L3-L6: Flight block (collapsed, CHEGADA only) */}
         {!expanded && hasFlight && flight && tipo === "CHEGADA" && (
-          <div className="px-4 pb-3 pt-1">
+          <div className={cartaoLaranja ? "talixo-painel mx-3 mb-3 rounded-xl bg-[#141414] px-3 py-2" : "px-4 pb-3 pt-1"}>
             {flight.noData ? (
               rotaVooValida ? (
                 <div className="flex items-center justify-between gap-2">
@@ -777,7 +807,7 @@ export default function DriverTripCard({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.25, ease: "easeInOut" }}
-            className="overflow-hidden"
+            className={cartaoLaranja ? "overflow-hidden talixo-painel mx-2 mb-2 rounded-xl bg-[#141414]" : "overflow-hidden"}
           >
             {/* ── Trip details (expanded only) ── */}
             <div className="px-4 py-2.5 border-t border-[#2A2A2A] flex items-center gap-2 flex-wrap">
@@ -1064,7 +1094,21 @@ export default function DriverTripCard({
                   <p className="text-xs text-[#999] font-mono">Viagem encerrada como no-show</p>
                   <p className="text-[10px] text-[#F87171]/70 font-mono">📎 tocar para anexar provas</p>
                 </div>
-              ) : passosNaTalixo ? null : (
+              ) : passosNaTalixo ? (
+                isDone ? null : (
+                  /* Onde estava a barra de passos: NÃO é um botão. Tocar ou arrastar aqui vibra e volta o ecrã de paragem. */
+                  <div
+                    data-testid="zona-passos-talixo"
+                    role="note"
+                    onPointerDown={tocouNaZonaDosPassos}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full rounded-2xl border-2 border-dashed border-[#FF7A00] px-4 py-5 text-center touch-none select-none"
+                  >
+                    <p className="text-sm font-extrabold text-[#FF7A00]">Os passos desta viagem fazem-se na app da Talixo</p>
+                    <p className="mt-1 text-[11px] font-mono text-[#D0D0D0]">Chegada, cliente a bordo e fim: tudo na app da Talixo</p>
+                  </div>
+                )
+              ) : (
                 <>
                 {talixo && mode === "admin" && !isDone && (
                   <p data-testid="talixo-rede-seguranca" className="text-[11px] font-mono text-[#F0D030]/90 text-center leading-snug">
@@ -1109,6 +1153,9 @@ export default function DriverTripCard({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Talixo (motorista): ecrã de paragem */}
+      {paragem && cartaoLaranja && <ParagemTalixo onEntendi={entendiParagem} />}
 
       {/* No-Show Modal */}
       <NoShowModal

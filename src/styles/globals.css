@@ -487,7 +487,26 @@
   60%, 100% { transform: translateX(100%); }
 }
 
+/* Motorista (14/12, 2.ª versão): o cartão inteiro da Talixo é laranja forte, com texto preto (≈ 8:1, legível ao sol).
+   Tudo o que está na cabeça do cartão passa a preto, exceto o que vive num painel escuro (.talixo-painel).
+   A luz que corre no contorno fica branca (o dourado não se via no laranja). */
+.cartao-talixo {
+  background-color: #FF7A00 !important;
+  border-color: #0A0A0A !important;
+  opacity: 1 !important;
+}
+.cartao-talixo .talixo-tinta :not(.talixo-painel, .talixo-painel *) {
+  color: #0A0A0A !important;
+}
+.cartao-talixo.talixo-brilho {
+  box-shadow: inset 0 0 0 2px #0A0A0A, 0 0 16px 0 rgba(255, 122, 0, 0.45);
+}
+.cartao-talixo.talixo-brilho::before {
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.9) 48%, #FFFFFF 50%, rgba(255, 255, 255, 0.9) 52%, transparent 65%);
+  background-size: 300% 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .talixo-brilho::before { animation: none; background: none; }
+  .talixo-brilho::before, .cartao-talixo.talixo-brilho::before { animation: none; background: none; }
   .faixa-talixo::before { animation: none; display: none; }
 }

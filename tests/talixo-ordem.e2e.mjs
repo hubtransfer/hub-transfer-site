@@ -137,7 +137,7 @@ async function abrirPlanoDoDia(page) {
 }
 
 for (const [nomeMotor, motor] of MOTORES) {
-  test(`motorista · Talixo sem barra de passos, com a faixa · ${nomeMotor}`, async () => {
+  test(`motorista · Talixo: cartão laranja, ecrã de paragem, sem barra de passos · ${nomeMotor}`, async () => {
     const browser = await motor.launch();
     try {
       const ctx = await browser.newContext(TELEMOVEL);
@@ -145,6 +145,9 @@ for (const [nomeMotor, motor] of MOTORES) {
       await interceptar(ctx, () => viagensMotorista(), pedidos);
       await ctx.addInitScript((cracha) => {
         localStorage.setItem("hub_session", JSON.stringify({ name: "Motorista Teste", role: "driver", cracha, expiresAt: Date.now() + 3_600_000 }));
+        // conta as vibrações (o WebKit/iPhone não tem vibração: fica a função falsa)
+        window.__vibracoes = 0;
+        try { Object.defineProperty(navigator, "vibrate", { configurable: true, value: () => { window.__vibracoes++; return true; } }); } catch { /* */ }
       }, crachaFalso(MOTORISTA));
       const page = await ctx.newPage();
       await page.goto(`${BASE}/driver/trips`);
@@ -153,34 +156,91 @@ for (const [nomeMotor, motor] of MOTORES) {
       // ordem pela hora que vale: 10:15, Talixo 10:35, 11:00, voo atrasado 11:50
       assert.deepEqual(await ordemNoEcra(page), ["Cliente Recolha 10h15", "Cliente Marta", "Cliente Recolha 11h", "Cliente Voo Atrasado"]);
 
-      // uma só faixa, só no cartão da Talixo
-      const faixas = page.getByTestId("faixa-talixo");
-      assert.equal(await faixas.count(), 1);
+      // 1 · o cartão inteiro laranja, «TALIXO» do tamanho da hora, texto preto; os outros cartões não
       const cartaoTalixo = page.locator("[data-talixo='1']");
       assert.equal(await cartaoTalixo.count(), 1);
-      assert.ok((await cartaoTalixo.innerText()).includes("Cliente Marta"));
-      assert.equal(await cartaoTalixo.evaluate((el) => el.classList.contains("talixo-brilho")), true);
-      // só o aviso: sem botão nem links
-      assert.equal((await faixas.innerText()).replace(/\s+/g, " ").trim(), "Faça esta viagem na app da Talixo");
-      assert.equal(await faixas.locator("a, button").count(), 0, "sem botão nem link");
+      const estilo = await cartaoTalixo.evaluate((el) => {
+        const titulo = el.querySelector("[data-testid='talixo-titulo']");
+        const nome = [...el.querySelectorAll("p")].find((p) => p.textContent.trim() === "Cliente Marta");
+        return {
+          fundo: getComputedStyle(el).backgroundColor,
+          titulo: titulo?.textContent.trim(),
+          tamanhoTitulo: titulo ? getComputedStyle(titulo).fontSize : "",
+          corTitulo: titulo ? getComputedStyle(titulo).color : "",
+          corNome: nome ? getComputedStyle(nome).color : "",
+        };
+      });
+      assert.equal(estilo.fundo, "rgb(255, 122, 0)");
+      assert.equal(estilo.titulo, "TALIXO");
+      assert.equal(estilo.tamanhoTitulo, "24px", "do tamanho da hora (1.5rem)");
+      assert.equal(estilo.corTitulo, "rgb(10, 10, 10)");
+      assert.equal(estilo.corNome, "rgb(10, 10, 10)");
+      const outrosFundos = await page.evaluate(() => [...document.querySelectorAll(".rounded-2xl.border-l-4:not([data-talixo])")].map((el) => getComputedStyle(el).backgroundColor));
+      assert.ok(outrosFundos.length >= 3 && outrosFundos.every((c) => c !== "rgb(255, 122, 0)"), "só o cartão da Talixo é laranja");
 
-      // «Talixo» só dentro da faixa
-      const textoSemFaixa = await page.evaluate(() => {
-        const f = document.querySelector("[data-testid='faixa-talixo']");
-        f.style.display = "none";
+      // 3 · só o aviso, sem botão nem link para a app
+      const faixa = page.getByTestId("faixa-talixo");
+      assert.equal((await faixa.innerText()).replace(/\s+/g, " ").trim(), "Faça esta viagem na app da Talixo");
+      assert.equal(await faixa.locator("a, button").count(), 0);
+      assert.ok(!/abrir app/i.test(await cartaoTalixo.innerText()));
+
+      // a operadora só aparece no cartão da Talixo (exceção pedida pelo Junior)
+      const textoFora = await page.evaluate(() => {
+        const c = document.querySelector("[data-talixo='1']");
+        c.style.display = "none";
         const t = document.body.innerText;
-        f.style.display = "";
+        c.style.display = "";
         return t;
       });
-      assert.ok(!/talixo|\bTLX\b/i.test(textoSemFaixa), "o nome da operadora só aparece na faixa");
+      assert.ok(!/talixo|\bTLX\b/i.test(textoFora), "o nome da operadora só no cartão da Talixo");
       if (CAPTURAS && nomeMotor === "chromium") await page.screenshot({ path: `${CAPTURAS}/motorista-lista.png` });
 
-      // abrir o cartão da Talixo: sem barra de passos; o No-Show fica
+      // 2 · abrir o cartão: o ecrã de paragem aparece antes de tudo
       await abrirCartao(cartaoTalixo);
+      const paragem = page.getByTestId("paragem-talixo");
+      await paragem.waitFor({ timeout: 10_000 });
+      const textoParagem = (await paragem.innerText()).replace(/\s+/g, " ");
+      assert.ok(textoParagem.includes("PARE ESTA VIAGEM É DA TALIXO"), textoParagem);
+      assert.ok(textoParagem.includes("Faça tudo na app da Talixo: chegada, cliente a bordo e fim"), textoParagem);
+      if (CAPTURAS && nomeMotor === "chromium") await page.screenshot({ path: `${CAPTURAS}/motorista-paragem.png` });
+
+      // segurar menos de 2 s não chega (a barra volta a zero)
+      const entendi = page.getByTestId("paragem-entendi");
+      const cx = await entendi.boundingBox();
+      await page.mouse.move(cx.x + cx.width / 2, cx.y + cx.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(900);
+      const meio = await page.getByTestId("paragem-barra").evaluate((el) => parseFloat(el.style.width));
+      assert.ok(meio > 20 && meio < 80, `a barra a encher (${meio}%)`);
+      if (CAPTURAS && nomeMotor === "chromium") await page.screenshot({ path: `${CAPTURAS}/motorista-paragem-a-segurar.png` });
+      await page.mouse.up();
+      await page.waitForTimeout(400);
+      assert.equal(await paragem.isVisible(), true, "largou antes dos 2 s: o ecrã fica");
+      assert.equal(await page.getByTestId("paragem-barra").evaluate((el) => parseFloat(el.style.width)), 0);
+
+      // segurar 2 s: passa
+      await page.mouse.down();
+      await page.waitForTimeout(2300);
+      await page.mouse.up();
+      await paragem.waitFor({ state: "detached", timeout: 5_000 });
+
+      // sem barra de passos; o No-Show fica; no lugar da barra, a zona
       await cartaoTalixo.getByText("Cliente No-Show").waitFor({ timeout: 10_000 });
-      const textoTalixo = await cartaoTalixo.innerText();
-      assert.ok(!/Arraste/.test(textoTalixo), "sem barra de 4 passos");
+      assert.ok(!/Arraste/.test(await cartaoTalixo.innerText()), "sem barra de 4 passos");
       if (CAPTURAS && nomeMotor === "chromium") await capturarCartao(page, cartaoTalixo, `${CAPTURAS}/motorista-cartao-talixo.png`);
+
+      // tocar na zona onde estava a barra: vibra e o ecrã de paragem volta
+      const antes = await page.evaluate(() => window.__vibracoes);
+      await page.getByTestId("zona-passos-talixo").evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await page.getByTestId("zona-passos-talixo").click();
+      await paragem.waitFor({ timeout: 5_000 });
+      assert.equal(await page.evaluate(() => window.__vibracoes), antes + 1, "vibrou");
+      const eb = await entendi.boundingBox();
+      await page.mouse.move(eb.x + eb.width / 2, eb.y + eb.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(2300);
+      await page.mouse.up();
+      await paragem.waitFor({ state: "detached", timeout: 5_000 });
 
       // o gesto de concluir (Ctrl + arrastar o cartão aberto) não faz nada no cartão da Talixo…
       async function arrastar(cartao) {
@@ -198,17 +258,31 @@ for (const [nomeMotor, motor] of MOTORES) {
       await arrastar(cartaoTalixo);
       assert.equal(pedidos.filter((a) => a === "completar" || a === "updateDriverStatus").length, 0, "nenhum passo enviado");
 
+      // uma vez por viagem: fechar e voltar a abrir não mostra o ecrã
+      await abrirCartao(cartaoTalixo);
+      await abrirCartao(cartaoTalixo);
+      await page.waitForTimeout(500);
+      assert.equal(await paragem.count(), 0, "já foi passado nesta viagem");
+
       // …e uma viagem que não é da Talixo continua com a barra e com o gesto (prova de que o teste mede alguma coisa)
       const outro = page.locator("div.rounded-2xl", { has: page.getByText("Cliente Recolha 11h") }).last();
       await abrirCartao(outro);
       await outro.getByText("Arraste ao sair para o cliente").waitFor({ timeout: 10_000 });
+      assert.equal(await paragem.count(), 0, "sem ecrã de paragem nas outras viagens");
       if (nomeMotor === "chromium") {
         await arrastar(outro);
         assert.equal(pedidos.filter((a) => a === "completar").length, 1, "o gesto continua nas outras viagens");
       }
+
+      // guardado no telemóvel: depois de recarregar, a mesma viagem já não pára
+      await page.reload();
+      await page.getByText("Cliente Marta").first().waitFor({ timeout: 30_000 });
+      await abrirCartao(page.locator("[data-talixo='1']"));
+      await page.waitForTimeout(600);
+      assert.equal(await page.getByTestId("paragem-talixo").count(), 0);
       await ctx.close();
 
-      // animações desligadas: a luz pára (o contorno fica)
+      // animações desligadas: a luz pára, a cor fica
       const ctxR = await browser.newContext({ ...TELEMOVEL, reducedMotion: "reduce" });
       await interceptar(ctxR, () => viagensMotorista());
       await ctxR.addInitScript((cracha) => {
@@ -216,15 +290,13 @@ for (const [nomeMotor, motor] of MOTORES) {
       }, crachaFalso(MOTORISTA));
       const pr = await ctxR.newPage();
       await pr.goto(`${BASE}/driver/trips`);
-      await pr.getByTestId("faixa-talixo").waitFor({ timeout: 30_000 });
-      const anim = await pr.evaluate(() => ({
-        contorno: getComputedStyle(document.querySelector("[data-talixo='1']"), "::before").animationName,
-        faixa: getComputedStyle(document.querySelector("[data-testid='faixa-talixo']"), "::before").animationName,
-        sombra: getComputedStyle(document.querySelector("[data-talixo='1']")).boxShadow,
-      }));
-      assert.equal(anim.contorno, "none");
-      assert.equal(anim.faixa, "none");
-      assert.notEqual(anim.sombra, "none", "o contorno dourado fica");
+      await pr.locator("[data-talixo='1']").waitFor({ timeout: 30_000 });
+      const anim = await pr.evaluate(() => {
+        const c = document.querySelector("[data-talixo='1']");
+        return { luz: getComputedStyle(c, "::before").animationName, fundo: getComputedStyle(c).backgroundColor };
+      });
+      assert.equal(anim.luz, "none");
+      assert.equal(anim.fundo, "rgb(255, 122, 0)", "a cor fica");
       await ctxR.close();
     } finally {
       await browser.close();
@@ -253,9 +325,11 @@ for (const [nomeMotor, motor] of MOTORES) {
       // «mudou»: o voo atrasado e a Talixo (hora nova da Talixo); as recolhas não
       assert.equal(await page.getByTestId("hora-mudou").count(), 2);
 
-      // Talixo no gestor: brilho, sem a faixa do motorista
+      // Talixo no gestor: brilho, sem a faixa nem o laranja do motorista
       assert.equal(await page.locator("[data-talixo='1']").count(), 1);
       assert.equal(await page.getByTestId("faixa-talixo").count(), 0);
+      assert.equal(await page.getByTestId("talixo-titulo").count(), 0);
+      assert.notEqual(await page.locator("[data-talixo='1']").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(255, 122, 0)");
       if (CAPTURAS && nomeMotor === "chromium") {
         await page.screenshot({ path: `${CAPTURAS}/plano-do-dia-topo.png` });
         await esconderFixos(page);
@@ -266,6 +340,7 @@ for (const [nomeMotor, motor] of MOTORES) {
       const cartao = page.locator("[data-talixo='1']");
       await abrirCartao(cartao);
       await cartao.getByTestId("talixo-rede-seguranca").waitFor({ timeout: 10_000 });
+      assert.equal(await page.getByTestId("paragem-talixo").count(), 0, "o gestor não tem ecrã de paragem");
       await cartao.getByText("Arraste ao sair para o cliente").waitFor();
       if (CAPTURAS && nomeMotor === "chromium") await capturarCartao(page, cartao, `${CAPTURAS}/plano-do-dia-talixo-aberto.png`);
 

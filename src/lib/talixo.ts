@@ -39,3 +39,54 @@ export function ehViagemTalixo(v: ViagemOperadora): boolean {
   if (op) return /\btalixo\b|\btlx\b/.test(op);
   return v.horaFixa === true;
 }
+
+// ─── Ecrã de paragem (14/12/2026): uma vez por viagem, guardado no telemóvel ───
+
+const CHAVE_PARAGEM = "hub_talixo_paragem_vista";
+const MAX_GUARDADAS = 300;
+
+/** O armazenamento mínimo de que precisamos (localStorage ou um falso nos testes). */
+export interface Guardar {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+}
+
+/** A chave da viagem para o ecrã de paragem: id + dia (o mesmo id noutro dia é outra viagem). */
+export function chaveParagem(v: { id?: string; rowIndex?: string; date?: string }): string {
+  return `${String(v.id || v.rowIndex || "").trim()}|${String(v.date || "").trim()}`;
+}
+
+function lerVistas(g: Guardar | null | undefined): string[] {
+  try {
+    const x = JSON.parse(g?.getItem(CHAVE_PARAGEM) || "[]");
+    return Array.isArray(x) ? x.filter((s) => typeof s === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** O motorista já passou o ecrã de paragem desta viagem? Sem armazenamento → não (o ecrã volta a aparecer). */
+export function paragemJaVista(chave: string, g: Guardar | null | undefined): boolean {
+  return lerVistas(g).includes(chave);
+}
+
+/** Guarda que o ecrã desta viagem já foi passado. Falhas a guardar são ignoradas. */
+export function marcarParagemVista(chave: string, g: Guardar | null | undefined): void {
+  try {
+    if (!g) return;
+    const l = lerVistas(g).filter((k) => k !== chave);
+    l.push(chave);
+    g.setItem(CHAVE_PARAGEM, JSON.stringify(l.slice(-MAX_GUARDADAS)));
+  } catch {
+    /* sem espaço ou modo privado: o ecrã volta a aparecer, não faz mal */
+  }
+}
+
+/** localStorage, se existir e deixar ler. */
+export function armazenamentoDoTelemovel(): Guardar | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
