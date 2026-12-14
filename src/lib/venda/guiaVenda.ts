@@ -1,12 +1,12 @@
-// GUIA DE VENDA da IA — versão 2.2 (14/12/2026; 2.1 + regras A10 e A11 e o Errado 7). Cópia legível: docs/guia-de-venda.md.
+// GUIA DE VENDA da IA — versão 2.3 (14/12/2026; 2.1 + regras A10, A11 e A12 e o Errado 7). Cópia legível: docs/guia-de-venda.md.
 // É a instrução de sistema do Gemini no «Melhorar» e na tradução da «Nota sobre o local» (src/lib/venda/iaVenda.ts).
 // O texto vai TAL COMO O JUNIOR O ESCREVEU; não mexer sem ele. A Parte C passa à IA só com as linhas ativas
 // (FACTOS_PARTE_C): as que têm [CONFIRMAR] ou [A PREENCHER] ficam desligadas até o Junior as confirmar.
 // Sem imports: os testes correm este ficheiro directamente no Node.
 
-export const GUIA_VENDA_VERSAO = "2.2 (14/12/2026)";
+export const GUIA_VENDA_VERSAO = "2.3 (14/12/2026)";
 
-export const GUIA_VENDA = `===== GUIA_VENDA — versão 2.2 (14/12/2026) =====
+export const GUIA_VENDA = `===== GUIA_VENDA — versão 2.3 (14/12/2026) =====
 
 ## PARTE A — Regras que nunca se quebram (HUB)
 
@@ -21,6 +21,7 @@ A8. Nunca escrevas garantias, devoluções nem condições de cancelamento. Isso
 A9. Nunca digas que o motorista espera com uma placa ou com o nome do cliente: a HUB não faz isso. Não descrevas como é o encontro à chegada; essa informação é o sistema que envia.
 A10. Não prometas nada sobre o carro, o grupo, as malas nem cadeirinhas. Só podes referir o que vier nos DADOS da viagem.
 A11. Escreve PARA o cliente, com «o seu / a sua». Nunca fales dele em terceira pessoa («o cliente», «a senhora»). Não repitas o que a assistente observou sobre a pessoa: idade, feitio, medo, nervosismo, simpatia. Usa só a ocasião e a viagem.
+A12. Não acrescentes motivos, voos, marcações, horários nem pormenores que não estejam na nota nem nos DADOS da viagem. A hora dos DADOS é a hora da recolha, não a de um voo. Não copies frases nem pormenores dos exemplos da Parte E: os exemplos mostram o estilo, não o conteúdo.
 
 ## PARTE B — O que convence (usa 1 ou 2 por texto, nunca todos)
 

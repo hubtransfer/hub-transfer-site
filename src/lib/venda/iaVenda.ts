@@ -50,7 +50,7 @@ export interface ViagemParaIA {
 /** A viagem em texto, para a IA e para o vigia (os números e nomes dela passam a ser factos permitidos). */
 export function viagemEmTexto(v: ViagemParaIA): string {
   const limpo = (x: unknown) => String(x ?? "").replace(/<{3,}|>{3,}/g, "«»").replace(/\s+/g, " ").trim().slice(0, 120);
-  return [`origem: ${limpo(v.origem)}`, `destino: ${limpo(v.destino)}`, `data e hora: ${limpo(v.dataHora)}`,
+  return [`origem: ${limpo(v.origem)}`, `destino: ${limpo(v.destino)}`, `recolha (quando o motorista apanha o cliente; não é a hora de um voo nem de um evento): ${limpo(v.dataHora)}`,
     `pessoas: ${Math.max(1, Math.min(16, Math.round(Number(v.pessoas) || 1)))}`, `carro: ${limpo(v.categoria)}`,
     `língua do cliente: ${NOME_LINGUA[v.lingua] || "inglês"}`].join("; ");
 }

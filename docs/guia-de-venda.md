@@ -17,6 +17,9 @@ Substitui a versão 1, que nunca chegou ao código. A parte do Hormozi vem agora
 - Guia 2.2: regras A10 (nada sobre carro, grupo, malas ou cadeirinhas além dos DADOS da viagem) e A11 (escrever PARA o cliente, sem o que a assistente observou sobre a pessoa), e o Errado 7.
 - A viagem verdadeira vai à IA como DADO (origem, destino, data e hora, pessoas, categoria do carro, língua do cliente) — sem nome, telefone nem preço. Temperatura 0.
 - O vigia lê as abreviaturas da assistente (av = avenida, r = rua, pç = praça…).
+- Guia 2.2: regras A10 (nada sobre carro, grupo, malas ou cadeirinhas além dos DADOS da viagem) e A11 (escrever PARA o cliente, sem o que a assistente observou sobre a pessoa), e o Errado 7.
+- A viagem verdadeira vai à IA como DADO (origem, destino, data e hora, pessoas, categoria do carro, língua do cliente) — sem nome, telefone nem preço. Temperatura 0.
+- O vigia lê as abreviaturas da assistente (av = avenida, r = rua, pç = praça…).
 - Regras acrescentadas ao vigia e aceites: nomes ou lugares inventados; espera e «incluído» (vistos no ensaio).
 
 **Tempo:** se a IA passar de 5 segundos (ou falhar), fica o texto da assistente e o orçamento não bloqueia.
@@ -25,7 +28,7 @@ Substitui a versão 1, que nunca chegou ao código. A parte do Hormozi vem agora
 
 ---
 
-===== GUIA_VENDA — versão 2.2 (14/12/2026) =====
+===== GUIA_VENDA — versão 2.3 (14/12/2026) =====
 
 ## PARTE A — Regras que nunca se quebram (HUB)
 
@@ -40,6 +43,7 @@ A8. Nunca escrevas garantias, devoluções nem condições de cancelamento. Isso
 A9. Nunca digas que o motorista espera com uma placa ou com o nome do cliente: a HUB não faz isso. Não descrevas como é o encontro à chegada; essa informação é o sistema que envia.
 A10. Não prometas nada sobre o carro, o grupo, as malas nem cadeirinhas. Só podes referir o que vier nos DADOS da viagem.
 A11. Escreve PARA o cliente, com «o seu / a sua». Nunca fales dele em terceira pessoa («o cliente», «a senhora»). Não repitas o que a assistente observou sobre a pessoa: idade, feitio, medo, nervosismo, simpatia. Usa só a ocasião e a viagem.
+A12. Não acrescentes motivos, voos, marcações, horários nem pormenores que não estejam na nota nem nos DADOS da viagem. A hora dos DADOS é a hora da recolha, não a de um voo. Não copies frases nem pormenores dos exemplos da Parte E: os exemplos mostram o estilo, não o conteúdo.
 
 ## PARTE B — O que convence (usa 1 ou 2 por texto, nunca todos)
 

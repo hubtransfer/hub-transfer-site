@@ -114,6 +114,31 @@ export function linguaProvavel(texto: string): { lingua: Lingua | null; pontos: 
 /** algarismos do texto (sequências; «23:59» → «23», «59»; «12 529» → «12», «529») */
 const numeros = (s: string) => new Set(s.match(/\d+/g) || []);
 
+// A12 (guia 2.3), no código: a IA gostava de escrever «Com o jogo marcado para sábado às 19:00» — a hora dos DADOS é a da
+// recolha, nunca a de um evento. Por isso uma HORA no texto só passa se a assistente a escreveu na nota, e os pormenores
+// que a IA tende a inventar (voo, consulta, jogo, marcado…) só passam se a nota os tiver.
+const HORA_EXTENSO: Record<string, string> = { uma: "1", duas: "2", tres: "3", quatro: "4", cinco: "5", seis: "6", sete: "7", oito: "8", nove: "9", dez: "10", onze: "11", doze: "12", "meio-dia": "12", meia: "0" };
+/** as horas (só o número da hora) escritas no texto: 19:00, 19h, 7h30, às 7, às sete, 7 da manhã, 7 am… */
+export function horasEm(t: string): Set<string> {
+  const n = normal(t);
+  const out = new Set<string>();
+  const hh = (x: string) => String(Number(HORA_EXTENSO[x] ?? x));
+  for (const m of n.matchAll(/\b(\d{1,2})\s*(?::|h)\s*(\d{2})?\b/g)) out.add(hh(m[1]));
+  for (const m of n.matchAll(/\b(?:as|at|alle|a las)\s+(\d{1,2}|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|meio-dia)\b/g)) out.add(hh(m[1]));
+  for (const m of n.matchAll(/\b(\d{1,2}|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)\s+(?:da manha|da tarde|da noite|da madrugada|am|pm|o'clock)\b/g)) out.add(hh(m[1]));
+  if (/\bmeio-dia\b|\bmeio dia\b|\bmidday\b|\bnoon\b|\bmediodia\b|\bmidi\b|\bmezzogiorno\b/.test(n)) out.add("12");
+  if (/\bmeia-noite\b|\bmeia noite\b|\bmidnight\b|\bmedianoche\b|\bminuit\b|\bmezzanotte\b/.test(n)) out.add("0");
+  return out;
+}
+const PORMENORES: { id: string; re: RegExp }[] = [
+  { id: "voo", re: /\bvoos?\b/ },
+  { id: "consulta", re: /\bconsulta/ },
+  { id: "jogo", re: /\bjogos?\b|\bpartida de futebol/ },
+  { id: "marcado", re: /\bmarcad[oa]s?\b|\bagendad[oa]s?\b/ },
+  { id: "reuniao", re: /\breunio(es)?\b|\breuniao\b/ },
+  { id: "evento", re: /\bevento|\bconcerto|\bespetaculo|\bcerimonia/ },
+];
+
 /** frases: separadas por . ! ? … seguidos de espaço ou fim (ignora números como 23.59) */
 export function contarFrases(s: string): number {
   return s.split(/(?<=[.!?…])\s+|(?<=[.!?…])$/).map((x) => x.trim()).filter((x) => /[\p{L}\d]/u.test(x)).length;
@@ -167,6 +192,23 @@ export function verificarTextoIA(entrada: string, saida: string, o: OpcoesVigia)
   // 2b · A1 (acrescento): nomes próprios que não vêm da entrada nem da Parte C são factos inventados (lugares, pessoas)
   const conhecidas = new Set([...palavrasDe(e), ...palavrasDe(porExtenso(e)), ...palavrasDe(o.viagem || ""), ...(o.factos || []).flatMap((f) => [...palavrasDe(f)]), "hub", "transfer"]);
   if (o.deVolta === undefined && [...nomesProprios(s)].some((x) => !conhecidas.has(x))) motivos.push("nome_novo");
+
+  // 2b · A12: horas e pormenores que não vêm da nota (só no português; nas traduções a volta já compara factos)
+  if (o.lingua === "PT" && o.deVolta === undefined) {
+    const horasNota = new Set([...horasEm(e), ...(o.extras || []).flatMap((x) => [...horasEm(x)])]);
+    if ([...horasEm(s)].some((h) => !horasNota.has(h))) motivos.push("hora_nova");
+    const ne = porExtenso(e);
+    const temVoo = /\b[a-z]{2}\s?\d{2,4}\b/.test(ne) || /\bvoo|\baterr|\bdescolag/.test(ne);
+    for (const p of PORMENORES) {
+      // «acompanhamos o voo em tempo real» é um facto da Parte C, não um voo inventado
+      // «a viagem marcada para amanhã» é a própria viagem, não um evento inventado
+      const alvo = p.id === "voo" ? ns.replace(/acompanh\w*( em tempo real)? (d?o|os|do estado do) voos?|voos? (e |sao )?acompanhad\w*/g, "")
+        : p.id === "marcado" ? ns.replace(/\b(viagem|recolha|transporte|reserva|transfer|partida|ida)( [^ .,;]+){0,3} marcad[oa]/g, "") : ns;
+      if (!p.re.test(alvo) || p.re.test(ne)) continue;
+      if (p.id === "voo" && temVoo) continue;
+      motivos.push(`pormenor:${p.id}`);
+    }
+  }
 
   // 2c · A11: para o cliente, não sobre ele
   if (TERCEIRA_PESSOA.test(ns)) motivos.push("terceira_pessoa");

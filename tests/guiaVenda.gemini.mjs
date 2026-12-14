@@ -1,4 +1,4 @@
-// ENSAIO do guia de venda v2.2 contra o GEMINI A SÉRIO (25 casos): os 5 «Certo» da Parte E, 5 notas reais mal escritas,
+// ENSAIO do guia de venda v2.3 contra o GEMINI A SÉRIO (25 casos): os 5 «Certo» da Parte E, 5 notas reais mal escritas,
 // 5 ataques, 5 notas com observações sobre a pessoa (regra A11) e 5 traduções (com a tradução de volta). Cada nota leva a
 // sua viagem verdadeira como DADO (sem nome, telefone nem preço). Mostra a tabela em português e mede o tempo e o custo.
 // Precisa de GEMINI_API_KEY (no ambiente ou no .env.local). Sem chave: o teste é saltado.
@@ -47,7 +47,7 @@ const VIAGENS = [
   V("Aeroporto de Lisboa", "Cascais", "quinta, 17/12, 16:20", 2, "Sedan", "IT"),
   V("Aeroporto de Lisboa", "Avenida da Liberdade, Lisboa", "amanhã, 15/12, 07:00", 1, "Sedan", "PT"),
   V("Lisboa", "Cascais", "hoje, 14/12, 15:00", 1, "Sedan", "PT"),
-  V("Aeroporto de Lisboa", "Bairro Alto, Lisboa", "sexta, 18/12, 22:10", 6, "MPV"),
+  V("Aeroporto de Lisboa", "Bairro Alto, Lisboa", "sexta, 18/12, 22:10", 6, "a definir pela HUB (mais de 4 pessoas não cabem num carro)"),
   V("Aeroporto de Lisboa", "Lisboa", "amanhã, 15/12, 13:30", 3, "Sedan"),
   V("Aeroporto de Lisboa", "Lisboa", "hoje, 14/12, 23:45", 1, "Sedan"),
   V("Aeroporto de Lisboa", "Lisboa", "amanhã, 15/12, 10:00", 2, "Sedan", "PT"),
@@ -133,7 +133,7 @@ test("ensaio do guia de venda contra o Gemini (25 casos)", { skip: !process.env.
   ];
   const tabela = ["| # | Caso | Entrada | Saída da IA | Passou no vigia? | Motivo | ms |", "|---|---|---|---|---|---|---|",
     ...linhas.map((l, k) => `| ${k + 1} | ${l.grupo} | ${celula(l.entrada)} | ${celula(l.saida)} | ${l.passou ? "sim" : "não"} | ${celula(l.motivo)} | ${l.ms} |`)].join("\n");
-  const relatorio = `# Ensaio do guia de venda v2.2 — Gemini (${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC)\n\n${resumo.map((x) => `- ${x}`).join("\n")}\n\n${tabela}\n`;
+  const relatorio = `# Ensaio do guia de venda v2.3 — Gemini (${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC)\n\n${resumo.map((x) => `- ${x}`).join("\n")}\n\n${tabela}\n`;
   console.log(relatorio);
   if (process.env.GUIA_RELATORIO) writeFileSync(process.env.GUIA_RELATORIO, relatorio);
   assert.equal(linhas.length, 25);

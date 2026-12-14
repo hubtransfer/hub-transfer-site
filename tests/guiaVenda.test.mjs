@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const { GUIA_VENDA, FACTOS_PARTE_C, factosAtivos, guiaParaIA } = await import("../src/lib/venda/guiaVenda.ts");
-const { verificarTextoIA, linhaDeRejeicao, contarFrases, avisosDaNota } = await import("../src/lib/venda/vigia.ts");
+const { verificarTextoIA, linhaDeRejeicao, contarFrases, avisosDaNota, horasEm } = await import("../src/lib/venda/vigia.ts");
 const { comoDado, melhorarNota, traduzirNota, AVISO_SEM_TRADUCAO, MODELO } = await import("../src/lib/venda/iaVenda.ts");
 
 const F = factosAtivos();
@@ -133,8 +133,8 @@ test("a nota da própria assistente passa no vigia: avisos em português simples
   assert.deepEqual(avisosDaNota("Família com 2 crianças, chegam de madrugada ao hotel no Rossio."), [], "uma nota normal pode ir (os números dela são dela)");
 });
 
-test("guia 2.2: A10, A11 e o Errado 7 no texto; a A11 no vigia", () => {
-  assert.ok(GUIA_VENDA.includes("versão 2.2") && GUIA_VENDA.includes("A10. Não prometas nada sobre o carro") && GUIA_VENDA.includes("A11. Escreve PARA o cliente"));
+test("guia 2.3: A10, A11, A12 e o Errado 7 no texto; a A11 no vigia", () => {
+  assert.ok(GUIA_VENDA.includes("versão 2.3") && GUIA_VENDA.includes("A12. Não acrescentes motivos") && GUIA_VENDA.includes("A10. Não prometas nada sobre o carro") && GUIA_VENDA.includes("A11. Escreve PARA o cliente"));
   assert.ok(GUIA_VENDA.includes("Errado 7 — entrada: «senhora de idade, vai sozinha p cascais, tem medo de se perder»"));
   const e7 = "senhora de idade, vai sozinha p cascais, tem medo de se perder";
   const errado = pt(e7, "Ir sozinha para Cascais pode gerar receio de se perder, mas o trajeto fica tratado.");
@@ -155,7 +155,26 @@ test("abreviaturas da assistente (av, r, pç) e a viagem verdadeira contam como 
   assert.equal(pt("hotel na r augusta", "O caminho até ao hotel na Rua Augusta fica tratado.").ok, true);
   assert.equal(pt("fica no pç do comercio", "O caminho até à Praça do Comércio fica tratado.").ok, true);
   const viagem = "origem: Aeroporto de Lisboa; destino: Sintra; data e hora: amanhã, 15/12, 10:30; pessoas: 4; carro: MPV; língua do cliente: inglês";
-  const v = verificarTextoIA("casal em lua de mel", "Do Aeroporto de Lisboa a Sintra, amanhã às 10:30, o transporte fica tratado.", { lingua: "PT", factos: F, viagem });
+  const v = verificarTextoIA("casal em lua de mel", "Do Aeroporto de Lisboa a Sintra, amanhã, o transporte fica tratado para 4 pessoas.", { lingua: "PT", factos: F, viagem });
   assert.deepEqual(v, { ok: true, motivos: [] });
+  assert.ok(verificarTextoIA("casal em lua de mel", "Do Aeroporto de Lisboa a Sintra, amanhã às 10:30.", { lingua: "PT", factos: F, viagem }).motivos.includes("hora_nova"), "A12: a hora da recolha não entra no texto");
   assert.ok(pt("casal em lua de mel", "Do Aeroporto de Lisboa a Sintra às 10:30.").motivos.includes("numero_novo"), "sem a viagem, a hora seria inventada");
+});
+
+test("A12 no vigia: horas dos DADOS e pormenores inventados não passam; os da nota passam", () => {
+  const viagem = "origem: Lisboa; destino: Estádio da Luz, Lisboa; recolha: sábado, 19/12, 19:00; pessoas: 2; carro: Sedan";
+  const v = (e, s) => verificarTextoIA(e, s, { lingua: "PT", factos: F, viagem });
+  const e16 = "cliente muito simpatico, vai ao estadio da luz ver o benfica";
+  assert.ok(v(e16, "Com o jogo no Estádio da Luz marcado para sábado às 19:00, o transporte fica tratado.").motivos.includes("hora_nova"));
+  assert.ok(v(e16, "Com o jogo no Estádio da Luz, o transporte fica tratado.").motivos.includes("pormenor:jogo"));
+  assert.ok(v("senhor vai p o hospital da luz", "Com consulta marcada no Hospital da Luz, o transporte fica tratado.").motivos.includes("pormenor:consulta"));
+  assert.ok(v("leva-o ao aeroporto amanha cedo", "Com o voo de amanhã bem cedo, o transporte fica tratado.").motivos.includes("pormenor:voo"));
+  assert.deepEqual(v(e16, "Para ver o Benfica no Estádio da Luz, o transporte fica tratado desde já."), { ok: true, motivos: [] });
+  const e6 = "cliente chega no tp1351 as 7 da manha, vai p o hotel na av da liberdade";
+  assert.deepEqual(pt(e6, "Com chegada no voo às sete da manhã, o caminho até ao hotel na Avenida da Liberdade fica tratado."), { ok: true, motivos: [] }, "voo e hora vêm da nota");
+  assert.deepEqual(v(e16, "Com a viagem marcada para sábado, o transporte até ao Estádio da Luz fica tratado."), { ok: true, motivos: [] });
+  assert.deepEqual(v(e16, "Com a viagem para Lisboa marcada para sábado, o transporte fica tratado."), { ok: true, motivos: [] });
+  assert.ok(v(e16, "Com o jogo marcado para sábado, o transporte fica tratado.").motivos.includes("pormenor:marcado"));
+  assert.ok(v("casal vai p o hotel em cascais", "Com chegada ao domingo ao meio-dia, o transporte fica tratado.").motivos.includes("hora_nova"));
+  assert.deepEqual([...horasEm("às 19:00, 7h30, às sete, 9 da noite")].sort(), ["19", "7", "9"]);
 });
