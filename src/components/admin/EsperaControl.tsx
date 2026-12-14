@@ -9,7 +9,6 @@ import { HUB_CENTRAL_URL, cleanHora } from "@/lib/trips";
 import { crachaParam } from "@/lib/cracha";
 import {
   parseEspera,
-  esperaChipTexto,
   esperaMinutos,
   nomeOperadora,
   type EsperaCor,
@@ -29,7 +28,7 @@ const GUIAO =
 
 const CHIP_COR: Record<EsperaCor, string> = {
   verde:    "bg-[#22C55E]/10 text-txt-verde border-[#22C55E]/40",
-  vermelho: "bg-[#EF4444]/10 text-txt-vermelho border-[#EF4444]/50 animate-pulse",
+  vermelho: "bg-[#EF4444]/10 text-txt-vermelho border-[#EF4444]/50",
   laranja:  "bg-[#F97316]/10 text-txt-laranja border-[#F97316]/50",
   cinza:    "bg-zinc-700/40 text-texto-2 border-zinc-600/50",
   neutro:   "bg-zinc-800/60 text-zinc-300 border-zinc-600/50",
@@ -108,8 +107,8 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
   if (!texto) return null; // sem estado → nem chip nem painel
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  const chipTexto = esperaChipTexto(info);
   const minutos = esperaMinutos(info);
+  const ultima = info.ultimaResposta;
   const telefone = String(viagem.phone || "").replace(/\D/g, "");
   const mostraContactado = !info.terminado && !(info.ultimaResposta?.sim);
   // Motorista: fora a pílula de gestão «📞 ligar 75'» (pré-aviso à equipa)
@@ -126,7 +125,16 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
           variant === "row" ? "text-[10px] py-0.5" : "text-[9px] py-0.5"
         } ${CHIP_COR[info.cor]}`}
       >
-        {chipTexto}
+        <span data-testid="chip-espera" className="inline-flex items-center gap-1">
+          {/* urgente: pisca só o ponto — o texto fica sempre firme (≥ 7:1, legível ao sol) */}
+          {info.cor === "vermelho" && <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-[#EF4444] animate-pulse motion-reduce:animate-none" />}
+          <Icone de={Hourglass} />{minutos !== null && <span>{minutos}</span>}
+          {ultima ? (
+            <> · <Icone de={ultima.sim ? CircleCheck : CircleX} />{ultima.sim ? `SIM ${ultima.hora}` : `NÃO ×${info.naoCount}`}</>
+          ) : info.perguntas > 0 ? (
+            <> · <Icone de={CircleHelp} />×{info.perguntas}</>
+          ) : null}
+        </span>
       </button>
 
       {open && typeof document !== "undefined" && createPortal(

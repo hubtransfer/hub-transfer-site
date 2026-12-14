@@ -186,15 +186,7 @@ export function esperaMinutos(info: EsperaInfo, agora: Date = new Date()): numbe
   return (fim - ini + 1440) % 1440;
 }
 
-/** Texto do chip: "⏳ 55 · ❌ NÃO ×2" / "⏳ 55 · ✅ SIM 11:20" / "⏳ 55 · ❓ ×3". */
-export function esperaChipTexto(info: EsperaInfo, agora: Date = new Date()): string {
-  const min = esperaMinutos(info, agora);
-  const cabeca = min === null ? "⏳" : `⏳ ${min}`;
-  const r = info.ultimaResposta;
-  if (r) return r.sim ? `${cabeca} · ✅ SIM ${r.hora}` : `${cabeca} · ❌ NÃO ×${info.naoCount}`;
-  if (info.perguntas > 0) return `${cabeca} · ❓ ×${info.perguntas}`;
-  return cabeca;
-}
+/* O chip (⌛ minutos · resposta) desenha-se no EsperaControl com ícones de traço (14/12/2026). */
 
 /** "TALIXO" → "Talixo", "HEYCARS" → "Heycars" (nome vem da marca REGRA …). */
 export function nomeOperadora(s: string): string {
