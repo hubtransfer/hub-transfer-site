@@ -1,4 +1,4 @@
-# Guia de venda da IA — versão 2 (2.2, 14/12/2026)
+# Guia de venda da IA — versão 2 (2.3, 14/12/2026)
 
 Substitui a versão 1, que nunca chegou ao código. A parte do Hormozi vem agora dos vídeos e entrevistas que o Junior juntou, com o princípio de origem em cada regra ([Hxx]); a do Ladeira mantém-se ([Pxxx]).
 
@@ -16,9 +16,8 @@ Substitui a versão 1, que nunca chegou ao código. A parte do Hormozi vem agora
 - Rejeições contadas só nos registos da Vercel (sem pedido ao backend).
 - Guia 2.2: regras A10 (nada sobre carro, grupo, malas ou cadeirinhas além dos DADOS da viagem) e A11 (escrever PARA o cliente, sem o que a assistente observou sobre a pessoa), e o Errado 7.
 - A viagem verdadeira vai à IA como DADO (origem, destino, data e hora, pessoas, categoria do carro, língua do cliente) — sem nome, telefone nem preço. Temperatura 0.
-- O vigia lê as abreviaturas da assistente (av = avenida, r = rua, pç = praça…).
-- Guia 2.2: regras A10 (nada sobre carro, grupo, malas ou cadeirinhas além dos DADOS da viagem) e A11 (escrever PARA o cliente, sem o que a assistente observou sobre a pessoa), e o Errado 7.
-- A viagem verdadeira vai à IA como DADO (origem, destino, data e hora, pessoas, categoria do carro, língua do cliente) — sem nome, telefone nem preço. Temperatura 0.
+- Guia 2.3: regra A12 (nada de motivos, voos, marcações, horários ou pormenores fora da nota e dos DADOS; a hora dos DADOS é a da recolha; os exemplos mostram o estilo, não o conteúdo). No vigia: uma hora no texto só passa se estiver na nota (hora_nova); voo, consulta, jogo, «marcado», reunião, evento só passam se a nota os tiver (pormenor:…).
+- MPV: no máximo 4 passageiros e 4 malas; mais do que isso vai ao HUB Preços.
 - O vigia lê as abreviaturas da assistente (av = avenida, r = rua, pç = praça…).
 - Regras acrescentadas ao vigia e aceites: nomes ou lugares inventados; espera e «incluído» (vistos no ensaio).
 
