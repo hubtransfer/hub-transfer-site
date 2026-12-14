@@ -1023,7 +1023,7 @@ for (const ecra of ECRAS) {
         assert.ok(horas.slice(1).every((h) => /^\d{2}:[0-5][05]$/.test(h)), "só de 5 em 5 minutos");
         await v().getByTestId("rapido-hora").selectOption("10:30");
         await page.waitForFunction(() => /22,00/.test(document.querySelector('[data-testid="rapido-valor"]')?.textContent || ""), null, { timeout: 5000 });
-        assert.match(await v().getByTestId("rapido-carro").innerText(), /Sedan/);
+        assert.match(await v().getByTestId("rapido-carro").innerText(), /Um carro/);
         await v().getByTestId("rapido-desconto-10").click();
         await page.waitForFunction(() => /19,80/.test(document.querySelector('[data-testid="rapido-valor"]')?.textContent || ""), null, { timeout: 5000 });
         assert.match(await v().getByTestId("rapido-tabela").innerText(), /22,00 €/, "o riscado é o preço da tabela");
@@ -1054,7 +1054,7 @@ for (const ecra of ECRAS) {
         const m = ultimoIA("vendaMelhorar");
         assert.equal(m.passeIA, "passe-falso-e2e", "a IA leva o passe");
         assert.deepEqual(Object.keys(m.viagem).sort(), ["categoria", "dataHora", "destino", "lingua", "origem", "pessoas"], "a viagem sem nome, telefone nem preço");
-        assert.equal(m.viagem.categoria, "Sedan");
+        assert.equal(m.viagem.categoria, "um carro (até 4 pessoas e 4 malas)");
         assert.ok(!JSON.stringify(m).includes("Marta"), "sem o nome do cliente");
         await v().getByTestId("rapido-usar").click();
         assert.equal(await v().getByTestId("rapido-nota").inputValue(), SUG);
@@ -1079,15 +1079,15 @@ for (const ecra of ECRAS) {
         await v().getByTestId("rapido-traducao").waitFor({ timeout: 5000 });
       });
 
-      await t.test("o MPV ainda sem preço (pede preço, fica parado); mais de 4 → não cabe, vai ao HUB Preços", async () => {
+      await t.test("4 pessoas: o preço da tabela, sem bloquear; mais de 4 → não cabe, vai ao HUB Preços", async () => {
         for (let i = 0; i < 3; i++) await v().getByTestId("rapido-pessoas-mais").click();
-        assert.match(await v().getByTestId("rapido-carro").innerText(), /MPV/);
-        assert.equal(await v().getByTestId("rapido-preco-LISBOA").innerText(), "pede preço");
-        await v().getByTestId("rapido-mpv").waitFor();
-        assert.ok(await v().getByTestId("rapido-gerar").isDisabled());
-        assert.match(await v().getByTestId("rapido-gerar").innerText(), /MPV ainda não tem preço/);
+        assert.match(await v().getByTestId("rapido-carro").innerText(), /4 pessoas/);
+        assert.equal(await v().getByTestId("rapido-preco-LISBOA").innerText(), "22 €");
+        assert.ok(!(await v().getByTestId("rapido-gerar").isDisabled()), "4 pessoas não bloqueia");
         await v().getByTestId("rapido-pessoas-mais").click();
         assert.match(await v().getByTestId("rapido-carro").innerText(), /não cabe num carro/);
+        assert.equal(await v().getByTestId("rapido-preco-LISBOA").innerText(), "pede preço");
+        await v().getByTestId("rapido-grupo").waitFor();
         await foto("5-mpv-grupo");
         for (let i = 0; i < 3; i++) await v().getByTestId("rapido-pessoas-menos").click();
         await page.waitForFunction(() => /19,80/.test(document.querySelector('[data-testid="rapido-valor"]')?.textContent || ""), null, { timeout: 5000 });

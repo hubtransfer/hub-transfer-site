@@ -33,11 +33,13 @@ export function categoriaPara(pessoas: number, malas: number): Categoria | null 
   return null;
 }
 
-/** OS PREÇOS DA TABELA (aeroporto ↔ zona, ida ou volta), em euros. Sedan: os preços que o Junior deu a 14/12.
- *  MPV: AINDA SEM PREÇOS (o Junior põe-nos depois, aqui): com null o botão não mostra preço e o pedido vai ao grupo HUB Preços. */
+/** OS PREÇOS DA TABELA (aeroporto ↔ zona, ida ou volta), em euros.
+ *  Decisão do Junior (14/12, a segunda): até ele confirmar se valem para até 4 pessoas em qualquer carro, o modo Rápido usa
+ *  os preços como o servidor os dá hoje — os mesmos de 1 a 4 pessoas e 4 malas, sem bloquear o MPV. Os preços próprios do MPV,
+ *  se os houver, entram aqui (null = o botão diz «pede preço» e o pedido vai ao grupo HUB Preços). */
 export const PRECOS: Record<Categoria, Record<Zona, number | null>> = {
   Sedan: { LISBOA: 22, SINTRA: 35, CASCAIS: 35, CAPARICA: 42 },
-  MPV: { LISBOA: null, SINTRA: null, CASCAIS: null, CAPARICA: null },
+  MPV: { LISBOA: 22, SINTRA: 35, CASCAIS: 35, CAPARICA: 42 },
 };
 
 /** Um lugar como o CRM o guarda: o do Google (com o concelho, a freguesia e a localidade) ou só texto. */
@@ -118,7 +120,7 @@ export function diaTexto(data: string, hoje: string): string {
 
 /** PURA: a viagem verdadeira que vai à IA como DADO (decisão do Junior): origem, destino, data e hora, pessoas, carro e língua.
  *  Sem nome, sem telefone e sem preço — este objecto nem os tem. */
-export function viagemDaVenda(o: { origem: string; destino: string; data: string; hora: string; hoje: string; pessoas: number; categoria: Categoria | null; lingua: Lingua }): ViagemParaIA {
+export function viagemDaVenda(o: { origem: string; destino: string; data: string; hora: string; hoje: string; pessoas: number; categoria: string | null; lingua: Lingua }): ViagemParaIA {
   return {
     origem: o.origem,
     destino: o.destino,

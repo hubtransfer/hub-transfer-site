@@ -20,9 +20,9 @@ test("o carro: Sedan até 3 e 3 (provisório), MPV até 4 pessoas e 4 malas, mai
   assert.equal(O.categoriaPara(2, 5), null);
 });
 
-test("os preços da tabela (Sedan): Lisboa 22, Sintra 35, Cascais 35, Caparica 42; MPV sem preço (fica para o Junior)", () => {
+test("os preços da tabela, como o servidor os dá hoje (1 a 4 pessoas, qualquer carro): 22 / 35 / 35 / 42", () => {
   assert.deepEqual(O.ZONAS.map((z) => O.precoDaZona(z, "Sedan")), [22, 35, 35, 42]);
-  assert.deepEqual(O.ZONAS.map((z) => O.precoDaZona(z, "MPV")), [null, null, null, null]);
+  assert.deepEqual(O.ZONAS.map((z) => O.precoDaZona(z, "MPV")), [22, 35, 35, 42], "decisão de 14/12: o MPV não bloqueia");
   assert.equal(O.precoDaZona("LISBOA", null), null);
   const v = (o) => O.precoDaTabela({ origemAero: false, destinoAero: false, origemZona: null, destinoZona: null, categoria: "Sedan", ...o });
   assert.equal(v({ origemAero: true, destinoZona: "SINTRA" }), 35, "chegada");
@@ -30,7 +30,8 @@ test("os preços da tabela (Sedan): Lisboa 22, Sintra 35, Cascais 35, Caparica 4
   assert.equal(v({ origemZona: "LISBOA", destinoZona: "SINTRA" }), null, "entre moradas: fora da tabela");
   assert.equal(v({ origemAero: true, destinoAero: true }), null);
   assert.equal(v({ origemAero: true, destinoZona: null }), null, "fora das zonas: pede preço");
-  assert.equal(v({ origemAero: true, destinoZona: "LISBOA", categoria: "MPV" }), null);
+  assert.equal(v({ origemAero: true, destinoZona: "LISBOA", categoria: "MPV" }), 22, "4 pessoas: o preço da tabela");
+  assert.equal(v({ origemAero: true, destinoZona: "LISBOA", categoria: null }), null, "mais de 4: HUB Preços");
 });
 
 test("a zona pelo Google (a mesma regra do servidor): concelhos, nomes em inglês, a Caparica só na costa", () => {

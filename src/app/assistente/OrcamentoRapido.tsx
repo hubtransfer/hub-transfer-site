@@ -36,8 +36,6 @@ type Pedir = <T extends RespostaBase>(corpo: Record<string, unknown>) => Promise
 
 export const LINGUAS: Lingua[] = ["PT", "EN", "ES", "FR", "IT"];
 const LINGUA_NOME: Record<Lingua, string> = { PT: "português", EN: "inglês", ES: "espanhol", FR: "francês", IT: "italiano" };
-/** O servidor manda o grupo HUB Preços decidir o MPV (o pedido de 14/12). Sem isto, o MPV fica parado no ecrã. */
-export const CAPACIDADE_MPV = "mpv_ao_grupo";
 
 /** A nota do orçamento rápido (vive no «Fechar a venda»: o link precisa dela). */
 export interface NotaRapida {
@@ -129,9 +127,10 @@ export function OrcamentoRapido({
   const zO = f.origemAero ? null : zonaDe(f.origem as LugarZona | null);
   const zD = f.destinoAero ? null : zonaDe(f.destino as LugarZona | null);
   const local = precoDaTabela({ origemAero: f.origemAero, destinoAero: f.destinoAero, origemZona: zO, destinoZona: zD, categoria });
-  const mpvParado = categoria === "MPV" && !(cat.capacidades || []).includes(CAPACIDADE_MPV);
-  // o servidor manda; o preço local só aparece enquanto ele não responde. O MPV ainda não tem preço (decisão do Junior).
-  const tabela = categoria !== "Sedan" ? null : cot ? cot.sugerido : local;
+  // o servidor manda; o preço local só aparece enquanto ele não responde. Mais de 4 pessoas ou 4 malas → sem preço (HUB Preços).
+  const tabela = !categoria ? null : cot ? cot.sugerido : local;
+  // o carro ainda não tem nome certo (o Junior confirma Sedan/MPV): para a IA e para o ecrã, só «um carro»
+  const carroTxt = categoria ? "um carro (até 4 pessoas e 4 malas)" : null;
   const [pct, setPct] = useState(0);
   const max = cat.descontoMax ?? 15;
   useEffect(() => {
@@ -152,7 +151,7 @@ export function OrcamentoRapido({
   const [iaDesligada, setIaDesligada] = useState(false);
   const [aMelhorar, setAMelhorar] = useState(false);
   const viagem = () =>
-    viagemDaVenda({ origem: f.origem?.texto || "", destino: f.destino?.texto || "", data: f.data, hora: f.hora, hoje, pessoas: f.pessoas, categoria, lingua: nota.L });
+    viagemDaVenda({ origem: f.origem?.texto || "", destino: f.destino?.texto || "", data: f.data, hora: f.hora, hoje, pessoas: f.pessoas, categoria: carroTxt, lingua: nota.L });
 
   const falhaIA = (e: unknown) => {
     if (ehSessaoRecusada(e)) return;
@@ -204,9 +203,7 @@ export function OrcamentoRapido({
   const vaiSemNota = !!nota.pt.trim() && notaOk && nota.L !== "PT" && (nota.estado === "falhou" || nota.estado === "sem" || iaDesligada);
   const bloqueio = avisos.length
     ? "Corrija a nota para enviar"
-    : mpvParado
-      ? "O MPV ainda não tem preço"
-      : nota.estado === "a-traduzir"
+    : nota.estado === "a-traduzir"
         ? "A traduzir a nota…"
         : "";
   const pode = !falta.length && !ocupado && valor !== null && !bloqueio;
@@ -316,17 +313,12 @@ export function OrcamentoRapido({
         <p data-testid="rapido-carro" className="text-xs text-[var(--fraco)]">
           {categoria ? (
             <>
-              Carro: <b className="text-[var(--texto)]">{categoria}</b> ({f.pessoas} {f.pessoas === 1 ? "pessoa" : "pessoas"} + {f.malasGrandes} {f.malasGrandes === 1 ? "mala" : "malas"})
+              Um carro ({f.pessoas} {f.pessoas === 1 ? "pessoa" : "pessoas"} + {f.malasGrandes} {f.malasGrandes === 1 ? "mala" : "malas"})
             </>
           ) : (
             "Mais de 4 pessoas ou 4 malas: não cabe num carro — vai ao grupo HUB Preços."
           )}
         </p>
-        {categoria === "MPV" && (
-          <p data-testid="rapido-mpv" role="status" className="text-sm text-[var(--ouro)]">
-            {mpvParado ? "O MPV ainda não tem preço na tabela. Por agora, peça o preço ao grupo HUB Preços fora do CRM." : "O MPV ainda não tem preço: o pedido vai ao grupo HUB Preços."}
-          </p>
-        )}
         {tabela !== null && tabela !== undefined ? (
           <div className="grid grid-cols-4 gap-1.5">
             {DESCONTOS.map((p) => {
@@ -346,14 +338,14 @@ export function OrcamentoRapido({
             })}
           </div>
         ) : (
-          !mpvParado && (
+          (
             <label className="flex items-center gap-2 text-sm font-semibold">
               Preço a propor
               <input data-testid="rapido-preco" inputMode="decimal" value={f.preco} onChange={(e) => (muda({ preco: e.target.value }), setPrecoEditado(!!e.target.value.trim()))} className={`${CAMPO} h-11 w-28 text-right`} />€
             </label>
           )
         )}
-        {vaiAoGrupo && !mpvParado && (
+        {vaiAoGrupo && (
           <p data-testid="rapido-grupo" className="text-sm text-[var(--ouro)]">
             {tabela === null || tabela === undefined ? "Sem preço na tabela" : `Acima do seu máximo (${max} %)`}: o pedido vai ao grupo HUB Preços e o link só sai depois de aprovado.
           </p>
