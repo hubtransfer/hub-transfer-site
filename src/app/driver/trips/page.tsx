@@ -1,5 +1,6 @@
 "use client";
 
+import { corDeTexto } from "@/lib/coresTexto";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useDriverStore } from "@/hooks/useDriverStore";
@@ -249,7 +250,7 @@ export default function DriverTripsPage() {
         <div className="min-h-screen bg-[#0A0A0A] flex flex-col items-center justify-center px-6 py-10 text-center">
           <img src="/images/logo.png" alt="HUB Transfer" className="h-8 w-auto opacity-60 mb-8" />
           <h1 className="text-2xl font-bold text-[#F0D030] mb-3">Peça ajuda à gestão</h1>
-          <p className="text-sm text-white/60 max-w-xs leading-relaxed font-mono">
+          <p className="text-sm text-texto-2 max-w-xs leading-relaxed font-mono">
             O seu nome não está na lista de motoristas da HUB, por isso não é possível mostrar viagens.
             Fale com a gestão para confirmar o seu registo.
           </p>
@@ -268,7 +269,7 @@ export default function DriverTripsPage() {
     if (estado === "sem_ligacao") {
       return (
         <div className="min-h-screen bg-[#0A0A0A] flex flex-col items-center justify-center px-6">
-          <p className="text-white/60 text-sm font-mono mb-4 text-center">
+          <p className="text-texto-2 text-sm font-mono mb-4 text-center">
             Sem ligação ao HUB Central.<br />Não é possível confirmar o seu nome.
           </p>
           <button
@@ -335,16 +336,16 @@ export default function DriverTripsPage() {
           ) : store.isFromCache && !store.backgroundRefreshing ? (
             <span className="text-xs text-[#D4D4D4] font-mono">Cache · {store.cacheAge}</span>
           ) : null}
-          <span className="text-xs text-white/50 tabular-nums font-mono flex items-center gap-1.5">
+          <span className="text-xs text-texto-2 tabular-nums font-mono flex items-center gap-1.5">
             {store.backgroundRefreshing && (
-              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] text-white/45" role="status" data-testid="a-atualizar">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] text-texto-2" role="status" data-testid="a-atualizar">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden />
                 a atualizar…
               </span>
             )}
             {store.lastSyncTime ? `Sync: ${store.lastSyncTime}` : "Sync: --:--:--"}
           </span>
-          <button onClick={() => setChangePwdOpen(true)} title="Alterar senha" className="text-white/40 hover:text-[#F0D030] transition-colors">⚙️</button>
+          <button onClick={() => setChangePwdOpen(true)} title="Alterar senha" className="text-texto-2 hover:text-[#F0D030] transition-colors">⚙️</button>
         </div>
       </header>
 
@@ -360,7 +361,7 @@ export default function DriverTripsPage() {
             </div>
           </div>
           <div className="flex-1 bg-[#D4A847]/10 rounded-lg px-3 py-2.5 text-center">
-            <div className="text-xl font-bold text-[#D4A847] font-mono">
+            <div className="text-xl font-bold text-txt-areia font-mono">
               {stats.chegadas}
             </div>
             <div className="text-xs text-[#D0D0D0] uppercase font-mono">
@@ -368,7 +369,7 @@ export default function DriverTripsPage() {
             </div>
           </div>
           <div className="flex-1 bg-[#8B9DAF]/10 rounded-lg px-3 py-2.5 text-center">
-            <div className="text-xl font-bold text-[#8B9DAF] font-mono">
+            <div className="text-xl font-bold text-txt-ardosia font-mono">
               {stats.recolhas}
             </div>
             <div className="text-xs text-[#D0D0D0] uppercase font-mono">
@@ -380,10 +381,10 @@ export default function DriverTripsPage() {
           <span className="font-mono font-bold text-[#F0D030]">
             €{stats.totalPay.toFixed(0)}
           </span>
-          <span className="text-xs text-white/30 font-mono">
+          <span className="text-xs text-texto-2 font-mono">
             {store.selectedDate || todayStr()}
             {store.lastSyncTime && (
-              <span className="ml-2 text-white/20">
+              <span className="ml-2 text-texto-2">
                 sync {store.lastSyncTime}
               </span>
             )}
@@ -396,7 +397,7 @@ export default function DriverTripsPage() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => shiftDate(-1)}
-            className="h-10 px-3 bg-white/5 rounded-lg text-xs text-white/60 active:bg-white/10 transition-colors font-mono"
+            className="h-10 px-3 bg-white/5 rounded-lg text-xs text-texto-2 active:bg-white/10 transition-colors font-mono"
           >
             ◀ Ontem
           </button>
@@ -408,7 +409,7 @@ export default function DriverTripsPage() {
           </button>
           <button
             onClick={() => shiftDate(1)}
-            className="h-10 px-3 bg-white/5 rounded-lg text-xs text-white/60 active:bg-white/10 transition-colors font-mono"
+            className="h-10 px-3 bg-white/5 rounded-lg text-xs text-texto-2 active:bg-white/10 transition-colors font-mono"
           >
             Amanhã ▶
           </button>
@@ -458,7 +459,7 @@ export default function DriverTripsPage() {
                     </p>
                   )}
                   {i === 1 && nActivas > 1 && (
-                    <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-[#666] px-1 pt-1">
+                    <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-texto-2 px-1 pt-1">
                       Mais tarde
                     </p>
                   )}
@@ -479,7 +480,7 @@ export default function DriverTripsPage() {
               <>
                 <div className="flex items-center gap-3 py-3">
                   <div className="flex-1 h-px bg-white/5" />
-                  <p className="text-[10px] text-white/30 uppercase tracking-[0.2em] font-mono">
+                  <p className="text-[10px] text-texto-2 uppercase tracking-[0.2em] font-mono">
                     {(() => {
                       const noShows = doneTrips.filter((v) => isNoShowViagem(v)).length;
                       const done = doneTrips.length - noShows;
@@ -500,30 +501,30 @@ export default function DriverTripsPage() {
                       className="bg-[#1A1A1A] rounded-xl border border-[#2A2A2A] px-4 py-3 flex items-center gap-3 opacity-50"
                       style={{ borderLeftWidth: "3px", borderLeftColor: noShow ? "#7F1D1D" : typeColor, ...(noShow ? { filter: "grayscale(0.55)" } : {}) }}
                     >
-                      <span className="font-mono text-sm font-bold text-[#666]">{hora}</span>
+                      <span className="font-mono text-sm font-bold text-texto-2">{hora}</span>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm text-[#999] truncate">{viagem.client}</p>
+                        <p className="text-sm text-texto-2 truncate">{viagem.client}</p>
                         {/* por baixo do nome, para não o apertar (sem o campo semVoo não aparece nada) */}
                         <SeloSemVoo semVoo={viagem.semVoo} className="mt-1" />
                       </div>
                       <span
                         className="text-[10px] font-bold uppercase px-2 py-0.5 rounded"
-                        style={{ backgroundColor: `${typeColor}15`, color: typeColor }}
+                        style={{ backgroundColor: `${typeColor}1A`, color: corDeTexto(typeColor) }}
                       >
                         {tipo}
                       </span>
                       {noShow ? (
                         <>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-[#F87171]">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-txt-vermelho">
                             🚫 Cliente não compareceu
                           </span>
                           <button type="button" onClick={() => setProofTrip(viagem)} title="Anexar provas do no-show"
-                            className="text-sm px-1.5 py-0.5 rounded border border-[#7F1D1D]/60 text-[#F87171] hover:bg-[#7F1D1D]/30 active:bg-[#7F1D1D]/40 transition-colors">
+                            className="text-sm px-1.5 py-0.5 rounded border border-[#7F1D1D]/60 text-txt-vermelho hover:bg-[#7F1D1D]/30 active:bg-[#7F1D1D]/40 transition-colors">
                             📎
                           </button>
                         </>
                       ) : (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-[#22C55E]">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-txt-verde">
                           CONCLUÍDA
                         </span>
                       )}

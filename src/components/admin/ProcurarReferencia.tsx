@@ -20,9 +20,9 @@ const ERROS: Record<string, string> = {
 };
 
 function corEstado(e: string): string {
-  if (/CANCEL/.test(e)) return "bg-[#7F1D1D]/50 text-[#F87171]";
-  if (/NO.?SHOW/.test(e)) return "bg-[#7F1D1D]/50 text-[#F87171]";
-  if (/CONCLU|FINALIZ/.test(e)) return "bg-[#22C55E]/10 text-[#22C55E]";
+  if (/CANCEL/.test(e)) return "bg-[#7F1D1D]/50 text-txt-vermelho";
+  if (/NO.?SHOW/.test(e)) return "bg-[#7F1D1D]/50 text-txt-vermelho";
+  if (/CONCLU|FINALIZ/.test(e)) return "bg-[#22C55E]/10 text-txt-verde";
   return "bg-zinc-800 text-zinc-300";
 }
 const nomeEstado = (e: string) =>
@@ -37,7 +37,7 @@ function Cartao({ r }: { r: ResultadoReferencia }) {
         <ReferenciaCopiar referencia={r.referencia || r.id} className="flex-1" />
         <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${corEstado(r.estado)}`}>{nomeEstado(r.estado)}</span>
       </div>
-      <p className="mt-1 text-[11px] text-zinc-500 font-mono">
+      <p className="mt-1 text-[11px] text-texto-2 font-mono">
         {r.operadora || "—"}
         {r.referencia && r.id && r.id !== r.referencia ? ` · ${r.id}` : ""}
       </p>
@@ -48,11 +48,11 @@ function Cartao({ r }: { r: ResultadoReferencia }) {
       </p>
       {r.voo && <VooLink voo={r.voo} className="mt-1 text-xs" />}
       <p className="mt-2 text-zinc-300 break-words">
-        {r.origem || "—"} <span className="text-zinc-500">→</span> {r.destino || "—"}
+        {r.origem || "—"} <span className="text-texto-2">→</span> {r.destino || "—"}
       </p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="text-zinc-400">
-          Motorista: <span className="text-[#7EAA6E]">{r.motorista || "—"}</span>
+        <span className="text-texto-2">
+          Motorista: <span className="text-txt-oliva">{r.motorista || "—"}</span>
         </span>
         <span className="font-mono text-sm font-bold text-[#F0D030]">{euros(r.valor, r.moeda)}</span>
       </div>
@@ -134,18 +134,18 @@ export default function ProcurarReferencia() {
         </p>
       )}
       {r && r.ok && r.total === 0 && (
-        <p role="status" className="mt-2 text-sm text-zinc-400">
+        <p role="status" className="mt-2 text-sm text-texto-2">
           Nenhuma viagem com esta referência
         </p>
       )}
       {r && r.ok && r.resultados.length > 0 && (
         <div className="mt-3">
           <div className="flex items-center justify-between gap-2 mb-2">
-            <p className="text-xs text-zinc-400" role="status">
+            <p className="text-xs text-texto-2" role="status">
               {r.total === 1 ? "1 viagem" : `${r.total} viagens`}
               {r.mais ? ` · mostram-se as ${r.resultados.length} mais recentes` : ""}
             </p>
-            <button type="button" onClick={() => setR(null)} className="text-xs text-zinc-500 hover:text-white">
+            <button type="button" onClick={() => setR(null)} className="text-xs text-texto-2 hover:text-white">
               Fechar
             </button>
           </div>

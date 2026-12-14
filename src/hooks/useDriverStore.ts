@@ -7,8 +7,8 @@ import {
   detectTipo,
   grupoTipo,
   calcDriverPrice,
-  cleanHora,
   chaveMotorista,
+  ordenarViagensPelaHora,
   todayStr,
 } from '@/lib/trips';
 import { getCachedTrips, setCachedTrips, clearCachedTrips } from '@/lib/trips-cache';
@@ -286,11 +286,8 @@ export function useDriverStore(): DriverStore {
   }, [viagens]);
 
   const sortedViagens: HubViagem[] = useMemo(() => {
-    return [...viagens].sort((a, b) => {
-      const ta = cleanHora(a.pickupTime);
-      const tb = cleanHora(b.pickupTime);
-      return ta.localeCompare(tb);
-    });
+    // Ordem cronológica pela hora que vale (a hora grande do cartão: a nova do voo, quando existe)
+    return ordenarViagensPelaHora(viagens);
   }, [viagens]);
 
   // ── Mount: auto-sync (a identidade é injectada pela página via setDriverName,

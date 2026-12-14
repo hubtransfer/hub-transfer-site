@@ -130,7 +130,7 @@ export function rotuloPassoAtual(n: number, noShow?: boolean): { texto: string; 
   if (n === 4) return { texto: "🧳 Cliente a bordo", cor: "#D4A017" };
   if (n === 3) return { texto: "📍 No local", cor: "#D4A017" };
   if (n === 2) return { texto: "🚗 A caminho", cor: "#D4A017" };
-  return { texto: "🕐 Agendada", cor: "#9CA3AF" };
+  return { texto: "🕐 Agendada", cor: "#BDBDBD" };
 }
 
 export function isNoShow(v: LiveViagem): boolean {

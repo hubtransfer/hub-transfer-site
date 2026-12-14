@@ -41,3 +41,21 @@ export function rotuloGestor(v: { tipo: string; categoriaNome?: unknown; operado
   const op = String(v.operadora || "").trim().toUpperCase();
   return [op, rotuloMotorista(v)].filter(Boolean).join(" · ");
 }
+
+/**
+ * Totais por categoria no topo do Plano do Dia (só gestor, 14/12/2026).
+ * Conta pelo «categoriaNome» validado. O backend já manda «Sedan» quando não
+ * sabe a categoria — por isso o total de Sedan inclui essas viagens.
+ * Um valor vazio ou estranho (backend antigo) conta em «semCategoria».
+ */
+export function contarCategorias(lista: readonly { categoriaNome?: unknown }[]): {
+  Sedan: number; MPV: number; Business: number; Luxo: number; semCategoria: number;
+} {
+  const t = { Sedan: 0, MPV: 0, Business: 0, Luxo: 0, semCategoria: 0 };
+  for (const v of lista) {
+    const c = categoriaVisivel(v.categoriaNome);
+    if (c) t[c as (typeof CATEGORIAS_VISIVEIS)[number]]++;
+    else t.semCategoria++;
+  }
+  return t;
+}

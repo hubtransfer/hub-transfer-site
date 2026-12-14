@@ -7,6 +7,7 @@
 // Nada de interpolação inventada entre passos.
 
 import { LIVE_STEPS, tsToHora, rotuloPassoAtual, type LiveTsPassos } from "@/lib/live";
+import { corDeTexto } from "@/lib/coresTexto";
 
 interface LiveProgressStripProps {
   /** Último passo CONFIRMADO (1..5) vindo do backend (passo.n) */
@@ -22,7 +23,11 @@ interface LiveProgressStripProps {
 const CLR_GOLD = "#D4A017";
 const CLR_GREEN = "#4CAF50";
 const CLR_RED = "#EF4444";
-const CLR_GREY = "#4B5563";
+// 14/12 (ler ao sol): os passos por fazer em cinzento claro (#BDBDBD, ≥ 7:1 no cartão); pontos e tracejado
+// em #9A9A9A opaco (≈ 6:1, bem visíveis); o passo actual em dourado da marca e mais grosso.
+const CLR_GREY = "#9A9A9A";
+const CLR_POR_FAZER = "#BDBDBD";
+const CLR_ATUAL = "#F0D030";
 
 const CarIcon = ({ color }: { color: string }) => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -40,13 +45,13 @@ export default function LiveProgressStrip({ n, tsPassos, horaAgendada, noShow, c
   const linePct = ((activeStep - 1) / 4) * 100;
 
   return (
-    <div className={compact ? "w-full px-1 pt-3 pb-0.5" : "w-full px-7 py-1 sm:py-2"}>
+    <div data-testid="linha-estados" className={compact ? "w-full px-1 pt-3 pb-0.5" : "w-full px-7 py-1 sm:py-2"}>
       {/* Pontos + linhas */}
       <div className="relative flex items-center justify-between" style={{ height: "24px" }}>
         {/* Linha pontilhada de fundo (largura total) */}
-        <div className="absolute top-1/2 left-0 right-0 -translate-y-1/2" style={{
+        <div data-testid="estado-tracejado" className="absolute top-1/2 left-0 right-0 -translate-y-1/2" style={{
           height: "2px",
-          backgroundImage: `repeating-linear-gradient(90deg, ${CLR_GREY}40 0px, ${CLR_GREY}40 5px, transparent 5px, transparent 10px)`,
+          backgroundImage: `repeating-linear-gradient(90deg, ${CLR_GREY} 0px, ${CLR_GREY} 5px, transparent 5px, transparent 10px)`,
         }} />
 
         {/* Linha sólida até ao passo confirmado */}
@@ -76,7 +81,7 @@ export default function LiveProgressStrip({ n, tsPassos, horaAgendada, noShow, c
           const isActive = activeStep >= stepNum;
           return (
             <div key={i} className="relative flex items-center justify-center" style={{ zIndex: 2 }}>
-              <div className="w-[10px] h-[10px] rounded-full border-2 transition-all duration-700" style={{
+              <div data-testid="estado-ponto" data-feito={isActive ? "1" : "0"} className="w-[10px] h-[10px] rounded-full border-2 transition-all duration-700" style={{
                 borderColor: isActive ? color : CLR_GREY,
                 backgroundColor: isActive ? color : "transparent",
               }} />
@@ -96,7 +101,7 @@ export default function LiveProgressStrip({ n, tsPassos, horaAgendada, noShow, c
         const rotulo = rotuloPassoAtual(activeStep, noShow);
         return (
           <p className="text-center font-mono font-bold transition-colors duration-700"
-            style={{ fontSize: "10px", marginTop: "3px", color: rotulo.cor }}>
+            style={{ fontSize: "10px", marginTop: "3px", color: corDeTexto(rotulo.cor) }}>
             {rotulo.texto}
           </p>
         );
@@ -110,6 +115,7 @@ export default function LiveProgressStrip({ n, tsPassos, horaAgendada, noShow, c
         {LIVE_STEPS.map((s, i) => {
           const stepNum = i + 1;
           const isActive = activeStep >= stepNum;
+          const isAtual = activeStep === stepNum && !isDone && !noShow;
           const pos = (i / 4) * 100;
           const hora = i === 0 ? (horaAgendada || "") : tsToHora(tsPassos?.[s.tsKey!]);
           return (
@@ -117,18 +123,19 @@ export default function LiveProgressStrip({ n, tsPassos, horaAgendada, noShow, c
               left: `${pos}%`,
               transform: "translateX(-50%)",
             }}>
-              <span style={{
-                fontSize: "9px",
+              <span data-testid="estado-rotulo" data-estado={isAtual ? "atual" : isActive ? "feito" : "por-fazer"} style={{
+                fontSize: isAtual ? "10px" : "9px",
+                fontWeight: isAtual ? 800 : 400,
                 lineHeight: "1.15",
                 maxWidth: "56px",
                 textAlign: "center",
-                color: noShow ? CLR_RED : isDone ? CLR_GREEN : isActive ? "#D0D0D0" : CLR_GREY,
+                color: noShow ? corDeTexto(CLR_RED) : isDone ? corDeTexto(CLR_GREEN) : isAtual ? CLR_ATUAL : isActive ? "#D0D0D0" : CLR_POR_FAZER,
               }}>
                 {s.label}
               </span>
               {/* Hora só sob pontos atingidos */}
               {isActive && hora && (
-                <span style={{ fontSize: "9px", color: noShow ? CLR_RED : color, whiteSpace: "nowrap" }}>{hora}</span>
+                <span style={{ fontSize: "9px", color: corDeTexto(noShow ? CLR_RED : color), whiteSpace: "nowrap" }}>{hora}</span>
               )}
             </div>
           );

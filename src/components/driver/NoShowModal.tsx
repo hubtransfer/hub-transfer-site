@@ -274,10 +274,10 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
         <div className="sticky top-0 z-10 bg-[#0A0A0A] border-b border-[#2A2A2A] px-5 py-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-[#EF4444] font-mono">🚫 Registar ausência do cliente</h2>
-              <p className="text-xs text-[#999] mt-0.5">{clientName}</p>
+              <h2 className="text-base font-bold text-txt-vermelho font-mono">🚫 Registar ausência do cliente</h2>
+              <p className="text-xs text-texto-2 mt-0.5">{clientName}</p>
             </div>
-            <button type="button" onClick={onClose} className="text-[#666] hover:text-white text-xl leading-none px-2">✕</button>
+            <button type="button" onClick={onClose} className="text-texto-2 hover:text-white text-xl leading-none px-2">✕</button>
           </div>
           <p className="text-xs text-[#D0D0D0] mt-2">Envie as seguintes provas:</p>
         </div>
@@ -291,12 +291,12 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
                   <span className="mr-1">{slot.icon}</span> <span className="font-bold">{slot.label}</span>
                 </p>
                 {slot.photos.length > 0 && (
-                  <span className="text-[10px] font-mono font-bold text-[#F87171]">
+                  <span className="text-[10px] font-mono font-bold text-txt-vermelho">
                     {slot.photos.length} {slot.photos.length === 1 ? "foto" : "fotos"}
                   </span>
                 )}
               </div>
-              <p className="text-[10px] text-[#777] mb-2">{slot.hint}</p>
+              <p className="text-[10px] text-texto-2 mb-2">{slot.hint}</p>
 
               {/* Miniaturas em grelha, ✕ individual */}
               {slot.photos.length > 0 && (
@@ -324,7 +324,7 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
               {/* Tocar outra vez ACRESCENTA — o input `multiple` deixa
                   escolher várias da fototeca de uma só vez */}
               <label className="flex items-center justify-center h-12 border border-dashed border-[#2A2A2A] rounded-lg cursor-pointer hover:border-[#EF4444]/30 transition-colors">
-                <span className="text-xs text-[#666]">
+                <span className="text-xs text-texto-2">
                   {slot.photos.length > 0 ? "📷 Acrescentar mais fotos" : "📷 Câmara ou galeria (podes escolher várias)"}
                 </span>
                 <input
@@ -341,8 +341,8 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
 
           {/* O que aconteceu — a defesa do motorista, obrigatória */}
           <div className="bg-[#1A1A1A] border border-[#2A2A2A] rounded-xl p-3">
-            <p className="text-xs font-mono text-[#D0D0D0] mb-0.5">📝 <span className="font-bold">O que aconteceu?</span> <span className="text-[#EF4444]">*</span></p>
-            <p className="text-[10px] text-[#777] mb-2">a tua defesa — conta a história completa, com horas</p>
+            <p className="text-xs font-mono text-[#D0D0D0] mb-0.5">📝 <span className="font-bold">O que aconteceu?</span> <span className="text-txt-vermelho">*</span></p>
+            <p className="text-[10px] text-texto-2 mb-2">a tua defesa — conta a história completa, com horas</p>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -355,10 +355,10 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
 
         {/* Footer */}
         <div className="sticky bottom-0 bg-[#0A0A0A] border-t border-[#2A2A2A] px-5 py-4 space-y-3">
-          <p className="text-xs text-[#999] text-center font-mono">
+          <p className="text-xs text-texto-2 text-center font-mono">
             {totalFotos} {totalFotos === 1 ? "foto" : "fotos"} em {slotsComProva} {slotsComProva === 1 ? "prova" : "provas"}
-            {totalFotos < 1 && <span className="text-[#EF4444]"> (mínimo 1 foto)</span>}
-            {notes.trim().length === 0 && <span className="text-[#EF4444]"> · falta o relato &quot;O que aconteceu?&quot;</span>}
+            {totalFotos < 1 && <span className="text-txt-vermelho"> (mínimo 1 foto)</span>}
+            {notes.trim().length === 0 && <span className="text-txt-vermelho"> · falta o relato &quot;O que aconteceu?&quot;</span>}
           </p>
 
           <button
@@ -368,7 +368,7 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
             className={`w-full h-14 rounded-2xl font-mono text-base font-bold transition-colors ${
               canSubmit
                 ? "bg-[#EF4444] text-white active:bg-[#DC2626]"
-                : "bg-[#2A2A2A] text-[#666] cursor-not-allowed"
+                : "bg-[#2A2A2A] text-texto-2 cursor-not-allowed"
             }`}
           >
             {submitting ? "A guardar..." : "Submeter Provas"}
@@ -376,7 +376,7 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
 
           {/* Toast */}
           {toast && (
-            <p className="text-center text-sm font-mono text-[#22C55E] font-bold">{toast}</p>
+            <p className="text-center text-sm font-mono text-txt-verde font-bold">{toast}</p>
           )}
         </div>
       </div>

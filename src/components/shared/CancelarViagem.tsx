@@ -125,12 +125,12 @@ export default function CancelarViagemModal({ alvo, inicial, onClose, onFeito }:
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-base font-bold text-white">🚫 Cancelar / No-show</h3>
-          <button type="button" onClick={fechar} aria-label="Fechar" className="text-zinc-500 hover:text-white text-lg leading-none">✕</button>
+          <button type="button" onClick={fechar} aria-label="Fechar" className="text-texto-2 hover:text-white text-lg leading-none">✕</button>
         </div>
 
         <div className="bg-black/40 border border-[#2A2A2A] rounded-lg px-3 py-2.5 space-y-0.5">
           <p className="text-sm text-white font-semibold truncate">{alvo.cliente || "—"}</p>
-          <p className="text-xs text-zinc-400">{alvo.data || "—"} · {alvo.hora || "—"} · {alvo.id || "—"}</p>
+          <p className="text-xs text-texto-2">{alvo.data || "—"} · {alvo.hora || "—"} · {alvo.id || "—"}</p>
         </div>
 
         {idProvisorio ? (
@@ -144,7 +144,7 @@ export default function CancelarViagemModal({ alvo, inicial, onClose, onFeito }:
                   className="w-full text-left rounded-lg border px-3 py-2.5 transition-colors hover:brightness-110"
                   style={{ backgroundColor: `${c.bg}1A`, borderColor: `${c.bg}66` }}>
                   <span className="block text-sm font-bold" style={{ color: c.bg }}>{o.titulo}</span>
-                  <span className="block text-[11px] text-zinc-400">{o.nota}</span>
+                  <span className="block text-[11px] text-texto-2">{o.nota}</span>
                 </button>
               );
             })}
@@ -153,7 +153,7 @@ export default function CancelarViagemModal({ alvo, inicial, onClose, onFeito }:
           <div className="space-y-3">
             <p className="text-sm text-zinc-300">
               Confirmar: <span className="font-bold" style={{ color: DESFECHO_CORES[escolhida.desfecho].bg }}>{escolhida.titulo}</span>
-              <span className="block text-[11px] text-zinc-500">{escolhida.nota}</span>
+              <span className="block text-[11px] text-texto-2">{escolhida.nota}</span>
             </p>
             <input type="password" value={senha} autoFocus placeholder="Senha admin"
               onChange={(e) => { setSenha(e.target.value); setErro(""); }}
@@ -173,7 +173,7 @@ export default function CancelarViagemModal({ alvo, inicial, onClose, onFeito }:
         ) : resultado ? (
           <div className="space-y-3">
             <p className={`text-sm ${resultado.ok ? "text-white" : "text-amber-400"}`}>{resultado.mensagem}</p>
-            {jaEstavaTxt && <p className="text-xs text-zinc-400">{jaEstavaTxt}</p>}
+            {jaEstavaTxt && <p className="text-xs text-texto-2">{jaEstavaTxt}</p>}
             <button type="button" onClick={onClose}
               className="w-full bg-zinc-800 hover:bg-zinc-700 text-zinc-200 py-2.5 rounded-lg text-sm transition-colors">Fechar</button>
           </div>

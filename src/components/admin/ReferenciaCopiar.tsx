@@ -62,11 +62,11 @@ export default function ReferenciaCopiar({ referencia, voo, className = "" }: { 
   };
 
   return (
-    <div className={`flex items-center gap-1.5 min-w-0 whitespace-nowrap font-mono text-[11px] leading-5 text-zinc-500 ${className}`} data-testid="referencia">
+    <div className={`flex items-center gap-1.5 min-w-0 whitespace-nowrap font-mono text-[11px] leading-5 text-texto-2 ${className}`} data-testid="referencia">
       {ref && (
         <>
-          <span className="flex-shrink-0 text-[10px] uppercase tracking-wider text-zinc-600">Ref</span>
-          <span className="min-w-0 truncate text-zinc-400 select-all" title={ref}>
+          <span className="flex-shrink-0 text-[10px] uppercase tracking-wider text-texto-2">Ref</span>
+          <span className="min-w-0 truncate text-texto-2 select-all" title={ref}>
             {refParaEcra(ref)}
           </span>
           <button
@@ -75,7 +75,7 @@ export default function ReferenciaCopiar({ referencia, voo, className = "" }: { 
             aria-label={`Copiar a referência ${ref}`}
             title="Copiar a referência"
             className={`flex-shrink-0 -my-1 inline-flex items-center justify-center w-7 h-7 rounded transition-colors ${
-              estado === "ok" ? "text-[#22C55E]" : estado === "falhou" ? "text-[#F87171]" : "text-zinc-500 hover:text-[#D4A017]"
+              estado === "ok" ? "text-txt-verde" : estado === "falhou" ? "text-txt-vermelho" : "text-texto-2 hover:text-[#D4A017]"
             }`}
           >
             {estado === "ok" ? <span aria-hidden="true" className="text-sm leading-none">✓</span> : estado === "falhou" ? <span aria-hidden="true" className="text-sm leading-none">!</span> : <IconeCopiar />}
