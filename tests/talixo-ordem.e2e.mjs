@@ -153,16 +153,16 @@ for (const [nomeMotor, motor] of MOTORES) {
       // ordem pela hora que vale: 10:15, Talixo 10:35, 11:00, voo atrasado 11:50
       assert.deepEqual(await ordemNoEcra(page), ["Cliente Recolha 10h15", "Cliente Marta", "Cliente Recolha 11h", "Cliente Voo Atrasado"]);
 
-      // uma só faixa, só no cartão da Talixo, com o botão
+      // uma só faixa, só no cartão da Talixo
       const faixas = page.getByTestId("faixa-talixo");
       assert.equal(await faixas.count(), 1);
       const cartaoTalixo = page.locator("[data-talixo='1']");
       assert.equal(await cartaoTalixo.count(), 1);
       assert.ok((await cartaoTalixo.innerText()).includes("Cliente Marta"));
       assert.equal(await cartaoTalixo.evaluate((el) => el.classList.contains("talixo-brilho")), true);
-      const botao = page.getByTestId("abrir-app-talixo");
-      assert.equal((await botao.innerText()).replace(/\s+/g, " ").trim(), "Abrir app da Talixo ↗");
-      assert.ok((await botao.getAttribute("href")).length > 0);
+      // só o aviso: sem botão nem links
+      assert.equal((await faixas.innerText()).replace(/\s+/g, " ").trim(), "Faça esta viagem na app da Talixo");
+      assert.equal(await faixas.locator("a, button").count(), 0, "sem botão nem link");
 
       // «Talixo» só dentro da faixa
       const textoSemFaixa = await page.evaluate(() => {

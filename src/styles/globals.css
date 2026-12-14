@@ -436,7 +436,7 @@
 /* ─── Talixo (14/12/2026) — destaque que se reconhece sem ler ───
    .talixo-brilho: no cartão (lista do motorista e Plano do Dia). Contorno dourado fixo
    + uma luz que corre SÓ no contorno (máscara): nunca passa por cima do texto.
-   .faixa-talixo: a faixa «Abrir app da Talixo» do motorista. Fundo dourado sólido, texto preto
+   .faixa-talixo: o aviso «Faça esta viagem na app da Talixo» do motorista. Fundo dourado sólido, texto preto
    (13:1, legível ao sol); a luz passa por baixo do texto (os filhos têm position: relative).
    Animações desligadas no telemóvel → tudo parado, o contorno e o dourado ficam. */
 .talixo-brilho {

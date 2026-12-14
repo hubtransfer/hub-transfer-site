@@ -367,7 +367,7 @@ export default function DriverTripCard({
   const horaNova = horaMudou(displayOriginal, displayTime);
 
   // Talixo (14/12/2026): o motorista faz TODOS os passos na app da Talixo — na nossa app não há barra
-  // de 4 passos nem gesto de concluir; no lugar deles, a faixa «Abrir app da Talixo». O gestor mantém a
+  // de 4 passos nem gesto de concluir; no lugar deles, o aviso «Faça esta viagem na app da Talixo». O gestor mantém a
   // barra (rede de segurança se a sincronização falhar). Ver src/lib/talixo.ts.
   const talixo = ehViagemTalixo(viagem);
   const passosNaTalixo = talixo && mode === "driver";
@@ -638,7 +638,7 @@ export default function DriverTripCard({
           </div>
         )}
 
-        {/* Talixo (motorista): a faixa «Abrir app da Talixo» a meio do cartão, sempre à vista */}
+        {/* Talixo (motorista): o aviso «Faça esta viagem na app da Talixo» a meio do cartão, sempre à vista */}
         {passosNaTalixo && !isDone && !encerrada && <FaixaTalixo />}
 
         {/* Gestor: a referência (com copiar) e o voo numa linha própria, de largura inteira, antes da barra de estados.
