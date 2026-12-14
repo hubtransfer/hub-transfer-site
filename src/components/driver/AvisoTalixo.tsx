@@ -1,8 +1,8 @@
 import type React from "react";
 
 /* Aviso da Talixo (14/12/2026, 4.ª versão) — motorista E gestor, no lugar da barra de passos.
-   «INICIE NA APP TALIXO» em letras maiores do que a hora, fundo fluorescente (#CCFF00) com texto
-   preto (≈ 17:1, legível ao sol), a brilhar; ocupa a largura toda do cartão. Sem botão nem link.
+   «INICIE NA APP TALIXO» em letras maiores do que a hora, fundo branco com texto preto
+   (≈ 19:1, legível ao sol) e contorno preto em cima e em baixo, com a luz a passar por trás do texto; ocupa a largura toda do cartão. Sem botão nem link.
    No motorista, tocar ou arrastar em cima dele (no cartão aberto) volta o ecrã de paragem: o cartão
    passa onPointerDown. Com as animações desligadas, fica parado (a cor fica).
    .talixo-painel: a regra «texto preto no cartão laranja» não lhe toca. */

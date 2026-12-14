@@ -66,7 +66,7 @@ export default function ParagemTalixo({ onEntendi }: { onEntendi: () => void }) 
       aria-modal="true"
       aria-labelledby="paragem-talixo-titulo"
       aria-describedby="paragem-talixo-texto"
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#FF7A00] px-6 text-center text-[#0A0A0A]"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[var(--hub-gold)] px-6 text-center text-[#0A0A0A]"
       style={{ paddingTop: "max(1.5rem, env(safe-area-inset-top))", paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
@@ -84,7 +84,7 @@ export default function ParagemTalixo({ onEntendi }: { onEntendi: () => void }) 
         type="button"
         data-testid="paragem-entendi"
         aria-label="Entendi — segure 2 segundos"
-        className="relative mt-10 h-16 w-full max-w-xs touch-none select-none overflow-hidden rounded-2xl bg-[#0A0A0A] font-mono text-lg font-bold text-[#FF7A00] outline-offset-4 focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#0A0A0A]"
+        className="relative mt-10 h-16 w-full max-w-xs touch-none select-none overflow-hidden rounded-2xl bg-[#0A0A0A] font-mono text-lg font-bold text-[var(--hub-gold)] outline-offset-4 focus-visible:outline focus-visible:outline-4 focus-visible:outline-[#0A0A0A]"
         style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
         onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); comecar(); }}
         onPointerUp={parar}

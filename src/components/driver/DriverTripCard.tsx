@@ -575,7 +575,7 @@ export default function DriverTripCard({
                 para não tirar largura ao nome do cliente. */}
             {horaNova && !isDone && !encerrada && (
               <span data-testid="hora-mudou"
-                className={`inline-flex items-center rounded px-1 py-[3px] font-mono text-[9px] font-bold leading-none tracking-wide ${cartaoLaranja ? "talixo-painel text-[#FF7A00] bg-[#0A0A0A]" : "text-[#0A0A0A] bg-[#F59E0B]"}`}>
+                className={`inline-flex items-center rounded px-1 py-[3px] font-mono text-[9px] font-bold leading-none tracking-wide ${cartaoLaranja ? "talixo-painel text-[var(--hub-gold)] bg-[#0A0A0A]" : "text-[#0A0A0A] bg-[#F59E0B]"}`}>
                 MUDOU
               </span>
             )}

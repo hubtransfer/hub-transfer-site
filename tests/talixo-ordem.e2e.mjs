@@ -1,4 +1,4 @@
-// Testes no telemóvel de 14/12: viagens da Talixo (cartão laranja, «INICIE NA APP TALIXO», sem barra de passos), ordem pela hora que vale e
+// Testes no telemóvel de 14/12: viagens da Talixo (cartão dourado, «INICIE NA APP TALIXO», sem barra de passos), ordem pela hora que vale e
 // totais de Sedan/MPV no Plano do Dia. Antes: npm run build. Correr: node --test tests/talixo-ordem.e2e.mjs
 // Arranca o «next start» na porta 3112; os pedidos ao Apps Script são interceptados no browser.
 // Nada chega ao HUB-Central verdadeiro. Dados todos inventados. Capturas (opcional): TALIXO_CAPTURAS=pasta
@@ -118,6 +118,20 @@ async function esconderFixos(page) {
   });
 }
 
+/** O dourado da marca (--hub-gold #F0D030), o preto do texto e o branco do aviso. */
+const DOURADO = "rgb(240, 208, 48)";
+const PRETO = "rgb(10, 10, 10)";
+const BRANCO = "rgb(255, 255, 255)";
+/** Contraste WCAG entre duas cores «rgb(r, g, b)». 7:1 = AAA (o que se pede para ler ao sol). */
+function contraste(a, b) {
+  const lum = (c) => {
+    const [r, g, bl] = c.match(/\d+/g).slice(0, 3).map((x) => { const v = Number(x) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
+
 /** O aviso «INICIE NA APP TALIXO»: letras do tamanho da hora ou maiores, largura toda do cartão, sem botão nem link. */
 async function verificarAviso(cartao) {
   const aviso = cartao.getByTestId("aviso-talixo");
@@ -127,12 +141,18 @@ async function verificarAviso(cartao) {
     const p = el.querySelector("p");
     return { texto: el.innerText.replace(/\s+/g, " ").trim(), letra: parseFloat(getComputedStyle(p).fontSize), cor: getComputedStyle(p).color,
       fundo: getComputedStyle(el).backgroundColor, largura: el.getBoundingClientRect().width, larguraCartao: c.getBoundingClientRect().width,
-      botoes: el.querySelectorAll("a, button").length };
+      botoes: el.querySelectorAll("a, button").length, borda: getComputedStyle(el).borderTop, bordaBaixo: getComputedStyle(el).borderBottom,
+      luzZ: getComputedStyle(el, "::before").zIndex, textoPos: getComputedStyle(p).position };
   });
   assert.equal(m.texto, "INICIE NA APP TALIXO");
   assert.ok(m.letra >= 24, `letras do tamanho da hora ou maiores (${m.letra}px)`);
-  assert.equal(m.cor, "rgb(10, 10, 10)");
-  assert.equal(m.fundo, "rgb(204, 255, 0)");
+  assert.equal(m.cor, PRETO);
+  assert.equal(m.fundo, BRANCO);
+  assert.ok(contraste(m.cor, m.fundo) >= 7, "aviso legível ao sol (AAA)");
+  assert.ok(m.borda === "2px solid rgb(10, 10, 10)" && m.bordaBaixo === "2px solid rgb(10, 10, 10)", `contorno preto em cima e em baixo (${m.borda} / ${m.bordaBaixo})`);
+  // a luz passa por TRÁS do texto
+  assert.equal(m.luzZ, "0");
+  assert.equal(m.textoPos, "relative");
   assert.ok(m.largura >= m.larguraCartao - 12, `largura toda do cartão (${m.largura} de ${m.larguraCartao})`);
   assert.equal(m.botoes, 0);
 }
@@ -156,7 +176,7 @@ async function abrirPlanoDoDia(page) {
 }
 
 for (const [nomeMotor, motor] of MOTORES) {
-  test(`motorista · Talixo: cartão laranja, ecrã de paragem, sem barra de passos · ${nomeMotor}`, async () => {
+  test(`motorista · Talixo: cartão dourado, ecrã de paragem, sem barra de passos · ${nomeMotor}`, async () => {
     const browser = await motor.launch();
     try {
       const ctx = await browser.newContext(TELEMOVEL);
@@ -175,7 +195,7 @@ for (const [nomeMotor, motor] of MOTORES) {
       // ordem pela hora que vale: 10:15, Talixo 10:35, 11:00, voo atrasado 11:50
       assert.deepEqual(await ordemNoEcra(page), ["Cliente Recolha 10h15", "Cliente Marta", "Cliente Recolha 11h", "Cliente Voo Atrasado"]);
 
-      // 1 · o cartão inteiro laranja, «TALIXO» do tamanho da hora, texto preto; os outros cartões não
+      // 1 · o cartão inteiro dourado, «TALIXO» do tamanho da hora, texto preto; os outros cartões não
       const cartaoTalixo = page.locator("[data-talixo='1']");
       assert.equal(await cartaoTalixo.count(), 1);
       const estilo = await cartaoTalixo.evaluate((el) => {
@@ -189,13 +209,14 @@ for (const [nomeMotor, motor] of MOTORES) {
           corNome: nome ? getComputedStyle(nome).color : "",
         };
       });
-      assert.equal(estilo.fundo, "rgb(255, 122, 0)");
+      assert.equal(estilo.fundo, DOURADO);
       assert.equal(estilo.titulo, "TALIXO");
       assert.equal(estilo.tamanhoTitulo, "24px", "do tamanho da hora (1.5rem)");
       assert.equal(estilo.corTitulo, "rgb(10, 10, 10)");
       assert.equal(estilo.corNome, "rgb(10, 10, 10)");
+      assert.ok(contraste(estilo.corNome, estilo.fundo) >= 7, "texto do cartão legível ao sol (AAA)");
       const outrosFundos = await page.evaluate(() => [...document.querySelectorAll(".rounded-2xl.border-l-4:not([data-talixo])")].map((el) => getComputedStyle(el).backgroundColor));
-      assert.ok(outrosFundos.length >= 3 && outrosFundos.every((c) => c !== "rgb(255, 122, 0)"), "só o cartão da Talixo é laranja");
+      assert.ok(outrosFundos.length >= 3 && outrosFundos.every((c) => c !== DOURADO), "só o cartão da Talixo é dourado");
 
       // 3 · só o aviso, sem botão nem link para a app
       await verificarAviso(cartaoTalixo);
@@ -219,6 +240,15 @@ for (const [nomeMotor, motor] of MOTORES) {
       const textoParagem = (await paragem.innerText()).replace(/\s+/g, " ");
       assert.ok(textoParagem.includes("PARE ESTA VIAGEM É DA TALIXO"), textoParagem);
       assert.ok(textoParagem.includes("Faça tudo na app da Talixo: chegada, cliente a bordo e fim"), textoParagem);
+      // cores da marca: fundo dourado, texto preto, «Entendi» num botão preto
+      const coresParagem = await paragem.evaluate((el) => {
+        const b = el.querySelector("[data-testid='paragem-entendi']");
+        return { fundo: getComputedStyle(el).backgroundColor, texto: getComputedStyle(el).color, botao: getComputedStyle(b).backgroundColor };
+      });
+      assert.equal(coresParagem.fundo, DOURADO);
+      assert.equal(coresParagem.texto, PRETO);
+      assert.equal(coresParagem.botao, PRETO);
+      assert.ok(contraste(coresParagem.texto, coresParagem.fundo) >= 7, "ecrã de paragem legível ao sol (AAA)");
       if (CAPTURAS && nomeMotor === "chromium") await page.screenshot({ path: `${CAPTURAS}/motorista-paragem.png` });
 
       // segurar menos de 2 s não chega (a barra volta a zero)
@@ -312,10 +342,15 @@ for (const [nomeMotor, motor] of MOTORES) {
       await pr.locator("[data-talixo='1']").waitFor({ timeout: 30_000 });
       const anim = await pr.evaluate(() => {
         const c = document.querySelector("[data-talixo='1']");
-        return { luz: getComputedStyle(c, "::before").animationName, fundo: getComputedStyle(c).backgroundColor };
+        const a = c.querySelector("[data-testid='aviso-talixo']");
+        return { luz: getComputedStyle(c, "::before").animationName, fundo: getComputedStyle(c).backgroundColor,
+          avisoPulso: getComputedStyle(a).animationName, avisoLuz: getComputedStyle(a, "::before").display, avisoFundo: getComputedStyle(a).backgroundColor };
       });
       assert.equal(anim.luz, "none");
-      assert.equal(anim.fundo, "rgb(255, 122, 0)", "a cor fica");
+      assert.equal(anim.fundo, DOURADO, "a cor fica");
+      assert.equal(anim.avisoPulso, "none", "o aviso não pulsa");
+      assert.equal(anim.avisoLuz, "none", "a luz do aviso pára");
+      assert.equal(anim.avisoFundo, BRANCO, "o aviso fica branco");
       await ctxR.close();
     } finally {
       await browser.close();
@@ -344,14 +379,14 @@ for (const [nomeMotor, motor] of MOTORES) {
       // «mudou»: o voo atrasado e a Talixo (hora nova da Talixo); as recolhas não
       assert.equal(await page.getByTestId("hora-mudou").count(), 2);
 
-      // Talixo no gestor: o cartão inteiro laranja como no motorista, «TALIXO» no topo e o aviso
+      // Talixo no gestor: o cartão inteiro dourado como no motorista, «TALIXO» no topo e o aviso
       const cartao = page.locator("[data-talixo='1']");
       assert.equal(await cartao.count(), 1);
-      assert.equal(await cartao.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(255, 122, 0)");
+      assert.equal(await cartao.evaluate((el) => getComputedStyle(el).backgroundColor), DOURADO);
       assert.equal((await cartao.getByTestId("talixo-titulo").innerText()).trim(), "TALIXO");
       await verificarAviso(cartao);
       const outros = await page.evaluate(() => [...document.querySelectorAll(".rounded-2xl.border-l-4:not([data-talixo])")].map((el) => getComputedStyle(el).backgroundColor));
-      assert.ok(outros.length >= 3 && outros.every((c) => c !== "rgb(255, 122, 0)"), "só o cartão da Talixo é laranja");
+      assert.ok(outros.length >= 3 && outros.every((c) => c !== DOURADO), "só o cartão da Talixo é dourado");
       if (CAPTURAS && nomeMotor === "chromium") {
         await page.screenshot({ path: `${CAPTURAS}/plano-do-dia-topo.png` });
         await esconderFixos(page);
