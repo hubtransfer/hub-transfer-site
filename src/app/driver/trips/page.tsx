@@ -1,5 +1,6 @@
 "use client";
 
+import { corDeTexto } from "@/lib/coresTexto";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useDriverStore } from "@/hooks/useDriverStore";
@@ -360,7 +361,7 @@ export default function DriverTripsPage() {
             </div>
           </div>
           <div className="flex-1 bg-[#D4A847]/10 rounded-lg px-3 py-2.5 text-center">
-            <div className="text-xl font-bold text-[#D4A847] font-mono">
+            <div className="text-xl font-bold text-txt-areia font-mono">
               {stats.chegadas}
             </div>
             <div className="text-xs text-[#D0D0D0] uppercase font-mono">
@@ -368,7 +369,7 @@ export default function DriverTripsPage() {
             </div>
           </div>
           <div className="flex-1 bg-[#8B9DAF]/10 rounded-lg px-3 py-2.5 text-center">
-            <div className="text-xl font-bold text-[#8B9DAF] font-mono">
+            <div className="text-xl font-bold text-txt-ardosia font-mono">
               {stats.recolhas}
             </div>
             <div className="text-xs text-[#D0D0D0] uppercase font-mono">
@@ -508,22 +509,22 @@ export default function DriverTripsPage() {
                       </div>
                       <span
                         className="text-[10px] font-bold uppercase px-2 py-0.5 rounded"
-                        style={{ backgroundColor: `${typeColor}15`, color: typeColor }}
+                        style={{ backgroundColor: `${typeColor}1A`, color: corDeTexto(typeColor) }}
                       >
                         {tipo}
                       </span>
                       {noShow ? (
                         <>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-[#F87171]">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-txt-vermelho">
                             🚫 Cliente não compareceu
                           </span>
                           <button type="button" onClick={() => setProofTrip(viagem)} title="Anexar provas do no-show"
-                            className="text-sm px-1.5 py-0.5 rounded border border-[#7F1D1D]/60 text-[#F87171] hover:bg-[#7F1D1D]/30 active:bg-[#7F1D1D]/40 transition-colors">
+                            className="text-sm px-1.5 py-0.5 rounded border border-[#7F1D1D]/60 text-txt-vermelho hover:bg-[#7F1D1D]/30 active:bg-[#7F1D1D]/40 transition-colors">
                             📎
                           </button>
                         </>
                       ) : (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-[#22C55E]">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-txt-verde">
                           CONCLUÍDA
                         </span>
                       )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { corDeTexto } from "@/lib/coresTexto";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useTripsStore } from "@/hooks/useTripsStore";
@@ -59,8 +60,8 @@ const TABS: { key: TabType; icon: string; label: string; mobileLabel: string }[]
 
 function tabColor(key: TabType, active: boolean) {
   if (!active) return "";
-  if (key === "chegadas") return "bg-[#D4A847]/10 text-[#D4A847] border-r-2 border-[#D4A847]";
-  if (key === "recolhas") return "bg-[#8B9DAF]/10 text-[#8B9DAF] border-r-2 border-[#8B9DAF]";
+  if (key === "chegadas") return "bg-[#D4A847]/10 text-txt-areia border-r-2 border-[#D4A847]";
+  if (key === "recolhas") return "bg-[#8B9DAF]/10 text-txt-ardosia border-r-2 border-[#8B9DAF]";
   return "bg-hub-gold/10 text-hub-gold border-r-2 border-hub-gold";
 }
 
@@ -286,10 +287,10 @@ export default function TripsPage() {
         {/* Clock + Badges */}
         <div className="flex items-center gap-3">
           {/* Badges */}
-          <span className="hidden sm:inline-flex items-center gap-1 bg-[#D4A847]/10 text-[#D4A847] text-xs font-bold px-2 py-0.5 rounded-full">
+          <span className="hidden sm:inline-flex items-center gap-1 bg-[#D4A847]/10 text-txt-areia text-xs font-bold px-2 py-0.5 rounded-full">
             <span className="text-[10px]">{"\u25BC"}</span> {store.counts.chegadas}
           </span>
-          <span className="hidden sm:inline-flex items-center gap-1 bg-[#8B9DAF]/10 text-[#8B9DAF] text-xs font-bold px-2 py-0.5 rounded-full">
+          <span className="hidden sm:inline-flex items-center gap-1 bg-[#8B9DAF]/10 text-txt-ardosia text-xs font-bold px-2 py-0.5 rounded-full">
             <span className="text-[10px]">{"\u25B2"}</span> {store.counts.recolhas}
           </span>
           {/* Last sync + dot silencioso */}
@@ -430,10 +431,10 @@ export default function TripsPage() {
             <div className="flex gap-2 flex-wrap">
               {[
                 { key: "TODOS", label: `📊 ${store.diaStats.total}`, cor: "text-white" },
-                { key: "CHEGADA", label: `✈️ ${store.diaStats.chegadas}`, cor: "text-[#D4A847]" },
-                { key: "RECOLHA", label: `🏨 ${store.diaStats.recolhas}`, cor: "text-[#8B9DAF]" },
-                { key: "TOUR", label: `🗺️ ${store.diaStats.tours}`, cor: "text-[#C17E4A]" },
-                { key: "RESTAURANTE", label: `🍽️ ${store.diaActiveList.filter((v) => (v.type || "").toUpperCase().includes("RESTAURANTE")).length}`, cor: "text-[#C084FC]" },
+                { key: "CHEGADA", label: `✈️ ${store.diaStats.chegadas}`, cor: "text-txt-areia" },
+                { key: "RECOLHA", label: `🏨 ${store.diaStats.recolhas}`, cor: "text-txt-ardosia" },
+                { key: "TOUR", label: `🗺️ ${store.diaStats.tours}`, cor: "text-txt-cobre" },
+                { key: "RESTAURANTE", label: `🍽️ ${store.diaActiveList.filter((v) => (v.type || "").toUpperCase().includes("RESTAURANTE")).length}`, cor: "text-txt-lilas" },
               ].map((c) => (
                 <button
                   key={c.key}
@@ -641,9 +642,9 @@ export default function TripsPage() {
                       <ReferenciaCopiar referencia={viagem.referencia} voo={viagem.flight} className="order-last basis-full text-[10px]" />
                       <SeloSemVoo semVoo={viagem.semVoo} gestor />
                       <SeloSite referencia={viagem.referencia} />
-                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}15`, color: typeColor }}>{tipo}</span>
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}1A`, color: corDeTexto(typeColor) }}>{tipo}</span>
                       <EsperaControl viagem={viagem} onRefresh={store.syncViagensSilent} variant="row" />
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-[#22C55E]">CONCLUÍDA</span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-txt-verde">CONCLUÍDA</span>
                       <button onClick={() => { setResetTrip(viagem); setResetPwd(""); setResetError(""); }}
                         className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-amber-400 hover:border-amber-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
                         🔄 Reactivar
@@ -687,11 +688,11 @@ export default function TripsPage() {
                         <ReferenciaCopiar referencia={viagem.referencia} voo={viagem.flight} className="order-last basis-full text-[10px]" />
                         <SeloSemVoo semVoo={viagem.semVoo} gestor />
                         <SeloSite referencia={viagem.referencia} />
-                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}15`, color: typeColor }}>{tipo}</span>
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded" style={{ backgroundColor: `${typeColor}1A`, color: corDeTexto(typeColor) }}>{tipo}</span>
                         <EsperaControl viagem={viagem} onRefresh={() => store.loadPastDate(store.pastDate)} variant="row" />
                         {cancelada && <SeloDesfecho desfecho="cancelada" />}
-                        {noShow && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-[#F87171]">🚫 Cliente não compareceu</span>}
-                        {isDone && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-[#22C55E]">CONCLUÍDA</span>}
+                        {noShow && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#7F1D1D]/50 text-txt-vermelho">🚫 Cliente não compareceu</span>}
+                        {isDone && <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#22C55E]/10 text-txt-verde">CONCLUÍDA</span>}
                         <button onClick={() => { setResetTrip(viagem); setResetPwd(""); setResetError(""); }}
                           className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-amber-400 hover:border-amber-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
                           🔄 Reactivar
@@ -754,14 +755,14 @@ export default function TripsPage() {
                     <span className="text-[10px] font-bold font-mono text-texto-2">{getSourceLabel(viagem)}</span>
                     <span
                       className="text-[10px] font-bold uppercase px-2 py-0.5 rounded"
-                      style={{ backgroundColor: `${typeColor}15`, color: typeColor }}
+                      style={{ backgroundColor: `${typeColor}1A`, color: corDeTexto(typeColor) }}
                     >
                       {tipo}
                     </span>
                     {cancelada ? (
                       <SeloDesfecho desfecho="cancelada" />
                     ) : (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#EF4444]/10 text-[#EF4444]">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#EF4444]/10 text-txt-vermelho">
                         NO-SHOW
                       </span>
                     )}
@@ -791,10 +792,10 @@ export default function TripsPage() {
                       <span
                         className={`text-xs font-bold uppercase px-2 py-0.5 rounded ${
                           s.type === "CHEGADA"
-                            ? "bg-[#D4A847]/10 text-[#D4A847]"
+                            ? "bg-[#D4A847]/10 text-txt-areia"
                             : s.type === "RECOLHA"
-                              ? "bg-[#8B9DAF]/10 text-[#8B9DAF]"
-                              : "bg-[#C17E4A]/10 text-[#C17E4A]"
+                              ? "bg-[#8B9DAF]/10 text-txt-ardosia"
+                              : "bg-[#C17E4A]/10 text-txt-cobre"
                         }`}
                       >
                         {(s.type || "").toUpperCase()}
@@ -819,7 +820,7 @@ export default function TripsPage() {
                         ✓ Done
                       </button>
                       <button onClick={() => store.markCancelled(s.id)}
-                        className="text-[10px] bg-red-500/10 text-red-400 px-2 py-1 rounded hover:bg-red-500/20 transition-colors">
+                        className="text-[10px] bg-red-500/10 text-txt-vermelho px-2 py-1 rounded hover:bg-red-500/20 transition-colors">
                         ✕
                       </button>
                     </div>
@@ -879,7 +880,7 @@ export default function TripsPage() {
               className="w-full h-10 bg-[#0A0A0A] border border-amber-500/30 rounded-lg px-3 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-amber-500 font-mono"
               onKeyDown={(e) => { if (e.key === "Enter") handleResetTrip(); }}
             />
-            {resetError && <p className="text-xs text-red-400 font-mono">{resetError}</p>}
+            {resetError && <p className="text-xs text-txt-vermelho font-mono">{resetError}</p>}
             <div className="flex gap-2">
               <button onClick={handleResetTrip} disabled={resetLoading || !resetPwd}
                 className="flex-1 h-9 bg-amber-500/20 text-amber-400 font-bold text-sm rounded-lg hover:bg-amber-500/30 disabled:opacity-50 cursor-pointer transition-colors">
@@ -929,7 +930,7 @@ export default function TripsPage() {
               <button onClick={() => setProofOfferTrip(null)}
                 className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 py-2.5 rounded-lg text-sm font-mono transition-colors">Agora não</button>
               <button onClick={() => { setProofModalTrip(proofOfferTrip); setProofOfferTrip(null); }}
-                className="flex-1 bg-[#EF4444]/20 hover:bg-[#EF4444]/30 text-[#EF4444] py-2.5 rounded-lg text-sm font-mono font-bold transition-colors">
+                className="flex-1 bg-[#EF4444]/10 hover:bg-[#EF4444]/30 text-txt-vermelho py-2.5 rounded-lg text-sm font-mono font-bold transition-colors">
                 📎 Anexar provas
               </button>
             </div>

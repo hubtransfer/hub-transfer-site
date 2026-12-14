@@ -20,9 +20,9 @@ const ERROS: Record<string, string> = {
 };
 
 function corEstado(e: string): string {
-  if (/CANCEL/.test(e)) return "bg-[#7F1D1D]/50 text-[#F87171]";
-  if (/NO.?SHOW/.test(e)) return "bg-[#7F1D1D]/50 text-[#F87171]";
-  if (/CONCLU|FINALIZ/.test(e)) return "bg-[#22C55E]/10 text-[#22C55E]";
+  if (/CANCEL/.test(e)) return "bg-[#7F1D1D]/50 text-txt-vermelho";
+  if (/NO.?SHOW/.test(e)) return "bg-[#7F1D1D]/50 text-txt-vermelho";
+  if (/CONCLU|FINALIZ/.test(e)) return "bg-[#22C55E]/10 text-txt-verde";
   return "bg-zinc-800 text-zinc-300";
 }
 const nomeEstado = (e: string) =>
@@ -52,7 +52,7 @@ function Cartao({ r }: { r: ResultadoReferencia }) {
       </p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="text-texto-2">
-          Motorista: <span className="text-[#7EAA6E]">{r.motorista || "—"}</span>
+          Motorista: <span className="text-txt-oliva">{r.motorista || "—"}</span>
         </span>
         <span className="font-mono text-sm font-bold text-[#F0D030]">{euros(r.valor, r.moeda)}</span>
       </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { corDeTexto } from "@/lib/coresTexto";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { CheckCircle, Target } from "lucide-react";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
@@ -33,10 +34,10 @@ function isAirport(text: string): boolean {
 }
 
 const STEPS: { from: TripStatus; to: TripStatus; label: string; color: string; textColor: string }[] = [
-  { from: "PENDENTE",   to: "A_CAMINHO",  label: "Arraste ao sair para o cliente",  color: "#B3B3B3", textColor: "text-texto-2" },
+  { from: "PENDENTE",   to: "A_CAMINHO",  label: "Arraste ao sair para o cliente",  color: "#BDBDBD", textColor: "text-texto-2" },
   { from: "A_CAMINHO",  to: "NO_LOCAL",   label: "Arraste para confirmar chegada",  color: "#D4A017", textColor: "text-texto-2" },
-  { from: "NO_LOCAL",   to: "EM_VIAGEM",  label: "Arraste quando o cliente entrar", color: "#3B82F6", textColor: "text-blue-400" },
-  { from: "EM_VIAGEM",  to: "FINALIZADO", label: "Arraste ao chegar no destino",    color: "#22C55E", textColor: "text-green-400" },
+  { from: "NO_LOCAL",   to: "EM_VIAGEM",  label: "Arraste quando o cliente entrar", color: "#3B82F6", textColor: "text-txt-azul" },
+  { from: "EM_VIAGEM",  to: "FINALIZADO", label: "Arraste ao chegar no destino",    color: "#22C55E", textColor: "text-txt-verde" },
 ];
 
 const THRESHOLD = 0.85;
@@ -249,7 +250,7 @@ export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, dest
         {!dragging && !sending && (
           <div className="absolute right-3 inset-y-0 flex items-center pointer-events-none">
             <div className="w-8 h-8 rounded-full border-2 border-dashed flex items-center justify-center" style={{ borderColor: `${activeColor}99` }}>
-              <span className="text-xs font-bold" style={{ color: activeColor }}>→</span>
+              <span className="text-xs font-bold" style={{ color: corDeTexto(activeColor) }}>→</span>
             </div>
           </div>
         )}

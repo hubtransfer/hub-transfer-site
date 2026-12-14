@@ -38,6 +38,7 @@ import { rotuloMotorista, rotuloGestor, tipoNoCartao } from "@/lib/rotuloViagem"
 import { horaDoCartao, horaMudou } from "@/lib/ordemDoDia";
 import { ehViagemTalixo, chaveParagem, paragemJaVista, marcarParagemVista, armazenamentoDoTelemovel } from "@/lib/talixo";
 import AvisoTalixo from "@/components/driver/AvisoTalixo";
+import { corDeTexto } from "@/lib/coresTexto";
 import ParagemTalixo from "@/components/driver/ParagemTalixo";
 
 
@@ -65,10 +66,10 @@ const PhoneIcon = () => (
 
 const TYPE_COLORS = {
   CHEGADA:      { text: "text-[#F5C518]", bg: "bg-[#F5C518]/15", border: "border-l-[#F5C518]", hex: "#F5C518" },
-  RECOLHA:      { text: "text-[#3B82F6]", bg: "bg-[#3B82F6]/15", border: "border-l-[#3B82F6]", hex: "#3B82F6" },
-  TOUR:         { text: "text-[#A855F7]", bg: "bg-[#A855F7]/15", border: "border-l-[#A855F7]", hex: "#A855F7" },
-  RESTAURANTE:  { text: "text-[#C084FC]", bg: "bg-[#C084FC]/15", border: "border-l-[#C084FC]", hex: "#C084FC" },
-  TRANSFER:     { text: "text-[#2DD4BF]", bg: "bg-[#2DD4BF]/15", border: "border-l-[#2DD4BF]", hex: "#2DD4BF" },
+  RECOLHA:      { text: "text-txt-azul", bg: "bg-[#3B82F6]/10", border: "border-l-[#3B82F6]", hex: "#3B82F6" },
+  TOUR:         { text: "text-txt-roxo", bg: "bg-[#A855F7]/10", border: "border-l-[#A855F7]", hex: "#A855F7" },
+  RESTAURANTE:  { text: "text-txt-lilas", bg: "bg-[#C084FC]/10", border: "border-l-[#C084FC]", hex: "#C084FC" },
+  TRANSFER:     { text: "text-[#2DD4BF]", bg: "bg-[#2DD4BF]/10", border: "border-l-[#2DD4BF]", hex: "#2DD4BF" },
 } as const;
 function ts(tipo: string) { return TYPE_COLORS[tipo as keyof typeof TYPE_COLORS] ?? { text: "text-texto-2", bg: "bg-gray-500/10", border: "border-l-gray-500", hex: "#999" }; }
 
@@ -568,7 +569,7 @@ export default function DriverTripCard({
             Sem «uppercase»: a categoria mostra-se como vem («Sedan», «MPV»). */}
         <div className="px-4 pt-3 flex items-center justify-between">
           <span className="flex items-center gap-1.5 min-w-0">
-            <span className="font-semibold font-mono leading-none" style={{ fontSize: "0.65rem", letterSpacing: "0.5px", color: c.hex }}>{rotulo}</span>
+            <span className="font-semibold font-mono leading-none" style={{ fontSize: "0.65rem", letterSpacing: "0.5px", color: corDeTexto(c.hex) }}>{rotulo}</span>
             {/* SITE: reserva feita no site — só o gestor (o motorista nunca vê canal nem referência) */}
             {mode === "admin" && <SeloSite referencia={viagem.referencia} />}
             {/* «MUDOU»: a hora que vale já não é a original (está riscada ao lado da nova). Na linha de cima,
@@ -593,7 +594,7 @@ export default function DriverTripCard({
                 ajuda.tom === "alerta" ? { color: "#F59E0B", borderColor: "#F59E0B80", background: "#F59E0B1A" }
                 : ajuda.tom === "espera" ? { color: "#F0D030", borderColor: "#F0D03080", background: "#F0D0301A" }
                 : ajuda.tom === "feito" ? { color: "#22C55E", borderColor: "#22C55E80", background: "#22C55E1A" }
-                : { color: "#B3B3B3", borderColor: "#3A3A3A", background: "transparent" }
+                : { color: "#BDBDBD", borderColor: "#3A3A3A", background: "transparent" }
               }
             >
               {ajuda.tom === "espera" && <span className="w-1.5 h-1.5 rounded-full bg-[#F0D030] animate-pulse" />}
@@ -612,7 +613,7 @@ export default function DriverTripCard({
           {isCancelada ? (
             <SeloDesfecho desfecho="cancelada" className="text-[9px]" />
           ) : isNoShowTrip ? (
-            <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[#7F1D1D]/50 text-[#F87171]">
+            <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[#7F1D1D]/50 text-txt-vermelho">
               🚫 No-Show
             </span>
           ) : aguardaAudio && mode !== "driver" ? (
@@ -621,8 +622,8 @@ export default function DriverTripCard({
             </span>
           ) : !aguardaAudio && viagem.statusMotorista && viagem.statusMotorista !== "AGUARDANDO" && (
             <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded" style={{
-              backgroundColor: viagem.statusMotorista === "A_CAMINHO" ? "#9CA3AF20" : viagem.statusMotorista === "NO_LOCAL" ? "#3B82F620" : viagem.statusMotorista === "EM_VIAGEM" ? "#22C55E20" : viagem.statusMotorista === "FINALIZADO" ? "#D4A01720" : "#6B728020",
-              color: viagem.statusMotorista === "A_CAMINHO" ? "#B3B3B3" : viagem.statusMotorista === "NO_LOCAL" ? "#3B82F6" : viagem.statusMotorista === "EM_VIAGEM" ? "#22C55E" : viagem.statusMotorista === "FINALIZADO" ? "#D4A017" : "#6B7280",
+              backgroundColor: viagem.statusMotorista === "A_CAMINHO" ? "#9CA3AF20" : viagem.statusMotorista === "NO_LOCAL" ? "#3B82F61A" : viagem.statusMotorista === "EM_VIAGEM" ? "#22C55E1A" : viagem.statusMotorista === "FINALIZADO" ? "#D4A01720" : "#6B728020",
+              color: viagem.statusMotorista === "A_CAMINHO" ? "#BDBDBD" : viagem.statusMotorista === "NO_LOCAL" ? corDeTexto("#3B82F6") : viagem.statusMotorista === "EM_VIAGEM" ? corDeTexto("#22C55E") : viagem.statusMotorista === "FINALIZADO" ? "#D4A017" : corDeTexto("#6B7280"),
             }}>
               {viagem.statusMotorista === "A_CAMINHO" ? "🚗 A caminho" : viagem.statusMotorista === "NO_LOCAL" ? "📍 No local" : viagem.statusMotorista === "EM_VIAGEM" ? "🚗 Em viagem" : viagem.statusMotorista === "FINALIZADO" ? "✅ Concluído" : viagem.statusMotorista}
             </span>
@@ -632,7 +633,7 @@ export default function DriverTripCard({
 
         {/* L2: ETA time | name (clickable→nameplate) | driver+price */}
         <div className="flex items-center gap-3 px-4 py-1">
-          <span className="flex-shrink-0 font-bold font-mono" style={{ fontSize: "1.5rem", color: isLanded ? "#22C55E" : c.hex }}>
+          <span className="flex-shrink-0 font-bold font-mono" style={{ fontSize: "1.5rem", color: isLanded ? corDeTexto("#22C55E") : corDeTexto(c.hex) }}>
             <HoraRiscada original={displayOriginal} atual={displayTime}
               origClassName="font-mono text-sm font-normal line-through text-texto-2" />
           </span>
@@ -645,7 +646,7 @@ export default function DriverTripCard({
           <div className="flex-shrink-0 text-right flex flex-col items-end">
             {mode === "admin" && (
               viagem.driver
-                ? <span className="font-mono text-[10px] font-semibold text-[#7EAA6E]/80 truncate max-w-[80px]">{viagem.driver}</span>
+                ? <span className="font-mono text-[10px] font-semibold text-txt-oliva truncate max-w-[80px]">{viagem.driver}</span>
                 : <span className="font-mono text-[10px] text-texto-2">—</span>
             )}
             {price > 0 && !semContacto && <span className="font-mono text-sm font-bold text-[#F0D030]">€{price}</span>}
@@ -733,7 +734,7 @@ export default function DriverTripCard({
             ) : flight.cancelled ? (
               <div className="flex items-center gap-2">
                 <div className="flex-1" style={{ height: "3px", borderRadius: "2px", backgroundColor: "#EF4444", opacity: 0.3 }} />
-                <span className="font-mono text-[10px] text-[#EF4444] font-bold">❌ CANCELADO</span>
+                <span className="font-mono text-[10px] text-txt-vermelho font-bold">❌ CANCELADO</span>
               </div>
             ) : (
               <div className="space-y-0.5 sm:space-y-1">
@@ -830,7 +831,7 @@ export default function DriverTripCard({
                 {flight.noData ? (
                   <div className="flex items-center gap-3">
                     {rotaVooValida ? (
-                      <span className="font-mono text-xs font-bold whitespace-nowrap" style={{ color: c.hex }}>{rotaOrigem}</span>
+                      <span className="font-mono text-xs font-bold whitespace-nowrap" style={{ color: corDeTexto(c.hex) }}>{rotaOrigem}</span>
                     ) : (
                       <span className="text-xl leading-none" title={viagem.bandeira || undefined}>{bandeiraEmoji || "✈️"}</span>
                     )}
@@ -840,11 +841,11 @@ export default function DriverTripCard({
                     </div>
                     <div className="text-center min-w-[48px]">
                       {rotaVooValida ? (
-                        <p className="font-mono text-xs font-bold whitespace-nowrap" style={{ color: c.hex }}>{rotaDestino}</p>
+                        <p className="font-mono text-xs font-bold whitespace-nowrap" style={{ color: corDeTexto(c.hex) }}>{rotaDestino}</p>
                       ) : (
                         <>
                           <p className="text-xl leading-none mb-1">🇵🇹</p>
-                          <p className="font-mono text-xs font-bold" style={{ color: c.hex }}>LIS</p>
+                          <p className="font-mono text-xs font-bold" style={{ color: corDeTexto(c.hex) }}>LIS</p>
                         </>
                       )}
                     </div>
@@ -867,7 +868,7 @@ export default function DriverTripCard({
                         <span className="bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded text-xs font-mono font-bold">+{depDelayMin}min partida</span>
                       )}
                     </div>
-                    <p className="text-center font-mono text-[10px] mb-3" style={{ color: flight.color }}>
+                    <p className="text-center font-mono text-[10px] mb-3" style={{ color: corDeTexto(flight.color) }}>
                       {flight.statusText}
                     </p>
 
@@ -1028,7 +1029,7 @@ export default function DriverTripCard({
                     registarContacto("sms");
                     window.open(generateDriverSmsURL(viagem, drv), "_blank");
                   }}
-                    className="flex items-center justify-center gap-2.5 h-14 rounded-xl bg-[#8B9DAF]/10 border border-[#8B9DAF]/20 text-[#8B9DAF] font-mono text-base font-bold active:bg-[#8B9DAF]/20 transition-colors">
+                    className="flex items-center justify-center gap-2.5 h-14 rounded-xl bg-[#8B9DAF]/10 border border-[#8B9DAF]/20 text-txt-ardosia font-mono text-base font-bold active:bg-[#8B9DAF]/20 transition-colors">
                     <SmsIcon /> SMS
                   </button>
                 )}
@@ -1073,7 +1074,7 @@ export default function DriverTripCard({
               {mode === "admin" && onDispatch && (
                 <button type="button" onClick={() => onDispatch(cardId, grupoTipo(tipo), viagem.client, lang, viagem.origin, hora)}
                   className="w-full h-14 rounded-xl border transition-colors font-mono text-base font-bold"
-                  style={{ backgroundColor: `${c.hex}15`, color: c.hex, borderColor: `${c.hex}33` }}>
+                  style={{ backgroundColor: `${c.hex}1A`, color: corDeTexto(c.hex), borderColor: `${c.hex}33` }}>
                   ⚡ Enviar Template Motorista
                 </button>
               )}
@@ -1097,9 +1098,9 @@ export default function DriverTripCard({
                   className="w-full rounded-2xl py-5 px-4 text-center space-y-1 cursor-pointer active:opacity-80 transition-opacity"
                   style={{ background: "#1A1414", border: "1px solid rgba(239,68,68,0.25)" }}
                 >
-                  <p className="text-base font-bold text-[#EF4444]">🚫 Cliente não compareceu</p>
+                  <p className="text-base font-bold text-txt-vermelho">🚫 Cliente não compareceu</p>
                   <p className="text-xs text-texto-2 font-mono">Viagem encerrada como no-show</p>
-                  <p className="text-[10px] text-[#F87171]/70 font-mono">📎 tocar para anexar provas</p>
+                  <p className="text-[10px] text-txt-vermelho font-mono">📎 tocar para anexar provas</p>
                 </div>
               ) : cartaoLaranja && mode === "driver" ? (
                 /* Motorista: no lugar da barra de passos, o aviso. Tocar ou arrastar aqui vibra e volta o ecrã de paragem. */

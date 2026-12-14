@@ -75,7 +75,7 @@ export default function ReferenciaCopiar({ referencia, voo, className = "" }: { 
             aria-label={`Copiar a referência ${ref}`}
             title="Copiar a referência"
             className={`flex-shrink-0 -my-1 inline-flex items-center justify-center w-7 h-7 rounded transition-colors ${
-              estado === "ok" ? "text-[#22C55E]" : estado === "falhou" ? "text-[#F87171]" : "text-texto-2 hover:text-[#D4A017]"
+              estado === "ok" ? "text-txt-verde" : estado === "falhou" ? "text-txt-vermelho" : "text-texto-2 hover:text-[#D4A017]"
             }`}
           >
             {estado === "ok" ? <span aria-hidden="true" className="text-sm leading-none">✓</span> : estado === "falhou" ? <span aria-hidden="true" className="text-sm leading-none">!</span> : <IconeCopiar />}

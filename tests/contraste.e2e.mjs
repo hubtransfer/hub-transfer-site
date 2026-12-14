@@ -1,5 +1,7 @@
 // Contraste do texto (14/12): no motorista e no Plano do Dia, com TODOS os cartões abertos, mede cada texto
-// cinzento sobre fundo escuro e exige pelo menos 7:1 (o nível para ler ao sol, WCAG AAA). Mede também a linha
+// (cinzento e colorido, sobre fundo escuro ou claro) e exige pelo menos 7:1 (o nível para ler ao sol, WCAG AAA).
+// Ficam de fora, por decisão do Junior: o dourado da marca, os botões coloridos (WhatsApp, Maps, Waze, No-show),
+// o cartão da Talixo e o aviso «INICIE NA APP TALIXO». Esses aparecem no relatório como «excluido». Mede também a linha
 // dos estados junto do carrinho (rótulos, pontos e linha tracejada).
 // Antes: npm run build. Correr: node --test tests/contraste.e2e.mjs
 // Relatório (lista de cores e contraste): CONTRASTE_RELATORIO=ficheiro.json · Capturas: CONTRASTE_CAPTURAS=pasta
@@ -41,6 +43,12 @@ function viagensGestor() {
     base({ id: "902", rowIndex: "902", client: "Cliente Sem Dados", origin: "Aeroporto de Lisboa", flight: "FR8821", pickupTime: "12:40", tipoViagem: "CHEGADA", platform: "HUB", sourceLabel: "HUB", referencia: "W-0099", categoria: "NORMAL", categoriaNome: "Sedan" }),
     base({ id: "903", rowIndex: "903", client: "Cliente No Local", origin: "Hotel Inventado, Lisboa", pickupTime: "10:15", tipoViagem: "RECOLHA", platform: "World Transfer", sourceLabel: "WT", referencia: "WT - 5520", categoria: "MPV", categoriaNome: "MPV", statusMotorista: "NO_LOCAL", passo: { n: 3 } }),
     base({ id: "904", rowIndex: "904", client: "Cliente Recolha 14h", origin: "Hotel Exemplo, Lisboa", pickupTime: "14:00", tipoViagem: "RECOLHA", platform: "HUB", sourceLabel: "HUB", referencia: "W-0042", categoria: "NORMAL", categoriaNome: "Sedan" }),
+    // mais estados e tipos, para aparecerem as cores todas
+    base({ id: "905", rowIndex: "905", client: "Cliente Aterrou", origin: "Aeroporto de Lisboa", flight: "IB3100", pickupTime: "08:40", tipoViagem: "CHEGADA", platform: "HUB", sourceLabel: "HUB", referencia: "W-0101", categoriaNome: "Business", arrOriginal: "08:30", etaChegada: "08:20", arrTime: "08:20", statusVoo: "ATERRISADO", depIata: "MAD", depTime: "07:10", statusMotorista: "EM_VIAGEM", passo: { n: 4 } }),
+    base({ id: "906", rowIndex: "906", client: "Cliente Aproximacao", origin: "Aeroporto de Lisboa", flight: "BA500", pickupTime: "13:10", tipoViagem: "CHEGADA", platform: "HUB", sourceLabel: "HUB", referencia: "W-0102", categoriaNome: "Luxo", arrOriginal: "13:00", etaChegada: "13:00", statusVoo: "APROXIMACAO", depIata: "LHR", depTime: "10:40", statusMotorista: "A_CAMINHO", passo: { n: 2 } }),
+    base({ id: "907", rowIndex: "907", client: "Cliente Cancelado", origin: "Aeroporto de Lisboa", flight: "AF1024", pickupTime: "15:30", tipoViagem: "CHEGADA", platform: "HUB", sourceLabel: "HUB", referencia: "W-0103", categoriaNome: "Sedan", statusVoo: "CANCELADO" }),
+    base({ id: "908", rowIndex: "908", client: "Cliente Tour", origin: "Hotel Exemplo, Lisboa", destination: "Sintra", pickupTime: "16:00", tipoViagem: "TOUR", platform: "HUB", sourceLabel: "HUB", referencia: "W-0104", categoriaNome: "MPV" }),
+    base({ id: "909", rowIndex: "909", client: "Cliente Transfer", origin: "Hotel Exemplo, Lisboa", destination: "Hotel Outro, Cascais", pickupTime: "17:00", tipoViagem: "TRANSFER", platform: "HUB", sourceLabel: "HUB", referencia: "W-0105", categoriaNome: "Sedan" }),
   ];
 }
 function viagensMotorista() {
@@ -104,13 +112,17 @@ function medirNaPagina(MINIMO) {
     const c = rgba(cs.color); c[3] *= opacidade(el);
     if (c[3] < 0.02) continue;
     const f = fundo(el);
-    if (lum(f) > 0.18) continue; // fundo claro (cartão dourado da Talixo, faixa branca, botões claros): fora
     const visto = sobre(c, f);
     const cinzento = Math.max(...visto) - Math.min(...visto) < 30;
+    const botao = el.closest("a, button");
+    const excluido =
+      (botao && /whatsapp|google maps|waze|no-show/i.test(botao.textContent)) ? "botão colorido" :
+      el.closest("[data-talixo], [data-testid='aviso-talixo'], [data-testid='paragem-talixo']") ? "Talixo" :
+      ["#F0D030", "#D4A017"].includes(hex(visto)) ? "dourado da marca" : "";
     const texto = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim().slice(0, 40);
-    res.push({ cor: cs.color, visto: hex(visto), fundo: hex(f), contraste: Math.round(ratio(visto, f) * 10) / 10, cinzento, texto, letra: cs.fontSize, peso: cs.fontWeight, riscado: /line-through/.test(cs.textDecorationLine) });
+    res.push({ cor: cs.color, visto: hex(visto), fundo: hex(f), contraste: Math.round(ratio(visto, f) * 10) / 10, cinzento, excluido, texto, letra: cs.fontSize, peso: cs.fontWeight, riscado: /line-through/.test(cs.textDecorationLine) });
   }
-  return res.map((x) => ({ ...x, falha: x.cinzento && x.contraste < MINIMO }));
+  return res.map((x) => ({ ...x, falha: !x.excluido && x.contraste < MINIMO }));
 }
 
 /** A linha dos estados: rótulos por fazer, o actual, os pontos e o tracejado. */
@@ -144,10 +156,10 @@ function verificar(nome, medidas) {
   const falhas = medidas.filter((m) => m.falha);
   relatorio[nome] = medidas;
   const lista = falhas.map((f) => `${f.visto} sobre ${f.fundo} = ${f.contraste}:1 «${f.texto}»`).join("\n");
-  assert.equal(falhas.length, 0, `${nome}: ${falhas.length} textos cinzentos abaixo de ${MINIMO}:1\n${lista}`);
+  assert.equal(falhas.length, 0, `${nome}: ${falhas.length} textos abaixo de ${MINIMO}:1\n${lista}`);
 }
 
-test("motorista · todos os textos cinzentos ≥ 7:1 (cartões abertos)", async () => {
+test("motorista · todos os textos ≥ 7:1 (cartões abertos)", async () => {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext(TELEMOVEL);
@@ -169,7 +181,7 @@ test("motorista · todos os textos cinzentos ≥ 7:1 (cartões abertos)", async 
   }
 });
 
-test("Plano do Dia · todos os textos cinzentos ≥ 7:1 (cartões abertos)", async () => {
+test("Plano do Dia · todos os textos ≥ 7:1 (cartões abertos)", async () => {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext(TELEMOVEL);

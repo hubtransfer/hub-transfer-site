@@ -26,9 +26,9 @@ const GUIAO =
   "Aceitou → “Espera paga: SIM”; o sistema gera e envia o link. Não atende/recusa → “No-show”.";
 
 const CHIP_COR: Record<EsperaCor, string> = {
-  verde:    "bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/40",
-  vermelho: "bg-[#EF4444]/15 text-[#F87171] border-[#EF4444]/50 animate-pulse",
-  laranja:  "bg-[#F97316]/15 text-[#FB923C] border-[#F97316]/50",
+  verde:    "bg-[#22C55E]/10 text-txt-verde border-[#22C55E]/40",
+  vermelho: "bg-[#EF4444]/10 text-txt-vermelho border-[#EF4444]/50 animate-pulse",
+  laranja:  "bg-[#F97316]/10 text-txt-laranja border-[#F97316]/50",
   cinza:    "bg-zinc-700/40 text-texto-2 border-zinc-600/50",
   neutro:   "bg-zinc-800/60 text-zinc-300 border-zinc-600/50",
 };
@@ -204,7 +204,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
             {!isDriver && mostraContactado && (
               <button type="button" disabled={!!busy}
                 onClick={() => chamar("esperaContacto", "SIM")}
-                className="w-full h-12 rounded-xl bg-[#22C55E]/15 border border-[#22C55E]/40 text-[#22C55E] text-sm font-bold hover:bg-[#22C55E]/25 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+                className="w-full h-12 rounded-xl bg-[#22C55E]/10 border border-[#22C55E]/40 text-txt-verde text-sm font-bold hover:bg-[#22C55E]/25 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
                 {busy === "esperaContacto:SIM"
                   ? <><span className="w-4 h-4 border-2 border-[#22C55E]/30 border-t-[#22C55E] rounded-full animate-spin" />A registar…</>
                   : "✅ Cliente contactado"}
@@ -234,8 +234,8 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
               </div>
             )}
 
-            {!isDriver && erro && <p className="text-xs text-[#EF4444]">{erro}</p>}
-            {!isDriver && aviso && <p className="text-xs text-[#22C55E]">{aviso}</p>}
+            {!isDriver && erro && <p className="text-xs text-txt-vermelho">{erro}</p>}
+            {!isDriver && aviso && <p className="text-xs text-txt-verde">{aviso}</p>}
 
             {/* Guião da chamada — SÓ gestão, colapsado por defeito */}
             {!isDriver && (
@@ -261,8 +261,8 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
 /* ─── Pílulas da linha do tempo ─── */
 
 const PILL_BASE = "inline-flex items-center text-[11px] font-mono font-semibold px-2 py-1 rounded-full border whitespace-nowrap";
-const PILL_SIM  = `${PILL_BASE} bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/40`;
-const PILL_NAO  = `${PILL_BASE} bg-[#EF4444]/15 text-[#F87171] border-[#EF4444]/40`;
+const PILL_SIM  = `${PILL_BASE} bg-[#22C55E]/10 text-txt-verde border-[#22C55E]/40`;
+const PILL_NAO  = `${PILL_BASE} bg-[#EF4444]/10 text-txt-vermelho border-[#EF4444]/40`;
 const PILL_SYS  = `${PILL_BASE} bg-zinc-800/70 text-texto-2 border-zinc-600/50`;
 const PILL_PAGA = `${PILL_BASE} bg-[#D4A017]/15 text-[#D4A017] border-[#D4A017]/40`;
 

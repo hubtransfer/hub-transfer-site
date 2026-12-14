@@ -13,9 +13,21 @@
 @theme {
   /* ─── Brand Palette (extracted from logo) ─── */
   --color-hub-gold: #F0D030;
-  /* Texto secundário legível ao sol (14/12): ≥ 7:1 sobre todos os fundos escuros dos cartões (8:1 em #1F1E1A, 9,5:1 em #0A0A0A).
+  /* Texto secundário legível ao sol (14/12): ≥ 7:1 sobre todos os fundos escuros dos cartões (8,5:1 em #1F1E1A, 10:1 em #0A0A0A; 7,4:1 nas pastilhas cinzentas).
      O secundário distingue-se por ser mais pequeno ou menos grosso, não por ser escuro. Classe: text-texto-2 */
-  --color-texto-2: #B3B3B3;
+  --color-texto-2: #BDBDBD;
+  /* Cores de texto legíveis ao sol (14/12): o mesmo matiz, mais claro, ≥ 7:1 no cartão e nas pastilhas a 10 %.
+     A cor original continua nas barras, contornos e fundos. Lista e cálculo: src/lib/coresTexto.ts */
+  --color-txt-azul: #8AB6FE;
+  --color-txt-roxo: #CBA2FF;
+  --color-txt-lilas: #D1A7FF;
+  --color-txt-vermelho: #FE9890;
+  --color-txt-verde: #3BD46C;
+  --color-txt-ardosia: #A8BBCD;
+  --color-txt-laranja: #FE9F6E;
+  --color-txt-cobre: #EEA873;
+  --color-txt-oliva: #98C588;
+  --color-txt-areia: #E1B555;
   --color-hub-gold-hover: #D4B828;
   --color-hub-gold-dark: #B89E20;
   --color-hub-gold-light: #F5DC58;
@@ -84,7 +96,7 @@
   --hub-white: #EDEDED;    /* texto principal */
   --hub-muted: #9A9A9A;    /* texto secundário */
   --hub-dim: #7A7A7A;      /* notas/rodapés */
-  --hub-texto-2: #B3B3B3;  /* 14/12: texto secundário no motorista e no Plano do Dia — ≥ 7:1 (ao sol) em todos os fundos escuros */
+  --hub-texto-2: #BDBDBD;  /* 14/12: texto secundário no motorista e no Plano do Dia — ≥ 7:1 (ao sol) em todos os fundos escuros */
   /* tokens novos (01/12/2026), com o mesmo papel no escuro e no claro */
   --hub-line-campo: rgba(255, 255, 255, 0.12); /* contorno de campos e escolhas */
   --hub-gold-texto: #F0D030;                   /* dourado em texto, ícones e traços */

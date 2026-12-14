@@ -7,6 +7,7 @@
 // Nada de interpolação inventada entre passos.
 
 import { LIVE_STEPS, tsToHora, rotuloPassoAtual, type LiveTsPassos } from "@/lib/live";
+import { corDeTexto } from "@/lib/coresTexto";
 
 interface LiveProgressStripProps {
   /** Último passo CONFIRMADO (1..5) vindo do backend (passo.n) */
@@ -22,10 +23,10 @@ interface LiveProgressStripProps {
 const CLR_GOLD = "#D4A017";
 const CLR_GREEN = "#4CAF50";
 const CLR_RED = "#EF4444";
-// 14/12 (ler ao sol): os passos por fazer em cinzento claro (#B3B3B3, ≥ 7:1 no cartão); pontos e tracejado
+// 14/12 (ler ao sol): os passos por fazer em cinzento claro (#BDBDBD, ≥ 7:1 no cartão); pontos e tracejado
 // em #9A9A9A opaco (≈ 6:1, bem visíveis); o passo actual em dourado da marca e mais grosso.
 const CLR_GREY = "#9A9A9A";
-const CLR_POR_FAZER = "#B3B3B3";
+const CLR_POR_FAZER = "#BDBDBD";
 const CLR_ATUAL = "#F0D030";
 
 const CarIcon = ({ color }: { color: string }) => (
@@ -100,7 +101,7 @@ export default function LiveProgressStrip({ n, tsPassos, horaAgendada, noShow, c
         const rotulo = rotuloPassoAtual(activeStep, noShow);
         return (
           <p className="text-center font-mono font-bold transition-colors duration-700"
-            style={{ fontSize: "10px", marginTop: "3px", color: rotulo.cor }}>
+            style={{ fontSize: "10px", marginTop: "3px", color: corDeTexto(rotulo.cor) }}>
             {rotulo.texto}
           </p>
         );
@@ -128,13 +129,13 @@ export default function LiveProgressStrip({ n, tsPassos, horaAgendada, noShow, c
                 lineHeight: "1.15",
                 maxWidth: "56px",
                 textAlign: "center",
-                color: noShow ? CLR_RED : isDone ? CLR_GREEN : isAtual ? CLR_ATUAL : isActive ? "#D0D0D0" : CLR_POR_FAZER,
+                color: noShow ? corDeTexto(CLR_RED) : isDone ? corDeTexto(CLR_GREEN) : isAtual ? CLR_ATUAL : isActive ? "#D0D0D0" : CLR_POR_FAZER,
               }}>
                 {s.label}
               </span>
               {/* Hora só sob pontos atingidos */}
               {isActive && hora && (
-                <span style={{ fontSize: "9px", color: noShow ? CLR_RED : color, whiteSpace: "nowrap" }}>{hora}</span>
+                <span style={{ fontSize: "9px", color: corDeTexto(noShow ? CLR_RED : color), whiteSpace: "nowrap" }}>{hora}</span>
               )}
             </div>
           );
