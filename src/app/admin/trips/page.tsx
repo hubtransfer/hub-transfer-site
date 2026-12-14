@@ -34,6 +34,8 @@ import {
   getSourceLabel,
 } from "@/lib/trips";
 import { validateLogin, getSession } from "@/lib/auth";
+import PastilhaTopo from "@/components/admin/PastilhaTopo";
+import { ChartColumn, PlaneLanding, Hotel, Map as IconeMapa, UtensilsCrossed, Car, Van, Briefcase, Gem, CircleHelp } from "lucide-react";
 import ChangePasswordModal from "@/components/shared/ChangePasswordModal";
 
 /* ================================================================== */
@@ -82,6 +84,28 @@ export default function TripsPage() {
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const [adminName, setAdminName] = useState("");
   const [filtroTipo, setFiltroTipo] = useState("TODOS");
+
+  // ── Pastilhas do topo do Plano do Dia (14/12/2026) ──
+  const nRestaurante = store.diaActiveList.filter((v) => (v.type || "").toUpperCase().includes("RESTAURANTE")).length;
+  const pastilhasTipo = [
+    { key: "TODOS", nome: "Total", Icone: ChartColumn, n: store.diaStats.total, cor: "text-white" },
+    { key: "CHEGADA", nome: "Chegadas", Icone: PlaneLanding, n: store.diaStats.chegadas, cor: "text-txt-areia" },
+    { key: "RECOLHA", nome: "Recolhas", Icone: Hotel, n: store.diaStats.recolhas, cor: "text-txt-ardosia" },
+    { key: "TOUR", nome: "Tours", Icone: IconeMapa, n: store.diaStats.tours, cor: "text-txt-cobre" },
+    { key: "RESTAURANTE", nome: "Restaurante", Icone: UtensilsCrossed, n: nRestaurante, cor: "text-txt-lilas" },
+  ];
+  const pastilhasCategoria = [
+    { key: "Sedan", nome: "Sedan", Icone: Car, n: store.diaStats.categorias.Sedan },
+    { key: "MPV", nome: "MPV", Icone: Van, n: store.diaStats.categorias.MPV },
+    { key: "Business", nome: "Business", Icone: Briefcase, n: store.diaStats.categorias.Business },
+    { key: "Luxo", nome: "Luxo", Icone: Gem, n: store.diaStats.categorias.Luxo },
+    { key: "Sem categoria", nome: "Sem categoria", Icone: CircleHelp, n: store.diaStats.categorias.semCategoria },
+  ];
+  // O filtro escolhido ficou a 0 (a pastilha escondeu-se): volta ao total
+  const nDoFiltro = pastilhasTipo.find((c) => c.key === filtroTipo)?.n ?? 0;
+  useEffect(() => {
+    if (filtroTipo !== "TODOS" && nDoFiltro === 0) setFiltroTipo("TODOS");
+  }, [filtroTipo, nDoFiltro]);
 
   // ── Auth guard ──
   useEffect(() => {
@@ -427,46 +451,35 @@ export default function TripsPage() {
         {/* ── DIA TAB ── */}
         {store.currentTab === "dia" && (
           <div className="px-4 sm:px-6 space-y-3">
-            {/* Type filter badges (clickable) */}
+            {/* Pastilhas do topo (14/12/2026): ícones de traço (lucide-react) na cor do texto, dica com o nome.
+                As que dão 0 ficam escondidas (o total fica sempre). Os totais por categoria do carro contam as
+                mesmas viagens que os outros (as que estão por fazer); esta página é só do papel admin. */}
             <div className="flex gap-2 flex-wrap">
-              {[
-                { key: "TODOS", label: `📊 ${store.diaStats.total}`, cor: "text-white" },
-                { key: "CHEGADA", label: `✈️ ${store.diaStats.chegadas}`, cor: "text-txt-areia" },
-                { key: "RECOLHA", label: `🏨 ${store.diaStats.recolhas}`, cor: "text-txt-ardosia" },
-                { key: "TOUR", label: `🗺️ ${store.diaStats.tours}`, cor: "text-txt-cobre" },
-                { key: "RESTAURANTE", label: `🍽️ ${store.diaActiveList.filter((v) => (v.type || "").toUpperCase().includes("RESTAURANTE")).length}`, cor: "text-txt-lilas" },
-              ].map((c) => (
-                <button
+              {pastilhasTipo.filter((c) => c.key === "TODOS" || c.n > 0).map((c) => (
+                <PastilhaTopo
                   key={c.key}
-                  type="button"
+                  nome={c.nome}
+                  Icone={c.Icone}
+                  texto={String(c.n)}
+                  testId={`filtro-tipo-${c.key}`}
+                  ativa={filtroTipo === c.key}
                   onClick={() => setFiltroTipo(c.key)}
                   className={`text-xs px-3 py-1.5 rounded-full border transition-all cursor-pointer font-mono font-bold ${
                     filtroTipo === c.key
-                      ? `border-hub-gold bg-hub-gold/20 ${c.cor}`
+                      ? `border-hub-gold bg-hub-gold/10 ${c.cor}`
                       : "border-zinc-700 bg-[#16213e]/50 text-texto-2 hover:border-zinc-500"
                   }`}
-                >
-                  {c.label}
-                </button>
+                />
               ))}
-              {/* Totais por categoria do carro (14/12/2026). Esta página é só do papel admin (aba «Admins»).
-                  Contam as mesmas viagens que os totais ao lado (as que estão por fazer). Business, Luxo e
-                  «sem categoria» só aparecem quando há alguma. */}
-              {[
-                { key: "Sedan", icone: "\u{1F697}", n: store.diaStats.categorias.Sedan, sempre: true },
-                { key: "MPV", icone: "\u{1F690}", n: store.diaStats.categorias.MPV, sempre: true },
-                { key: "Business", icone: "\u{1F4BC}", n: store.diaStats.categorias.Business, sempre: false },
-                { key: "Luxo", icone: "✨", n: store.diaStats.categorias.Luxo, sempre: false },
-                { key: "Sem categoria", icone: "?", n: store.diaStats.categorias.semCategoria, sempre: false },
-              ].filter((c) => c.sempre || c.n > 0).map((c) => (
-                <span
+              {pastilhasCategoria.filter((c) => c.n > 0).map((c) => (
+                <PastilhaTopo
                   key={c.key}
-                  data-testid={`total-categoria-${c.key}`}
-                  title={c.key === "Sedan" ? "Sedan — inclui as viagens sem categoria indicada" : c.key}
+                  nome={c.nome}
+                  Icone={c.Icone}
+                  texto={`${c.key} ${c.n}`}
+                  testId={`total-categoria-${c.key}`}
                   className="text-xs px-3 py-1.5 rounded-full border border-zinc-700 bg-[#141414] text-zinc-200 font-mono font-bold"
-                >
-                  <span aria-hidden>{c.icone}</span> {c.key} {c.n}
-                </span>
+                />
               ))}
             </div>
 

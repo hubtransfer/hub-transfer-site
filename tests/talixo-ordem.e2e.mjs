@@ -386,8 +386,8 @@ for (const [nomeMotor, motor] of MOTORES) {
       assert.deepEqual(await ordemNoEcra(page), ["Cliente Recolha 10h15", "Cliente Marta", "Cliente Recolha 11h", "Cliente Voo Atrasado"]);
 
       // totais: Sedan 2 (Heycars + recolha 11h), MPV 2 (Talixo + WT); sem Business/Luxo
-      assert.equal((await page.getByTestId("total-categoria-Sedan").innerText()).trim(), "🚗 Sedan 2");
-      assert.equal((await page.getByTestId("total-categoria-MPV").innerText()).trim(), "🚐 MPV 2");
+      assert.equal((await page.getByTestId("total-categoria-Sedan").innerText()).trim(), "Sedan 2");
+      assert.equal((await page.getByTestId("total-categoria-MPV").innerText()).trim(), "MPV 2");
       assert.equal(await page.getByTestId("total-categoria-Business").count(), 0);
 
       // «mudou»: o voo atrasado e a Talixo (hora nova da Talixo); as recolhas não
