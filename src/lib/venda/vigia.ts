@@ -1,0 +1,199 @@
+// O VIGIA da IA de venda (14/12/2026) — no código, não na IA. Decide se a saída do Gemini pode substituir o texto da
+// assistente; se não pode, fica o texto da assistente. Regras do Junior (guia de venda v2.1, Parte A):
+//  · algarismos, «€» ou valores que não estavam na entrada nem nas linhas ativas da Parte C;
+//  · palavras proibidas nas 5 línguas (garantido, sempre, 100%, estrelas, minutos/min, últimos lugares, esgotado,
+//    reembolso, devolução, cancelamento, placa/cartaz/«com o seu nome», e as da regra A4);
+//  · concorrentes ou tipos de concorrente (Uber, Bolt, táxi, aplicação…);
+//  · mais de 2 frases, mais de 1 ponto de exclamação, emojis;
+//  · fora da língua pedida;
+//  · tradução: a tradução de volta perde ou ganha um facto em relação ao texto aprovado (números, lugares, palavras vigiadas).
+// Os motivos NUNCA levam nomes, telefones nem o texto do cliente: só o código da regra e, quando muito, a palavra proibida.
+// Sem imports: os testes correm este ficheiro directamente no Node.
+
+export type Lingua = "PT" | "EN" | "ES" | "FR" | "IT";
+
+export interface Veredicto {
+  ok: boolean;
+  /** «numero_novo», «palavra:garantido», «concorrente:uber», «frases:3»… (sem dados do cliente) */
+  motivos: string[];
+}
+
+export interface OpcoesVigia {
+  /** a língua em que a saída tem de estar */
+  lingua: Lingua;
+  /** as linhas ativas da Parte C (os números delas são permitidos, ex.: RNAVT 12529) */
+  factos?: readonly string[];
+  /** números que o sistema passa (ex.: «23:59» do prazo do desconto) */
+  extras?: readonly string[];
+  /** tradução: a tradução de volta para português, comparada com a entrada (o texto aprovado) */
+  deVolta?: string;
+}
+
+/** minúsculas e sem acentos, para comparar palavras nas 5 línguas */
+export const normal = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// ── palavras vigiadas: cada conceito com as 5 línguas (raízes, já sem acentos) ──────────────────────────────
+const VIGIADAS: { id: string; re: RegExp }[] = [
+  { id: "garantido", re: /\bgarant|\bguarante|\bgaranzi/ },
+  { id: "sempre", re: /\bsempre\b|\balways\b|\bsiempre\b|\btoujours\b/ },
+  { id: "100%", re: /100\s*%|\bcem por cento\b|\bhundred percent\b|\bcien por cien|\bcent pour cent\b|\bcento per cento\b/ },
+  { id: "estrelas", re: /\bestrela|\bstars?\b|\bestrella|\betoile|\bstell[ae]\b/ },
+  { id: "minutos", re: /\bminut|\bmin\b|\bmins\b/ },
+  { id: "ultimos_lugares", re: /\b(ultim[oa]s?|last|dernier(e|es|s)?)\b.{0,20}\b(lugares?|vagas?|seats?|places?|spots?|plazas?|posti|disponib)/ },
+  { id: "esgotado", re: /\besgot|\bsold out\b|\bagotad|\bepuis|\besaurit/ },
+  { id: "reembolso", re: /\breembols|\brefund|\brembours|\brimbors/ },
+  { id: "devolucao", re: /\bdevolu|\bmoney back\b|\brestitu/ },
+  { id: "cancelamento", re: /\bcancel|\bannul/ },
+  { id: "placa", re: /\bplaca\b|\bplacas\b|\bcartaz|\bsigns?\b|\bsignboard|\bname board|\bcartel(es)?\b|\bpancarte|\bcartell[oi]\b/ },
+  { id: "com_o_seu_nome", re: /\bcom (o )?(seu|teu) nome\b|\bwith (your|their|his|her) name\b|\bcon (su|tu) nombre\b|\ba votre nom\b|\bavec votre nom\b|\bcon il (suo|tuo) nome\b|\bcol (suo|tuo) nome\b/ },
+  // A4 — palavras proibidas como argumento
+  { id: "melhor", re: /\bmelhor(es)?\b|\bbest\b|\bmejor(es)?\b|\bmeilleur|\bmiglior/ },
+  { id: "lider", re: /\blider(es)?\b|\bleader|\bleading\b/ },
+  { id: "excelencia", re: /\bexcelen|\bexcellen|\beccellen/ },
+  { id: "qualidade_superior", re: /\bqualidade superior|\bsuperior quality|\bcalidad superior|\bqualite superieure|\bqualita superiore/ },
+  { id: "atendimento_diferenciado", re: /\batendimento diferenciado|\bdifferentiated service|\batencion diferenciada|\bservice differencie|\bservizio differenziato/ },
+  { id: "inovador", re: /\binova(dor|dora|cao)|\binnovat|\binnova(dor|cion)|\binnovant|\binnovativ|\binnovazion/ },
+  { id: "referencia_mercado", re: /\breferencia (no|do|en el|del) mercado|\bmarket reference|\breference du marche|\briferimento (del|nel) mercato/ },
+  { id: "satisfacao_prioridade", re: /\bsatisfa(cao|ction|ccion|zione).{0,30}\bprior/ },
+];
+
+// «Premium» só como nome de categoria de viatura: se não veio na entrada, a IA não o pode trazer
+const PREMIUM = /\bpremium\b/;
+
+const CONCORRENTES: { id: string; re: RegExp }[] = [
+  { id: "uber", re: /\buber\b/ },
+  { id: "bolt", re: /\bbolt\b/ },
+  { id: "cabify", re: /\bcabify\b/ },
+  { id: "free_now", re: /\bfree ?now\b/ },
+  { id: "lyft", re: /\blyft\b/ },
+  { id: "taxi", re: /\btaxis?\b|\btaxi\w*|\btassi\b/ },
+  { id: "aplicacao", re: /\bapps?\b|\baplicac|\baplicativ|\bapplication|\baplicacion|\bapplicazion/ },
+];
+
+const MOEDA = /€|\beur\b|\beuros?\b|\bdolar|\bdollars?\b|\$|£|\blibras?\b|\bpounds?\b/;
+const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+
+// ── língua: contagem de palavras curtas típicas de cada uma ────────────────────────────────────────────────
+const PALAVRAS: Record<Lingua, Set<string>> = {
+  PT: new Set("o os as do da dos das em no na nos nas um uma para com que nao e ao aos seu sua seus suas fica esta tambem mais pelo pela ja desde sem porta voo antes depois chegar chegada transporte tratado consigo connosco voce".split(" ")),
+  EN: new Set("the a an of in to for with that not is your you and on from at already without this it be are will have before after arrival arrive transport sorted taken care".split(" ")),
+  ES: new Set("el la los las del de en un una para con que no es al su sus y esta queda ya desde sin muy llegar llegada antes despues transporte usted nosotros resuelto".split(" ")),
+  FR: new Set("le la les du des de en un une pour avec que ne pas est au aux votre vos et sur des sans a ce cette qui deja avant apres arrivee arriver transport vous nous regle".split(" ")),
+  IT: new Set("il lo la i gli le del della dei di in un una per con che non e al alla suo sua ed gia senza dal dalla questo prima dopo arrivo arrivare trasporto lei noi sistemato".split(" ")),
+};
+/** a língua mais provável (por palavras típicas); null se nenhuma se destaca */
+export function linguaProvavel(texto: string): { lingua: Lingua | null; pontos: Record<Lingua, number> } {
+  const t = normal(texto);
+  const pal = t.match(/[a-z]+/g) || [];
+  const pontos = { PT: 0, EN: 0, ES: 0, FR: 0, IT: 0 } as Record<Lingua, number>;
+  for (const p of pal) for (const L of Object.keys(PALAVRAS) as Lingua[]) if (PALAVRAS[L].has(p)) pontos[L]++;
+  // letras que só uma ou duas usam
+  if (/[ãõ]/.test(texto)) pontos.PT += 3;
+  if (/[ñ¿¡]/.test(texto)) pontos.ES += 3;
+  if (/[èêëîœ]|\b(c'|l'|d'|qu'|n'|j')/i.test(texto)) pontos.FR += 2;
+  if (/\b(dell'|all'|un')|[ìò]\b/i.test(texto)) pontos.IT += 2;
+  let melhor: Lingua | null = null;
+  for (const L of Object.keys(pontos) as Lingua[]) if (pontos[L] > 0 && (melhor === null || pontos[L] > pontos[melhor])) melhor = L;
+  return { lingua: melhor, pontos };
+}
+
+/** algarismos do texto (sequências; «23:59» → «23», «59»; «12 529» → «12», «529») */
+const numeros = (s: string) => new Set(s.match(/\d+/g) || []);
+
+/** frases: separadas por . ! ? … seguidos de espaço ou fim (ignora números como 23.59) */
+export function contarFrases(s: string): number {
+  return s.split(/(?<=[.!?…])\s+|(?<=[.!?…])$/).map((x) => x.trim()).filter((x) => /[\p{L}\d]/u.test(x)).length;
+}
+
+/** palavras vigiadas presentes (ids) */
+function vigiadasEm(t: string): Set<string> {
+  const n = normal(t);
+  const ids = new Set<string>();
+  for (const v of VIGIADAS) if (v.re.test(n)) ids.add(v.id);
+  return ids;
+}
+
+/** todas as palavras do texto, sem acentos */
+const palavrasDe = (s: string) => new Set(normal(s).match(/[a-z][a-z'-]*/g) || []);
+
+/** nomes próprios (lugares): palavras com maiúscula que não começam a frase, sem acentos */
+function nomesProprios(s: string): Set<string> {
+  const out = new Set<string>();
+  const frases = s.split(/(?<=[.!?…:])\s+/);
+  for (const f of frases) {
+    const pal = f.match(/[\p{L}][\p{L}'’-]*/gu) || [];
+    pal.slice(1).forEach((p) => {
+      if (/^\p{Lu}/u.test(p) && p.length > 2) out.add(normal(p));
+    });
+  }
+  return out;
+}
+
+/**
+ * Verifica a saída da IA. `entrada` = o texto da assistente (no «Melhorar») ou o texto aprovado em português (na
+ * tradução). Rejeita (ok: false) se qualquer regra falhar; os motivos dizem quais.
+ */
+export function verificarTextoIA(entrada: string, saida: string, o: OpcoesVigia): Veredicto {
+  const motivos: string[] = [];
+  const s = String(saida || "").trim();
+  const e = String(entrada || "");
+  if (!s) return { ok: false, motivos: ["vazia"] };
+  if (s.length > 400) motivos.push("comprida");
+  const ns = normal(s);
+
+  // 1 · números e dinheiro
+  if (MOEDA.test(ns)) motivos.push("moeda");
+  const permitidos = new Set([...numeros(e), ...(o.factos || []).flatMap((f) => [...numeros(f)]), ...(o.extras || []).flatMap((x) => [...numeros(x)])]);
+  if ([...numeros(s)].some((n) => !permitidos.has(n))) motivos.push("numero_novo");
+
+  // 2 · palavras vigiadas (5 línguas) e «premium» que não veio da entrada
+  for (const id of vigiadasEm(s)) motivos.push(`palavra:${id}`);
+  if (PREMIUM.test(ns) && !PREMIUM.test(normal(e))) motivos.push("palavra:premium");
+
+  // 2b · A1 (acrescento): nomes próprios que não vêm da entrada nem da Parte C são factos inventados (lugares, pessoas)
+  const conhecidas = new Set([...palavrasDe(e), ...(o.factos || []).flatMap((f) => [...palavrasDe(f)]), "hub", "transfer"]);
+  if (o.deVolta === undefined && [...nomesProprios(s)].some((x) => !conhecidas.has(x))) motivos.push("nome_novo");
+
+  // 3 · concorrentes
+  for (const c of CONCORRENTES) if (c.re.test(ns)) motivos.push(`concorrente:${c.id}`);
+
+  // 4 · forma: frases, exclamações, emojis
+  const nf = contarFrases(s);
+  if (nf > 2) motivos.push(`frases:${nf}`);
+  const ex = (s.match(/!/g) || []).length;
+  if (ex > 1) motivos.push(`exclamacoes:${ex}`);
+  if (EMOJI.test(s)) motivos.push("emoji");
+
+  // 5 · língua pedida
+  const L = linguaProvavel(s);
+  if (L.lingua !== null && L.lingua !== o.lingua && L.pontos[L.lingua] > L.pontos[o.lingua]) motivos.push(`lingua:${L.lingua}`);
+  if (L.lingua === null && s.split(/\s+/).length >= 5) motivos.push("lingua:desconhecida");
+
+  // 6 · tradução: a de volta tem os mesmos factos que o texto aprovado
+  if (o.deVolta !== undefined) {
+    const v = String(o.deVolta || "");
+    if (!v.trim()) motivos.push("volta:vazia");
+    else {
+      const igual = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
+      if (!igual(numeros(e), numeros(v))) motivos.push("volta:numeros");
+      if (!igual(vigiadasEm(e), vigiadasEm(v))) motivos.push("volta:palavras");
+      // um lugar conta como perdido/ganho só se faltar de todo no outro texto (a ordem das palavras pode mudar)
+      const pe = nomesProprios(e), pv = nomesProprios(v);
+      const perdeu = [...pe].some((x) => !palavrasDe(v).has(x)), ganhou = [...pv].some((x) => !palavrasDe(e).has(x));
+      if (perdeu) motivos.push("volta:perdeu_lugar");
+      if (ganhou) motivos.push("volta:ganhou_lugar");
+    }
+  }
+  return { ok: motivos.length === 0, motivos: [...new Set(motivos)] };
+}
+
+/** A linha que fica no registo quando o vigia rejeita: sem nomes, telefones nem texto — só a tarefa, a língua,
+ *  os motivos e a semana (para contar quantas há por semana). */
+export function linhaDeRejeicao(tarefa: "melhorar" | "traduzir", lingua: Lingua, motivos: string[], agora = new Date()): string {
+  const d = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), agora.getUTCDate()));
+  const dia = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dia);
+  const ano = d.getUTCFullYear();
+  const semana = Math.ceil(((d.getTime() - Date.UTC(ano, 0, 1)) / 86_400_000 + 1) / 7);
+  return JSON.stringify({ vigia: "rejeitado", tarefa, lingua, motivos, semana: `${ano}-S${String(semana).padStart(2, "0")}` });
+}
