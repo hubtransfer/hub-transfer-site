@@ -44,7 +44,8 @@ import {
 } from "@/lib/crm/venda";
 import { BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CAMPO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
 import { LugarCampo, Numero, SeletorHora } from "./CamposVenda";
-import { OrcamentoRapido, notaParaLink, type NotaRapida } from "./OrcamentoRapido";
+import { AEROPORTO, OrcamentoRapido, notaParaLink, type NotaRapida } from "./OrcamentoRapido";
+import type { Preenchido } from "@/lib/crm/orcamentoCliente";
 import { linguaDoTelefone } from "@/lib/venda/orcamento";
 import type { Lingua } from "@/lib/venda/vigia";
 
@@ -90,11 +91,35 @@ interface LinkVenda {
   sessao?: string;
 }
 
-export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteVenda; pedir: Pedir; onFechar?: () => void }) {
+/** 15/12: o formulário já com o que o sistema sabe do cliente da fila (a volta ao aeroporto); a assistente muda tudo. */
+const formPreenchido = (nome: string, p: Preenchido | null | undefined): FormVenda => {
+  const f = formVazio(nome);
+  if (!p) return f;
+  return {
+    ...f,
+    origem: p.deTexto ? { texto: p.deTexto } : null,
+    destino: p.paraAeroporto ? { texto: AEROPORTO } : null,
+    destinoAero: p.paraAeroporto,
+    pessoas: p.pessoas,
+  };
+};
+
+export function FecharVenda({
+  cliente: c,
+  pedir,
+  onFechar,
+  preenchido,
+}: {
+  cliente: ClienteVenda;
+  pedir: Pedir;
+  onFechar?: () => void;
+  /** 15/12: «Fazer orçamento» na fila — o que vem preenchido (null = em branco) */
+  preenchido?: Preenchido | null;
+}) {
   const hoje = hojeLisboa();
   const [cat, setCat] = useState<RespostaServicos | null>(null);
   const [erroCat, setErroCat] = useState("");
-  const [f, setF] = useState<FormVenda>(() => formVazio(c.nome || ""));
+  const [f, setF] = useState<FormVenda>(() => formPreenchido(c.nome || "", preenchido));
   const [precoEditado, setPrecoEditado] = useState(false);
   const [cot, setCot] = useState<RespostaCotar | null>(null);
   const [errosCampo, setErrosCampo] = useState<ErroCampoVenda[]>([]);
@@ -401,6 +426,7 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
           ocupado={ocupado}
           falta={falta}
           erro={erro}
+          preencher={preenchido}
         />
       )}
 

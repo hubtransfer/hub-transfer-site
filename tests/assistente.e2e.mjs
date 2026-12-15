@@ -43,7 +43,7 @@ const ofertas = [
   { codigo: "TOUR_SINTRA", nome: "Tour a Sintra", tipo: "TOUR", momento: "dia livre" },
 ];
 const CLIENTES = [
-  { ref: "C-0101", nome: "Marta Ribeiro Lopes", nomeFrase: "Marta", lingua: "PT", telefone: "351910000101", viagens: 3, ultimaViagem: "2026-11-25 09:40", canal: "DIRECTO", tipoViagem: "CHEGADA", viagemEm: "2026-11-25 09:40", novo: false, etiqueta: "QUENTE", nota: 5, notaEm: "2026-11-25 12:00", motivo: "", produtos: ["TRANSFER"], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente: null } },
+  { ref: "C-0101", nome: "Marta Ribeiro Lopes", nomeFrase: "Marta", lingua: "PT", telefone: "351910000101", viagens: 3, ultimaViagem: "2026-11-25 09:40", canal: "DIRECTO", tipoViagem: "CHEGADA", viagemEm: "2026-11-25 09:40", chegada: { em: "2026-11-25 09:40", destino: "Hotel Avenida Palace, Rua 1.º de Dezembro 123, Lisboa", pessoas: 2 }, novo: false, etiqueta: "QUENTE", nota: 5, notaEm: "2026-11-25 12:00", motivo: "", produtos: ["TRANSFER"], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente: null } },
   { ref: "C-0102", nome: "James Whitaker", lingua: "EN", telefone: "447700900102", viagens: 1, ultimaViagem: "2026-11-24 18:10", canal: "OPERADORA", tipoViagem: "PARTIDA", viagemEm: "2026-11-24 18:10", novo: true, etiqueta: "RECUPERAR", nota: 3, notaEm: "2026-11-24 21:00", motivo: "o atraso na recolha", produtos: [], ultimasOfertas: [{ produto: "MESA", em: "2026-11-24 19:00", resultado: "sem resposta" }], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
   // 06/12: uma palavra só na ficha (pode ser o apelido) → o backend manda nomeFrase vazio: a frase-chave sai sem nome
   { ref: "C-0103", nome: "Lucía", nomeFrase: "", lingua: "ES", telefone: "34600000103", viagens: 2, ultimaViagem: "2026-11-23 07:15", canal: "DIRECTO", etiqueta: "AVALIAR_CHAMADA", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas, presente } },
@@ -152,7 +152,7 @@ function crm(p) {
   }
   // ── 07/12: a venda na chamada ──
   const cotar = () => {
-    const sug = p.servico === "TOUR" ? 120 : p.servico === "TRANSFER" && /aeroporto/i.test(p.origem?.texto || "") && p.destino?.texto ? 22 : null;
+    const sug = p.servico === "TOUR" ? 120 : p.servico === "TRANSFER" && p.origem?.texto && p.destino?.texto && /aeroporto/i.test(`${p.origem.texto} ${p.destino.texto}`) ? 22 : null; // 15/12: nos dois sentidos, como o servidor
     const valor = typeof p.preco === "number" ? p.preco : sug;
     const desconto = sug && valor !== null && valor < sug ? Math.round(((sug - valor) * 1000) / sug) / 10 : 0;
     return { sug, valor, desconto, aprovar: sug === null || desconto > 15 };
@@ -458,7 +458,7 @@ for (const ecra of ECRAS) {
         assert.equal(await page.getByTestId("nome").innerText(), "Cliente sem nome");
         assert.match(await page.getByTestId("frase-chave").innerText(), /Bonjour, ici HUB Transfer\. Comment s'est passé votre séjour à Lisbonne \?/);
         // 06/12 (2): a volta já reservada — no cartão, e o guião não a propõe
-        assert.equal(limpo(await page.getByTestId("volta-reservada").innerText()), "Volta já reservada · 30/11 07:15");
+        assert.equal(limpo(await page.getByTestId("volta-reservada").innerText()), "Já tem a volta: 30/11 às 07:15");
         const g4 = await page.getByTestId("guiao").innerText();
         assert.match(g4, /a volta ao aeroporto já está reservada: não a proponha/);
         assert.ok(!/proponha levar e buscar/.test(g4), "com a volta reservada, o guião não sugere o transporte");
@@ -1148,6 +1148,104 @@ for (const ecra of ECRAS) {
       });
     } finally {
       Object.assign(vendaCtl, { bilhete: false, passe: false });
+      await browser.close();
+    }
+  });
+}
+
+// ── 15/12: «Fazer orçamento» a um cliente da fila (pedido do Junior) ──────────────────────────
+// Na lista e no cartão: abre o «Fechar a venda» (Rápido) desse cliente, sem marcar resultado e sem largar a chamada. Chegou e não
+// tem a volta → De = o hotel onde o deixámos, Para = Aeroporto, as pessoas da chegada. Já tem a volta → em branco + o aviso.
+
+for (const ecra of ECRAS) {
+  test(`fazer orçamento a um cliente da fila · ${ecra.nome}`, async (t) => {
+    const browser = await ecra.motor.launch();
+    const ctx = await browser.newContext(ecra.ctx);
+    const page = await ctx.newPage();
+    const foto = async (nome) => CAPTURAS && page.screenshot({ path: `${CAPTURAS}/${ecra.nome}-orcamento-${nome}.png`, fullPage: true });
+    const o = () => page.getByTestId("orcamento-cliente");
+    try {
+      modo = "ligado";
+      falhas = 0;
+      ligadosHoje.clear();
+      feitasBack.clear();
+      vendas.clear();
+      await page.goto(`${BASE}/assistente`);
+      await page.evaluate(() => sessionStorage.clear());
+      await page.reload();
+      await page.getByTestId("codigo").fill(CODIGO);
+      await page.getByTestId("entrar").click();
+      await proxima(page);
+
+      await t.test("na lista: cada cliente tem «Fazer orçamento»; abre o cartão com o orçamento já preenchido (a volta)", async () => {
+        await page.getByTestId("ver-lista").click();
+        await page.getByTestId("lista").waitFor();
+        assert.equal(await page.getByTestId("lista").getByTestId("fazer-orcamento").count(), 4, "um por cliente");
+        const marta = page.locator('[data-testid="item-lista"][data-ref="C-0101"]');
+        assert.equal(limpo(await marta.getByTestId("fazer-orcamento").innerText()), "Fazer orçamento");
+        const fr = page.locator('[data-testid="item-lista"][data-ref="C-0104"]');
+        assert.equal(limpo(await fr.getByTestId("ja-tem").innerText()), "Já tem a volta: 30/11 às 07:15", "o aviso também na lista");
+        await foto("1-lista");
+        const antes = recebidos.filter((r) => r.action === "crmRegistar").length;
+        await marta.getByTestId("fazer-orcamento").click();
+        await page.locator('[data-testid="proxima"][data-ref="C-0101"]').waitFor();
+        await o().getByTestId("rapido").waitFor();
+        assert.equal(await o().getByTestId("venda-modo-rapido").getAttribute("aria-pressed"), "true", "abre no Rápido");
+        assert.equal(await o().getByTestId("lugar-origem").inputValue(), "Hotel Avenida Palace, Rua 1.º de Dezembro 123, Lisboa", "De = onde o deixámos");
+        assert.equal(await o().getByTestId("lugar-destino").inputValue(), "Aeroporto de Lisboa", "Para = Aeroporto");
+        assert.equal(await o().getByTestId("rapido-para-AERO").getAttribute("aria-pressed"), "true");
+        assert.equal(await o().getByTestId("rapido-pessoas").innerText(), "2", "as pessoas da chegada");
+        assert.equal(await o().getByTestId("rapido-hora").inputValue(), "", "o dia e a hora ficam para a assistente");
+        assert.equal(ultimo("crmVendaServicos").ref, "C-0101");
+        assert.equal(recebidos.filter((r) => r.action === "crmRegistar").length, antes, "não marca resultado nenhum");
+        assert.equal(await page.getByTestId("fechar-venda-abrir").count(), 0, "o resultado continua à parte, por marcar");
+        assert.equal(await page.getByTestId("ligar").getAttribute("href"), "tel:+351910000101", "o «Ligar» continua lá");
+        if (CAPTURAS) {
+          await page.waitForTimeout(1200); // a entrada do cartão acaba (a captura sai desbotada a meio dela)
+          const cartao = page.getByTestId("proxima");
+          await cartao.locator("> div").first().screenshot({ path: `${CAPTURAS}/${ecra.nome}-orcamento-2a-cartao.png` });
+          await o().screenshot({ path: `${CAPTURAS}/${ecra.nome}-orcamento-2b-preenchido.png` });
+        }
+      });
+
+      await t.test("a assistente muda tudo; o resultado marca-se à parte com o orçamento aberto", async () => {
+        // só falta o dia e a hora da volta: com eles, o preço da tabela (hotel em Lisboa → aeroporto, 2 pessoas)
+        await o().getByTestId("rapido-amanha").click();
+        await o().getByTestId("rapido-hora").selectOption("10:30");
+        await page.waitForFunction(() => /22,00/.test(document.querySelector('[data-testid="orcamento-cliente"] [data-testid="rapido-valor"]')?.textContent || ""), null, { timeout: 8000 });
+        if (CAPTURAS) await o().screenshot({ path: `${CAPTURAS}/${ecra.nome}-orcamento-3-com-hora.png` });
+        await o().getByTestId("rapido-pessoas-mais").click();
+        assert.equal(await o().getByTestId("rapido-pessoas").innerText(), "3");
+        await o().getByTestId("rapido-de-AERO").click();
+        assert.equal(await o().getByTestId("lugar-origem").inputValue(), "Aeroporto de Lisboa");
+        await page.getByTestId("resultado-INTERESSADO").click();
+        await page.getByTestId("fechar-venda-abrir").waitFor();
+        await o().getByTestId("rapido").waitFor();
+      });
+
+      await t.test("no cartão: o botão abre e fecha o orçamento; quem já tem a volta → em branco e o aviso", async () => {
+        await escolherNaLista(page, "C-0104");
+        assert.equal(await o().count(), 0, "escolher o cliente na lista não abre o orçamento");
+        assert.equal(limpo(await page.getByTestId("volta-reservada").innerText()), "Já tem a volta: 30/11 às 07:15");
+        const b = page.getByTestId("proxima").getByTestId("fazer-orcamento");
+        assert.equal(await b.getAttribute("aria-expanded"), "false");
+        await b.click();
+        await o().getByTestId("rapido").waitFor();
+        assert.equal(await o().getByTestId("lugar-origem").inputValue(), "", "não sugere a volta");
+        assert.equal(await o().getByTestId("lugar-destino").inputValue(), "");
+        assert.equal(await o().getByTestId("rapido-pessoas").innerText(), "1");
+        assert.equal(limpo(await b.innerText()), "Fechar o orçamento");
+        await b.click();
+        assert.equal(await o().count(), 0);
+
+        // partiu (a última viagem é a partida) → em branco também
+        await escolherNaLista(page, "C-0102");
+        await page.getByTestId("proxima").getByTestId("fazer-orcamento").click();
+        await o().getByTestId("rapido").waitFor();
+        assert.equal(await o().getByTestId("lugar-destino").inputValue(), "");
+        assert.equal(ultimo("crmVendaServicos").ref, "C-0102");
+      });
+    } finally {
       await browser.close();
     }
   });

@@ -16,6 +16,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Hand,
   MapPin,
   Mic,
@@ -81,6 +82,7 @@ import {
 import { VOZ_MAX_S, audioParaEnviar, juntarTexto, podeGravarVoz, relogioTxt, useGravador } from "@/lib/crm/voz";
 import { BOTAO, BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
 import { FecharVenda, NovoCliente } from "./FecharVenda";
+import { avisosJaTem, preenchidoDoCliente } from "@/lib/crm/orcamentoCliente";
 
 // ── Peças de estilo (as do /login) ──────────────────────────────
 
@@ -441,6 +443,8 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
     return () => clearTimeout(t);
   }, [festa, carregar, diaSel]);
 
+  // 15/12: o cliente cujo «Fazer orçamento» foi tocado na lista (o cartão abre com o orçamento aberto)
+  const [orcamentoDe, setOrcamentoDe] = useState("");
   const abrirLista = () => {
     window.history.pushState({ lista: 1 }, "");
     setVista("lista");
@@ -452,6 +456,7 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   };
   // Noutro dia: a lista é o ecrã principal; tocar num cliente abre o cartão dele.
   const abrirCartao = (ref: string) => {
+    setOrcamentoDe("");
     setEscolhido(ref);
     setSaltados((s) => s.filter((x) => x !== ref));
     if (diaSel) {
@@ -562,6 +567,10 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
           onVoltar={ehHoje ? fecharLista : undefined}
           onEscolher={abrirCartao}
           onNovo={abrirNovo}
+          onOrcamento={(ref) => {
+            abrirCartao(ref);
+            setOrcamentoDe(ref);
+          }}
         />
       )}
 
@@ -573,7 +582,16 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
             </button>
           )}
           {atual ? (
-            <ProximaChamada key={atual.ref} cliente={atual} hoje={hoje} ehHoje={ehHoje} consultora={nomeAssistente} pedir={pedir} onGravado={(res, r) => gravado(atual, res, r)} />
+            <ProximaChamada
+              key={atual.ref}
+              cliente={atual}
+              hoje={hoje}
+              ehHoje={ehHoje}
+              consultora={nomeAssistente}
+              pedir={pedir}
+              onGravado={(res, r) => gravado(atual, res, r)}
+              abrirOrcamento={orcamentoDe === atual.ref}
+            />
           ) : haMais ? (
             <div className={`${CARTAO} flex h-48 items-center justify-center text-sm text-[var(--fraco)]`} aria-label="A carregar">
               <span className="mr-2 size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />
@@ -803,14 +821,36 @@ function QuandoViagem({ c, hoje, grande = false }: { c: Cartao; hoje: string; gr
   );
 }
 
-/** 06/12 (2): a volta ao aeroporto já reservada. */
+/** 06/12 (2): a volta ao aeroporto já reservada. 15/12: tudo o que o cliente já tem marcado («Já tem a volta: 18/12 às 10:00»),
+ *  para a assistente não oferecer o que ele já comprou. */
 function VoltaReservada({ c }: { c: Cartao }) {
-  if (!c.voltaEm) return null;
+  const avisos = avisosJaTem(c);
+  if (!avisos.length) return null;
   return (
-    <p data-testid="volta-reservada" className="inline-flex w-fit items-center gap-1.5 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-2 py-1 text-sm font-medium text-emerald-300">
-      <Plane aria-hidden className="size-4" />
-      Volta já reservada · {diaHoraCurto(c.voltaEm)}
-    </p>
+    <div data-testid="volta-reservada" className="flex flex-col gap-1">
+      {avisos.map((t, i) => (
+        <p key={i} data-testid="ja-tem" className="inline-flex w-fit items-center gap-1.5 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-2 py-1 text-sm font-medium text-emerald-300">
+          <Plane aria-hidden className="size-4 shrink-0" />
+          {t}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** 15/12: «Fazer orçamento» — abre o «Fechar a venda» (Rápido) deste cliente, sem marcar resultado e sem largar a chamada. */
+function BotaoOrcamento({ onClick, grande = false, aberto = false }: { onClick: () => void; grande?: boolean; aberto?: boolean }) {
+  return (
+    <button
+      type="button"
+      data-testid="fazer-orcamento"
+      aria-expanded={aberto}
+      onClick={onClick}
+      className={`${BOTAO} border-2 border-[var(--ouro)] bg-[var(--ouro-suave)] font-bold text-[var(--ouro)] ${grande ? "h-12 w-full text-base" : "h-10 shrink-0 px-4"}`}
+    >
+      <FileText aria-hidden className="size-4" strokeWidth={2.5} />
+      {aberto ? "Fechar o orçamento" : "Fazer orçamento"}
+    </button>
   );
 }
 
@@ -870,6 +910,7 @@ function ProximaChamada({
   consultora,
   pedir,
   onGravado,
+  abrirOrcamento = false,
 }: {
   cliente: Cartao;
   hoje: string;
@@ -877,6 +918,8 @@ function ProximaChamada({
   consultora: string;
   pedir: Pedir;
   onGravado: (resultado: string, r: RespostaRegistar) => void;
+  /** 15/12: veio do «Fazer orçamento» da lista — o orçamento já aberto */
+  abrirOrcamento?: boolean;
 }) {
   const pf = perfil(c.etiqueta);
   const nome = primeiroNome(c.nome);
@@ -892,6 +935,13 @@ function ProximaChamada({
   const abertura = doChat ? aberturaReservaChat(c, consultora) : null;
   const resultadosRef = useRef<HTMLElement>(null);
   const dias = textoDias(diasDesde(c.ultimaViagem, hoje));
+  // 15/12: «Fazer orçamento» — o «Fechar a venda» (Rápido) deste cliente, já preenchido; não mexe no resultado da chamada
+  const [orcamento, setOrcamento] = useState(abrirOrcamento);
+  const preenchido = useMemo(() => preenchidoDoCliente(c), [c]);
+  const orcamentoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (orcamento) orcamentoRef.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }, [orcamento]);
 
   return (
     <article data-testid="proxima" data-ref={c.ref} className="crm-cartao-entra flex flex-col gap-3">
@@ -946,7 +996,19 @@ function ProximaChamada({
           }}
         />
         {!telHref(c.telefone) && <p className="text-sm text-[var(--fraco)]">Sem número. Registe «Número errado».</p>}
+        <BotaoOrcamento grande aberto={orcamento} onClick={() => setOrcamento((x) => !x)} />
       </div>
+
+      {orcamento && (
+        <div ref={orcamentoRef} data-testid="orcamento-cliente" className="scroll-mt-4">
+          <FecharVenda
+            cliente={{ ref: c.ref, nome: c.nome, telefone: c.telefone, lingua: String(c.lingua || "") }}
+            preenchido={preenchido}
+            pedir={pedir}
+            onFechar={() => setOrcamento(false)}
+          />
+        </div>
+      )}
 
       <section data-testid="guiao" className={`${CARTAO} p-4 sm:p-5`} aria-labelledby="t-guiao">
         <h2 id="t-guiao" className={ROTULO}>
@@ -1511,6 +1573,7 @@ function Lista({
   onVoltar,
   onEscolher,
   onNovo,
+  onOrcamento,
 }: {
   fila: Cartao[];
   hoje: string;
@@ -1523,6 +1586,8 @@ function Lista({
   onVoltar?: () => void;
   onEscolher: (ref: string) => void;
   onNovo?: () => void;
+  /** 15/12: «Fazer orçamento» — abre o cartão deste cliente com o orçamento já aberto */
+  onOrcamento?: (ref: string) => void;
 }) {
   const fora = Object.entries(foraDaFila || {}).filter(([, n]) => n > 0);
   return (
@@ -1563,7 +1628,10 @@ function Lista({
               </div>
               <div className="mt-2 flex items-end justify-between gap-3">
                 <Factos c={c} hoje={hoje} />
-                <BotaoLigar c={c} onClick={() => onEscolher(c.ref)} />
+                <div className="flex shrink-0 flex-col items-stretch gap-2">
+                  <BotaoLigar c={c} onClick={() => onEscolher(c.ref)} />
+                  {onOrcamento && <BotaoOrcamento onClick={() => onOrcamento(c.ref)} />}
+                </div>
               </div>
               {!ehHoje && c.ultimaChamada && (
                 <p data-testid="ja-ligado" className="mt-2 border-t border-[var(--linha)] pt-2 text-xs text-[var(--fraco)]">
