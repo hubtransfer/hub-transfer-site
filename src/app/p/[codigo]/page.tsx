@@ -6,7 +6,8 @@ import { after } from "next/server";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
 import { viewportLisboa } from "@/lib/lisboa/metadados";
 import { Memoria, TEXTOS_CURTO, criarTabela, destinoCurto, linguaDoBrowser, precoTxt, type Destino, type Lingua } from "@/lib/crm/linkSite";
-import { TEXTOS_ORCAMENTO, dataHoraTxt, diaLisboa } from "@/lib/venda/textosOrcamento";
+import PaginaOrcamento from "@/components/pagamento/PaginaOrcamento";
+import { paginaDeEnsaio } from "@/lib/venda/orcamentoEnsaio";
 import "@/components/lisboa/lisboa.css";
 import "@/components/pagamento/pagamento.css";
 
@@ -57,6 +58,12 @@ function avisarBackend(corpo: Record<string, unknown>, chave: string, rotulo: st
 export default async function Page({ params, searchParams }: { params: Promise<{ codigo: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const codigo = String((await params).codigo || "").toUpperCase();
   const chave = process.env.STRIPE_SECRET_KEY || "";
+  // 15/12: /p/ENSAIO — a página do orçamento com dados inventados, SÓ quando o servidor arranca com ORCAMENTO_ENSAIO=1 (os
+  // testes e as capturas). Na Vercel a variável não existe: /p/ENSAIO é um código como outro qualquer (não existe → «expirou»).
+  if (process.env.ORCAMENTO_ENSAIO === "1" && codigo === "ENSAIO") {
+    const e = paginaDeEnsaio(await searchParams);
+    return <PaginaOrcamento url="#pagar" L={e.L} p={e.p} classe={montserrat.variable} />;
+  }
   let d: Destino | null = null;
   // o botão «Pagar ao preço da tabela» (só depois de o desconto expirar): sessão nova, o mesmo código curto
   if (chave && (await searchParams).tabela === "1") {
@@ -84,7 +91,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   // ?orcamento=1 mostra a página só a quem abrir o link assim (a venda de teste de 1 €), sem a trocar para os clientes
   const verPagina = process.env.ORCAMENTO_PAGINA === "1" || (await searchParams).orcamento === "1";
   if (d?.tipo === "stripe" && !verPagina) redirect(d.url);
-  if (d?.tipo === "stripe") return <PaginaOrcamento d={d} />;
+  if (d?.tipo === "stripe") return <PaginaOrcamento url={d.url} L={d.L} p={d.pagina} classe={montserrat.variable} />;
   if (d?.tipo === "expirado" && d.venda && d.sessao) avisarBackend({ action: "vendaLinkExpirou", venda: d.venda, sessao: d.sessao }, d.sessao, d.venda);
   if (d?.tipo === "desconto") avisarBackend({ action: "vendaLinkExpirou", motivo: "desconto", venda: d.venda, sessao: d.sessao }, "desc:" + d.sessao, d.venda);
 
@@ -126,76 +133,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             </a>
           )}
           <p className="pg-texto">HUB Transfer</p>
-        </section>
-      </main>
-    </div>
-  );
-}
-
-function PaginaOrcamento({ d }: { d: Extract<Destino, { tipo: "stripe" }> }) {
-  const { L, pagina: p } = d;
-  const t = TEXTOS_ORCAMENTO[L];
-  const pct = p.tabela > p.cent && p.cent > 0 ? Math.round(((p.tabela - p.cent) * 100) / p.tabela) : 0;
-  return (
-    <div lang={L.toLowerCase()} className={`lx ${montserrat.variable}`} data-curto="orcamento" data-pagina="orcamento">
-      <main className="lx-wrap pg-main">
-        <section className="pg-cartao" aria-labelledby="or-titulo">
-          <h1 id="or-titulo" className="pg-titulo">
-            {t.titulo}
-          </h1>
-          {p.origem && p.destino ? (
-            <div className="or-rota" data-testid="orcamento-rota">
-              <span className="or-pt" aria-hidden />
-              <span>{p.origem}</span>
-              <span className="or-ln" aria-hidden />
-              <span />
-              <span className="or-pt or-pt--f" aria-hidden />
-              <span>{p.destino}</span>
-            </div>
-          ) : (
-            p.ds && <p className="pg-texto pg-texto--forte">{p.ds}</p>
-          )}
-          <div className="or-det">
-            {p.data && (
-              <div>
-                {t.dia}
-                <b data-testid="orcamento-data">{dataHoraTxt(p.data)}</b>
-              </div>
-            )}
-            {(p.pessoas > 0 || p.carro) && (
-              <div>
-                {t.carro}
-                <b data-testid="orcamento-carro">{[p.carro, p.pessoas > 0 ? t.pessoas(p.pessoas) : ""].filter(Boolean).join(" · ")}</b>
-              </div>
-            )}
-          </div>
-          {p.nota && (
-            <p className="or-nota" data-testid="orcamento-nota">
-              {p.nota}
-            </p>
-          )}
-          <div className="or-precos">
-            {pct > 0 && (
-              <>
-                <div className="or-rotulo">{t.tabela}</div>
-                <div className="or-tabela" data-testid="orcamento-tabela">
-                  {precoTxt(L, p.tabela)}
-                </div>
-                <div className="or-rotulo" style={{ marginTop: 12 }}>
-                  {t.seuPreco}
-                </div>
-              </>
-            )}
-            <div className="or-valor" data-testid="orcamento-valor">
-              {precoTxt(L, p.cent)}
-              {pct > 0 && <span className="or-pct">−{pct} %</span>}
-            </div>
-            {pct > 0 && p.ate > 0 && <p className="or-prazo">{t.valeAte.replace("{dia}", diaLisboa(p.ate))}</p>}
-          </div>
-          <a className="or-pagar" href={d.url} rel="nofollow" data-testid="orcamento-pagar">
-            {t.pagar.replace("{preco}", precoTxt(L, p.cent))}
-          </a>
-          <p className="or-seguro">{t.seguro}</p>
         </section>
       </main>
     </div>

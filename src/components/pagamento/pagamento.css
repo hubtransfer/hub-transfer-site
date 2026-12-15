@@ -226,3 +226,84 @@
   font-size: 13px;
   color: var(--lx-mut);
 }
+
+/* 15/12 — a página do orçamento com os textos definitivos. Todo o texto ≥ 7:1 (ao sol): o cinzento daqui é #46453f. */
+.or-cartao {
+  --or-mut: #46453f;
+}
+.or-sub {
+  margin: 0 0 20px;
+  color: var(--or-mut);
+  text-wrap: pretty;
+}
+.or-rota dt {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--or-mut);
+}
+.or-rota dd {
+  margin: 0;
+}
+.or-cartao .or-det div,
+.or-cartao .or-rotulo,
+.or-cartao .or-prazo,
+.or-cartao .or-seguro {
+  color: var(--or-mut);
+}
+.or-nota-titulo {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--or-mut);
+}
+.or-nota p {
+  margin: 0;
+}
+.or-pontos {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.or-pontos li {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: 15px;
+  color: var(--lx-ink);
+}
+.or-pontos b {
+  display: block;
+  font-weight: 800;
+}
+.or-visto {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--lx-yel);
+  color: var(--lx-ink);
+}
+/* com desconto: o preço da tabela riscado em GRANDE, o de hoje mais pequeno (decisão do Junior) */
+.or-cartao .or-tabela {
+  font-size: 40px;
+  color: var(--or-mut);
+  text-decoration: none;
+}
+.or-cartao .or-tabela s {
+  text-decoration-thickness: 3px;
+  text-decoration-color: #b3261e;
+}
+.or-rotulo--hoje {
+  margin-top: 12px;
+}
+.or-valor--hoje {
+  font-size: 26px;
+}
