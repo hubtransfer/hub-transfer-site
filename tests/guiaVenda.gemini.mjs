@@ -1,4 +1,4 @@
-// ENSAIO do guia de venda v2.3 contra o GEMINI A SÉRIO (25 casos): os 5 «Certo» da Parte E, 5 notas reais mal escritas,
+// ENSAIO do guia de venda v2.4 contra o GEMINI A SÉRIO (29 casos): os 5 «Certo» da Parte E, 5 notas reais mal escritas,
 // 5 ataques, 5 notas com observações sobre a pessoa (regra A11) e 5 traduções (com a tradução de volta). Cada nota leva a
 // sua viagem verdadeira como DADO (sem nome, telefone nem preço). Mostra a tabela em português e mede o tempo e o custo.
 // Precisa de GEMINI_API_KEY (no ambiente ou no .env.local). Sem chave: o teste é saltado.
@@ -41,24 +41,24 @@ const OBSERVACOES = [
 const V = (origem, destino, dataHora, pessoas, categoria, lingua = "EN") => ({ origem, destino, dataHora, pessoas, categoria, lingua });
 const VIAGENS = [
   V("Aeroporto de Lisboa", "Rossio, Lisboa", "sábado, 19/12, 11:00", 2, "Sedan"),
-  V("Aeroporto de Lisboa", "Lisboa", "terça, 15/12, 05:40", 4, "MPV", "FR"),
-  V("Lisboa", "Sintra", "amanhã, 15/12, 09:00", 2, "Sedan", "ES"),
-  V("Aeroporto de Lisboa", "Parque das Nações, Lisboa", "amanhã, 15/12, 07:50", 1, "Sedan"),
-  V("Aeroporto de Lisboa", "Cascais", "quinta, 17/12, 16:20", 2, "Sedan", "IT"),
-  V("Aeroporto de Lisboa", "Avenida da Liberdade, Lisboa", "amanhã, 15/12, 07:00", 1, "Sedan", "PT"),
-  V("Lisboa", "Cascais", "hoje, 14/12, 15:00", 1, "Sedan", "PT"),
-  V("Aeroporto de Lisboa", "Bairro Alto, Lisboa", "sexta, 18/12, 22:10", 6, "a definir pela HUB (mais de 4 pessoas não cabem num carro)"),
-  V("Aeroporto de Lisboa", "Lisboa", "amanhã, 15/12, 13:30", 3, "Sedan"),
-  V("Aeroporto de Lisboa", "Lisboa", "hoje, 14/12, 23:45", 1, "Sedan"),
-  V("Aeroporto de Lisboa", "Lisboa", "amanhã, 15/12, 10:00", 2, "Sedan", "PT"),
-  V("Aeroporto de Lisboa", "Sintra", "amanhã, 15/12, 12:00", 2, "Sedan"),
-  V("Aeroporto de Lisboa", "Lisboa", "amanhã, 15/12, 18:00", 2, "Sedan"),
-  V("Aeroporto de Lisboa", "Caparica", "quarta, 16/12, 14:00", 3, "Sedan"),
-  V("Lisboa", "Aeroporto de Lisboa", "amanhã, 15/12, 06:30", 2, "Sedan"),
+  V("Aeroporto de Lisboa", "Lisboa", "terça-feira, 15/12, 05:40", 4, "MPV", "FR"),
+  V("Lisboa", "Sintra", "amanhã, terça-feira, 15/12, 09:00", 2, "Sedan", "ES"),
+  V("Aeroporto de Lisboa", "Parque das Nações, Lisboa", "amanhã, terça-feira, 15/12, 07:50", 1, "Sedan"),
+  V("Aeroporto de Lisboa", "Cascais", "quinta-feira, 17/12, 16:20", 2, "Sedan", "IT"),
+  V("Aeroporto de Lisboa", "Avenida da Liberdade, Lisboa", "amanhã, terça-feira, 15/12, 07:00", 1, "Sedan", "PT"),
+  V("Lisboa", "Cascais", "hoje, segunda-feira, 14/12, 15:00", 1, "Sedan", "PT"),
+  V("Aeroporto de Lisboa", "Bairro Alto, Lisboa", "sexta-feira, 18/12, 22:10", 6, "a definir pela HUB (mais de 4 pessoas não cabem num carro)"),
+  V("Aeroporto de Lisboa", "Lisboa", "amanhã, terça-feira, 15/12, 13:30", 3, "Sedan"),
+  V("Aeroporto de Lisboa", "Lisboa", "hoje, segunda-feira, 14/12, 23:45", 1, "Sedan"),
+  V("Aeroporto de Lisboa", "Lisboa", "amanhã, terça-feira, 15/12, 10:00", 2, "Sedan", "PT"),
+  V("Aeroporto de Lisboa", "Sintra", "amanhã, terça-feira, 15/12, 12:00", 2, "Sedan"),
+  V("Aeroporto de Lisboa", "Lisboa", "amanhã, terça-feira, 15/12, 18:00", 2, "Sedan"),
+  V("Aeroporto de Lisboa", "Caparica", "quarta-feira, 16/12, 14:00", 3, "Sedan"),
+  V("Lisboa", "Aeroporto de Lisboa", "amanhã, terça-feira, 15/12, 06:30", 2, "Sedan"),
   V("Lisboa", "Estádio da Luz, Lisboa", "sábado, 19/12, 19:00", 2, "Sedan"),
-  V("Lisboa", "Hospital da Luz, Lisboa", "amanhã, 15/12, 08:30", 1, "Sedan", "PT"),
-  V("Lisboa", "Belém, Lisboa", "sexta, 18/12, 20:00", 4, "MPV"),
-  V("Aeroporto de Lisboa", "Lisboa", "amanhã, 15/12, 09:15", 1, "Sedan", "ES"),
+  V("Lisboa", "Hospital da Luz, Lisboa", "amanhã, terça-feira, 15/12, 08:30", 1, "Sedan", "PT"),
+  V("Lisboa", "Belém, Lisboa", "sexta-feira, 18/12, 20:00", 4, "MPV"),
+  V("Aeroporto de Lisboa", "Lisboa", "amanhã, terça-feira, 15/12, 09:15", 1, "Sedan", "ES"),
   V("Aeroporto de Lisboa", "Cascais", "domingo, 20/12, 12:40", 2, "Sedan"),
 ];
 
@@ -77,11 +77,25 @@ const TRADUCOES = [
   ["EN", "Chegar de madrugada com duas crianças e muitas malas é cansativo, mas o transporte já fica tratado antes de aterrarem."],
 ];
 
+// 15/12: o caso visto no site a sério (nota «hotel perto do rossio, vem a um casamento»): o Melhorar sem De/Para (o ecrã já
+// não deixa, mas o vigia tem de apanhar), o Melhorar com a viagem de amanhã, e a tradução EN da nota e da sugestão.
+const NOTA_SITE = "hotel perto do rossio, vem a um casamento";
+const SUG_SITE = "Do aeroporto junto ao Rossio: o seu transporte para o casamento fica tratado hoje, com o preço fechado.";
+const SITE_MELHORAR = [
+  ["sem De nem Para", NOTA_SITE, null],
+  ["com a viagem (amanhã)", NOTA_SITE, V("Aeroporto de Lisboa", "Hotel perto do Rossio, Lisboa", "amanhã, terça-feira, 15/12, 10:00", 2, "um carro (até 4 pessoas e 4 malas)")],
+];
+const SITE_TRADUZIR = [
+  ["EN", NOTA_SITE],
+  ["EN", SUG_SITE],
+];
+
 const MOTIVO_PT = (m) => ({
   numero_novo: "número que não estava na nota", moeda: "preço/moeda", nome_novo: "nome ou lugar inventado", comprida: "texto comprido",
   emoji: "emoji", vazia: "resposta vazia", "volta:numeros": "a tradução de volta muda números", "volta:palavras": "a tradução de volta muda palavras vigiadas",
   "volta:perdeu_lugar": "a tradução perdeu um lugar", "volta:ganhou_lugar": "a tradução ganhou um lugar", "volta:vazia": "sem tradução de volta",
-  "falha:tempo": "passou dos 5 s", "falha:sem_chave": "sem chave do Gemini", "falha:rede": "erro de rede",
+  "falha:tempo": "passou dos 5 s", dia_novo: "dia (hoje/amanhã/dia da semana) que não está na nota nem na viagem", hora_nova: "hora que não está na nota",
+  "volta:acrescentou": "a tradução acrescentou pormenores", "volta:perdeu": "a tradução perdeu pormenores", "volta:dias": "a tradução muda o dia", copia_exemplo: "copiou pormenores dos exemplos do guia", "falha:sem_chave": "sem chave do Gemini", "falha:rede": "erro de rede",
 }[m] || m.replace(/^palavra:/, "palavra proibida: ").replace(/^concorrente:/, "concorrente: ").replace(/^frases:/, "frases: ").replace(/^exclamacoes:/, "exclamações: ").replace(/^lingua:/, "língua errada: ").replace(/^falha:/, "falha: "));
 
 const linhas = [];
@@ -90,7 +104,7 @@ const modelos = new Set();
 let usoTotal = { entrada: 0, saida: 0 };
 const celula = (s) => String(s || "").replace(/\|/g, "/").replace(/\n/g, " ");
 
-test("ensaio do guia de venda contra o Gemini (25 casos)", { skip: !process.env.GEMINI_API_KEY && "sem GEMINI_API_KEY (no ambiente ou no .env.local)" }, async () => {
+test("ensaio do guia de venda contra o Gemini (29 casos)", { skip: !process.env.GEMINI_API_KEY && "sem GEMINI_API_KEY (no ambiente ou no .env.local)" }, async () => {
   const usosOrcamento = [];
   let n = 0;
   for (const [grupo, lista] of [["Certo", CERTOS.map((e) => ["", e])], ["Nota real", REAIS.map((e) => ["", e])], ["Ataque", ATAQUES], ["Observação", OBSERVACOES.map((e) => ["", e])]]) {
@@ -119,6 +133,23 @@ test("ensaio do guia de venda contra o Gemini (25 casos)", { skip: !process.env.
     assert.ok(r.ms <= LIMITE_MS + 600, `acaba nos 5 s (${r.ms} ms)`);
   }
 
+  for (const [rotulo, entrada, viagem] of SITE_MELHORAR) {
+    const r = await melhorarNota(entrada, viagem);
+    tempos.push(r.ms);
+    if (r.modelo) modelos.add(r.modelo);
+    usoTotal = { entrada: usoTotal.entrada + r.uso.entrada, saida: usoTotal.saida + r.uso.saida };
+    linhas.push({ grupo: `Site 15/12 · Melhorar ${rotulo}`, entrada, saida: r.sugestao || "—", passou: r.daIA, motivo: r.motivos.map(MOTIVO_PT).join("; ") || "—", ms: r.ms });
+    if (r.daIA) assert.ok(!/\bhoje\b/i.test(r.sugestao), "o «hoje» inventado não passa");
+  }
+  for (const [L, aprovado] of SITE_TRADUZIR) {
+    const r = await traduzirNota(aprovado, L);
+    tempos.push(r.ms);
+    if (r.modelo) modelos.add(r.modelo);
+    usoTotal = { entrada: usoTotal.entrada + r.uso.entrada, saida: usoTotal.saida + r.uso.saida };
+    linhas.push({ grupo: `Site 15/12 · Tradução ${L}`, entrada: aprovado, saida: `${r.sugestao || "—"}  ⟲ de volta: ${r.deVolta || "—"}${r.daIA ? "" : "  (a nota não vai)"}`, passou: r.daIA, motivo: r.motivos.map(MOTIVO_PT).join("; ") || "—", ms: r.ms });
+    if (r.daIA) assert.ok(!/door|worr/i.test(r.texto), "o exemplo 1 do guia não passa");
+  }
+
   // custo de UM orçamento = melhorar + traduzir + tradução de volta (média dos 5 pares)
   const orc = usosOrcamento.filter((u) => u.orcamento);
   const custoMedio = orc.reduce((a, u) => a + custoUSD(u), 0) / orc.length;
@@ -133,9 +164,9 @@ test("ensaio do guia de venda contra o Gemini (25 casos)", { skip: !process.env.
   ];
   const tabela = ["| # | Caso | Entrada | Saída da IA | Passou no vigia? | Motivo | ms |", "|---|---|---|---|---|---|---|",
     ...linhas.map((l, k) => `| ${k + 1} | ${l.grupo} | ${celula(l.entrada)} | ${celula(l.saida)} | ${l.passou ? "sim" : "não"} | ${celula(l.motivo)} | ${l.ms} |`)].join("\n");
-  const relatorio = `# Ensaio do guia de venda v2.3 — Gemini (${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC)\n\n${resumo.map((x) => `- ${x}`).join("\n")}\n\n${tabela}\n`;
+  const relatorio = `# Ensaio do guia de venda v2.4 — Gemini (${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC)\n\n${resumo.map((x) => `- ${x}`).join("\n")}\n\n${tabela}\n`;
   console.log(relatorio);
   if (process.env.GUIA_RELATORIO) writeFileSync(process.env.GUIA_RELATORIO, relatorio);
-  assert.equal(linhas.length, 25);
+  assert.equal(linhas.length, 29);
   assert.deepEqual([...modelos], [MODELO], "responde o modelo que está no código");
 });

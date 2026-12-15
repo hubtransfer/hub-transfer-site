@@ -1,12 +1,12 @@
-// GUIA DE VENDA da IA — versão 2.3 (14/12/2026; 2.1 + regras A10, A11 e A12 e o Errado 7). Cópia legível: docs/guia-de-venda.md.
+// GUIA DE VENDA da IA — versão 2.4 (15/12/2026; 2.1 + regras A10, A11 e A12 e o Errado 7; 2.4: sem o «hoje» no Certo 4). Cópia legível: docs/guia-de-venda.md.
 // É a instrução de sistema do Gemini no «Melhorar» e na tradução da «Nota sobre o local» (src/lib/venda/iaVenda.ts).
 // O texto vai TAL COMO O JUNIOR O ESCREVEU; não mexer sem ele. A Parte C passa à IA só com as linhas ativas
 // (FACTOS_PARTE_C): as que têm [CONFIRMAR] ou [A PREENCHER] ficam desligadas até o Junior as confirmar.
 // Sem imports: os testes correm este ficheiro directamente no Node.
 
-export const GUIA_VENDA_VERSAO = "2.3 (14/12/2026)";
+export const GUIA_VENDA_VERSAO = "2.4 (15/12/2026)";
 
-export const GUIA_VENDA = `===== GUIA_VENDA — versão 2.3 (14/12/2026) =====
+export const GUIA_VENDA = `===== GUIA_VENDA — versão 2.4 (15/12/2026) =====
 
 ## PARTE A — Regras que nunca se quebram (HUB)
 
@@ -81,7 +81,7 @@ Certo 3 — entrada: «cliente quer ir a sintra ver os palacios»
 (conduzir em vez de prometer; contraste)
 
 Certo 4 — entrada: «vem em trabalho, tem reuniao logo de manha no parque das naçoes»
-→ «Com reunião logo de manhã no Parque das Nações, o caminho desde o aeroporto fica tratado hoje, com o preço fechado.»
+→ «Com reunião logo de manhã no Parque das Nações, o caminho desde o aeroporto fica tratado, com o preço fechado.»
 (tempo e certeza; facto da Parte C)
 
 Certo 5 — entrada: «casal em lua de mel»
@@ -134,6 +134,22 @@ export function factosAtivos(): string[] {
 }
 
 /** A instrução de sistema que vai ao Gemini: o guia tal como está, com a Parte C reduzida às linhas ativas. */
+/** 15/12 (Junior): a TRADUÇÃO não recebe as Partes B (o que convence) e E (exemplos): com elas, o Gemini «melhorava» a
+ *  nota ao traduzir e copiava o exemplo 1 («From the airport to the door of your hotel…»). Recebe as regras (A), os
+ *  factos ativos (C) e só a tarefa D2. O texto do Junior não muda: só se escolhem as partes. */
+export function guiaParaTraducao(): string {
+  const a = GUIA_VENDA.slice(0, GUIA_VENDA.indexOf("## PARTE B"));
+  const parteC = "## PARTE C — Factos da HUB que podes usar\n\n" + factosAtivos().map((t) => `- ${t}`).join("\n") + "\n\n";
+  const d2 = (GUIA_VENDA.match(/^D2\. TRADUZIR\..*$/m) || [""])[0];
+  return `${a}${parteC}## PARTE D — Tarefa\n\n${d2}\n`;
+}
+
+/** As frases «Certo» da Parte E (e o «certo» do Errado 7): o vigia não as deixa copiar no «Melhorar». */
+export function exemplosCertos(): string[] {
+  const e = GUIA_VENDA.slice(GUIA_VENDA.indexOf("## PARTE E"));
+  return [...e.matchAll(/^→ (?:certo: )?«([^»]+)»/gm)].map((m) => m[1]);
+}
+
 export function guiaParaIA(): string {
   const inicio = GUIA_VENDA.indexOf("## PARTE C");
   const fim = GUIA_VENDA.indexOf("## PARTE D");

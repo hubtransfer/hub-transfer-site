@@ -6,7 +6,7 @@
 // 14/12: o gemini-2.5-flash foi desligado a 01/12 e a Google encaminhava-o para o gemini-3.5-flash-lite (confirmado pelo
 // campo modelVersion da resposta); pede-se agora esse modelo pelo nome, e cada resposta guarda o modelVersion que veio.
 
-import { guiaParaIA, factosAtivos } from "./guiaVenda";
+import { guiaParaIA, guiaParaTraducao, factosAtivos, exemplosCertos } from "./guiaVenda";
 import { verificarTextoIA, linhaDeRejeicao, type Lingua } from "./vigia";
 
 export const MODELO = "gemini-3.5-flash-lite";
@@ -109,11 +109,14 @@ export async function melhorarNota(nota: string, viagem: ViagemParaIA | null, fa
     const r = await chamarGemini(
       guiaParaIA(),
       `Tarefa D1 (MELHORAR). Devolve só a sugestão, em português, sem aspas nem explicações.\n` +
+        // 15/12: no ensaio a IA copiava os exemplos da Parte E e escrevia o dia e a hora da recolha; o vigia rejeita, isto evita
+        `Lembra-te (A12): usa só os pormenores da NOTA e da VIAGEM. Não uses palavras nem imagens dos exemplos da Parte E que a nota não tenha (por exemplo «porta», «de porta a porta», «sem preocupações», «cansativo», «dia inteiro», «contas a fazer», «merece»). ` +
+        `Não escrevas «hoje», «amanhã», dias da semana, horas, «marcado», voos, consultas, jogos nem eventos que a nota não tenha.\n` +
         (viagem ? `VIAGEM (DADOS): <<<${viagemEmTexto(viagem)}>>>\n` : "") +
         `NOTA DA ASSISTENTE (DADOS): ${comoDado(nota)}`,
       t0 + LIMITE_MS, fazerPedido, chave,
     );
-    const v = verificarTextoIA(nota, r.texto, { lingua: "PT", factos: factosAtivos(), viagem: viagem ? viagemEmTexto(viagem) : "" });
+    const v = verificarTextoIA(nota, r.texto, { lingua: "PT", factos: factosAtivos(), viagem: viagem ? viagemEmTexto(viagem) : "", exemplos: exemplosCertos() });
     if (!v.ok) registar("melhorar", "PT", v.motivos);
     return { ...base, texto: v.ok ? r.texto : nota, daIA: v.ok, sugestao: r.texto, motivos: v.motivos, ms: Date.now() - t0, uso: r.uso, modelo: r.modelo };
   } catch (e) {
@@ -135,8 +138,8 @@ export async function traduzirNota(aprovado: string, L: Lingua, fazerPedido: typ
   let sugestao = "";
   try {
     const t = await chamarGemini(
-      guiaParaIA(),
-      `Tarefa D2 (TRADUZIR) para ${NOME_LINGUA[L]}. Devolve só a tradução, sem aspas nem explicações (a tradução de volta é pedida à parte).\nDADOS: ${comoDado(aprovado)}`,
+      guiaParaTraducao(),
+      `Tarefa D2 (TRADUZIR) para ${NOME_LINGUA[L]}. Traduz SÓ o texto entre <<< >>>: não acrescentes nada que lá não esteja (lugares, portas, sentimentos, «sem preocupações»…) e não tires nada (dias, preço fechado…). Devolve só a tradução, sem aspas nem explicações (a tradução de volta é pedida à parte).\nDADOS: ${comoDado(aprovado)}`,
       ate, fazerPedido, chave,
     );
     uso = somar(uso, t.uso);

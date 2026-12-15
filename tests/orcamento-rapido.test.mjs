@@ -62,10 +62,11 @@ test("o desconto: 0/5/10/15 % sobre a tabela, ao cêntimo; o campo do preço em 
 
 test("a viagem para a IA: sem nome, telefone nem preço; o dia por extenso; o carro ou «a definir»", () => {
   const v = O.viagemDaVenda({ origem: "Aeroporto de Lisboa", destino: "Sintra", data: "2026-12-15", hora: "10:30", hoje: "2026-12-14", pessoas: 2, categoria: "Sedan", lingua: "EN" });
-  assert.deepEqual(v, { origem: "Aeroporto de Lisboa", destino: "Sintra", dataHora: "amanhã, 15/12, 10:30", pessoas: 2, categoria: "Sedan", lingua: "EN" });
+  assert.deepEqual(v, { origem: "Aeroporto de Lisboa", destino: "Sintra", dataHora: "amanhã, terça-feira, 15/12, 10:30", pessoas: 2, categoria: "Sedan", lingua: "EN" });
   assert.equal(O.viagemDaVenda({ origem: "a", destino: "b", data: "2026-12-19", hora: "", hoje: "2026-12-14", pessoas: 6, categoria: null, lingua: "PT" }).categoria, "a definir pela HUB");
   assert.equal(O.diaTexto("2026-12-19", "2026-12-14"), "sábado, 19/12");
-  assert.equal(O.diaTexto("2026-12-14", "2026-12-14"), "hoje, 14/12");
+  assert.equal(O.diaTexto("2026-12-14", "2026-12-14"), "hoje, segunda-feira, 14/12");
+  assert.equal(O.diaTexto("2026-12-21", "2026-12-14"), "segunda-feira, 21/12");
   // o que vem do ecrã é limpo: campos a mais (nome, telefone, preço) ficam de fora
   const limpa = viagemDoPedido({ ...v, nome: "Maria", telefone: "+447700900123", preco: 19.8 });
   assert.deepEqual(Object.keys(limpa).sort(), ["categoria", "dataHora", "destino", "lingua", "origem", "pessoas"]);

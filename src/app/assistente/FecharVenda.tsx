@@ -111,7 +111,7 @@ export function FecharVenda({ cliente: c, pedir, onFechar }: { cliente: ClienteV
   // 14/12: o orçamento rápido (desenho v2) é o modo de começo; o «Completo» é o formulário de sempre
   const [modo, setModo] = useState<"rapido" | "completo">("rapido");
   const linguaInicial = (["PT", "EN", "ES", "FR", "IT"].includes(String(c.lingua || "").toUpperCase()) ? String(c.lingua).toUpperCase() : linguaDoTelefone(c.telefone)) as Lingua;
-  const [nota, setNota] = useState<NotaRapida>({ pt: "", L: linguaInicial, traducao: "", estado: "" });
+  const [nota, setNota] = useState<NotaRapida>({ pt: "", L: linguaInicial, traducao: "", de: "", volta: "", estado: "" });
   const [notaNoLink, setNotaNoLink] = useState<"" | "sem" | "foi" | "fora" | "ja_havia_link">("");
 
   // os serviços, o desconto máximo e os interruptores deste cliente

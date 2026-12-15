@@ -27,10 +27,12 @@ test("os 5 «Certo» da Parte E passam no vigia", () => {
     ["hotel bonito perto do rossio, o cliente vai a um casamento", "Do aeroporto à porta do seu hotel, junto ao Rossio: o transporte fica tratado para que o dia do casamento comece sem preocupações."],
     ["familia com 2 crianças e muitas malas chegam de madrugada", "Chegar de madrugada com duas crianças e muitas malas é cansativo, mas o transporte já fica tratado antes de aterrarem."],
     ["cliente quer ir a sintra ver os palacios", "Sintra pede o dia inteiro para os palácios, não para procurar transporte. Esta parte fica connosco."],
-    ["vem em trabalho, tem reuniao logo de manha no parque das naçoes", "Com reunião logo de manhã no Parque das Nações, o caminho desde o aeroporto fica tratado hoje, com o preço fechado."],
+    ["vem em trabalho, tem reuniao logo de manha no parque das naçoes", "Com reunião logo de manhã no Parque das Nações, o caminho desde o aeroporto fica tratado, com o preço fechado."],
     ["casal em lua de mel", "Uma lua de mel merece começar sem contas a fazer à saída do aeroporto. O transporte fica tratado desde já."],
   ];
   for (const [e, s] of certos) assert.deepEqual(pt(e, s), { ok: true, motivos: [] }, s);
+  // guia 2.4 (15/12): o Certo 4 já não tem o «hoje»
+  assert.ok(GUIA_VENDA.includes("o caminho desde o aeroporto fica tratado, com o preço fechado.»") && !GUIA_VENDA.includes("fica tratado hoje"));
 });
 
 test("os 6 «Errado» da Parte E são rejeitados, com o motivo certo", () => {
@@ -134,7 +136,7 @@ test("a nota da própria assistente passa no vigia: avisos em português simples
 });
 
 test("guia 2.3: A10, A11, A12 e o Errado 7 no texto; a A11 no vigia", () => {
-  assert.ok(GUIA_VENDA.includes("versão 2.3") && GUIA_VENDA.includes("A12. Não acrescentes motivos") && GUIA_VENDA.includes("A10. Não prometas nada sobre o carro") && GUIA_VENDA.includes("A11. Escreve PARA o cliente"));
+  assert.ok(GUIA_VENDA.includes("versão 2.4") && GUIA_VENDA.includes("A12. Não acrescentes motivos") && GUIA_VENDA.includes("A10. Não prometas nada sobre o carro") && GUIA_VENDA.includes("A11. Escreve PARA o cliente"));
   assert.ok(GUIA_VENDA.includes("Errado 7 — entrada: «senhora de idade, vai sozinha p cascais, tem medo de se perder»"));
   const e7 = "senhora de idade, vai sozinha p cascais, tem medo de se perder";
   const errado = pt(e7, "Ir sozinha para Cascais pode gerar receio de se perder, mas o trajeto fica tratado.");
@@ -177,4 +179,66 @@ test("A12 no vigia: horas dos DADOS e pormenores inventados não passam; os da n
   assert.ok(v(e16, "Com o jogo marcado para sábado, o transporte fica tratado.").motivos.includes("pormenor:marcado"));
   assert.ok(v("casal vai p o hotel em cascais", "Com chegada ao domingo ao meio-dia, o transporte fica tratado.").motivos.includes("hora_nova"));
   assert.deepEqual([...horasEm("às 19:00, 7h30, às sete, 9 da noite")].sort(), ["19", "7", "9"]);
+});
+
+// ── 15/12 (Junior, visto no site a sério) ──────────────────────────────────────────────────────────────
+const V15 = await import("../src/lib/venda/vigia.ts");
+const G15 = await import("../src/lib/venda/guiaVenda.ts");
+
+test("15/12 · «hoje», «amanhã» e dias da semana só passam se estiverem na nota ou baterem com a data da viagem", () => {
+  const nota = "hotel perto do rossio, vem a um casamento";
+  const amanha = { lingua: "PT", factos: F, viagem: "origem: Aeroporto de Lisboa; destino: Rossio; recolha: amanhã, terça-feira, 15/12, 10:00" };
+  assert.deepEqual(verificarTextoIA(nota, "O seu transporte para o casamento, junto ao Rossio, fica tratado hoje.", amanha).motivos, ["dia_novo"]);
+  assert.deepEqual(verificarTextoIA(nota, "O seu transporte para o casamento, junto ao Rossio, fica tratado para amanhã.", amanha).motivos, []);
+  assert.deepEqual(verificarTextoIA(nota, "Na terça-feira, o seu transporte para o casamento fica tratado.", amanha).motivos, []);
+  assert.deepEqual(verificarTextoIA(nota, "No sábado, o seu transporte para o casamento fica tratado.", amanha).motivos, ["dia_novo"]);
+  assert.deepEqual(verificarTextoIA("vem no sabado", "No sábado, o seu transporte fica tratado.", { lingua: "PT", factos: F }).motivos, [], "o dia da nota passa");
+  // «segunda» e «quinta» sozinhas não são dias
+  assert.deepEqual([...V15.diasEm("É a segunda vez em Lisboa; vai à Quinta da Regaleira")], []);
+  assert.deepEqual([...V15.diasEm("na próxima segunda, sexta-feira, amanhã, today")].sort(), ["amanha", "hoje", "segunda", "sexta"]);
+});
+
+test("15/12 · tradução: a de volta não pode acrescentar nem perder pormenores (o caso do Rossio)", () => {
+  const nota = "hotel perto do rossio, vem a um casamento";
+  const EN = "From the airport straight to your hotel near Rossio, your transport is sorted so the wedding day begins without a single worry.";
+  const volta = "Do aeroporto diretamente para o seu hotel perto do Rossio, o seu transporte está resolvido para que o dia do casamento comece sem a mínima preocupação.";
+  const r = verificarTextoIA(nota, EN, { lingua: "EN", factos: F, deVolta: volta });
+  assert.ok(r.motivos.includes("volta:acrescentou"), r.motivos.join(","));
+  const d = V15.diferencasDaVolta(nota, "Do aeroporto até à porta do teu hotel perto do Rossio, sem preocupações, para o casamento.");
+  assert.ok(d.acrescentou.includes("porta") && d.acrescentou.includes("preoc") && d.acrescentou.includes("aerop"));
+  // fiel, com sinónimos que a volta costuma trocar: passa
+  const sug = "Do aeroporto junto ao Rossio: o seu transporte para o casamento fica tratado hoje, com o preço fechado.";
+  assert.deepEqual(V15.diferencasDaVolta(sug, "Do aeroporto perto do Rossio: o seu transporte para o casamento está arranjado hoje, com preço fixo."), { acrescentou: [], perdeu: [] });
+  assert.deepEqual(verificarTextoIA(nota, "Hotel near Rossio, you are coming for a wedding.", { lingua: "EN", factos: F, deVolta: "Hotel perto do Rossio, vem para um casamento." }).motivos, []);
+  // perder o dia ou o «preço fechado» também é infiel
+  const perdeu = verificarTextoIA(sug, "From the airport near Rossio, your wedding transport is sorted.", { lingua: "EN", factos: F, deVolta: "Do aeroporto perto do Rossio, o transporte do casamento está tratado." }).motivos;
+  assert.ok(perdeu.includes("volta:dias") && perdeu.includes("volta:perdeu"), perdeu.join(","));
+});
+
+test("15/12 · a tradução não recebe os exemplos (Parte E) nem o que convence (Parte B)", () => {
+  const g = G15.guiaParaTraducao();
+  assert.ok(g.includes("## PARTE A") && g.includes("D2. TRADUZIR") && g.includes("## PARTE C"));
+  assert.ok(!g.includes("## PARTE E") && !g.includes("## PARTE B") && !g.includes("D1. MELHORAR"));
+  assert.ok(!g.includes("porta do seu hotel"), "sem o exemplo 1");
+});
+
+test("15/12 · o «Melhorar» não copia pormenores dos exemplos da Parte E (o caso do Rossio)", () => {
+  const ex = G15.exemplosCertos();
+  assert.equal(ex.length, 6, "5 «Certo» + o «certo» do Errado 7");
+  const nota = "hotel perto do rossio, vem a um casamento";
+  const copia = "Do aeroporto à porta do seu hotel, junto ao Rossio: o transporte fica tratado para que o dia do casamento comece sem preocupações.";
+  const semViagem = verificarTextoIA(nota, copia, { lingua: "PT", factos: F, exemplos: ex });
+  assert.ok(semViagem.motivos.includes("copia_exemplo"));
+  assert.deepEqual(V15.copiadoDosExemplos(nota, copia, ex, F), ["aerop", "porta", "preoc"], "o «aeroporto» sem De/Para é inventado");
+  const comViagem = { lingua: "PT", factos: F, exemplos: ex, viagem: "origem: Aeroporto de Lisboa; destino: Hotel perto do Rossio; recolha: amanhã, terça-feira, 15/12, 10:00" };
+  assert.deepEqual(V15.copiadoDosExemplos(nota, copia, ex, [comViagem.viagem, ...F]), ["porta", "preoc"]);
+  assert.deepEqual(verificarTextoIA(nota, "O transporte para o casamento, até ao hotel junto ao Rossio, fica tratado desde já, com o preço fechado.", comViagem).motivos, [], "o estilo passa; o conteúdo é o da nota");
+});
+
+test("15/12 · tradução de volta: sinónimos comuns não contam como pormenores novos", () => {
+  for (const [p, v] of [
+    ["Chegar de madrugada com duas crianças e muitas malas é cansativo.", "Chegar de madrugada com duas crianças e muitos sacos é cansativo."],
+    ["o caminho desde o aeroporto fica tratado", "o trajeto a partir do aeroporto está resolvido"],
+    ["hotel perto do rossio, vem a um casamento", "hotel perto do Rossio, vindo para um casamento"],
+  ]) assert.deepEqual(V15.diferencasDaVolta(p, v), { acrescentou: [], perdeu: [] }, v);
 });

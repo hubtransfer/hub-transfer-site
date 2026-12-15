@@ -106,15 +106,17 @@ export function comDesconto(tabela: number, pct: number): number {
 /** PURA: «19,80» a partir de 19.8 (para o campo do preço do formulário da venda). */
 export const precoCampo = (n: number) => n.toFixed(2).replace(".", ",").replace(/,00$/, "");
 
-const DIAS_PT = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
-/** PURA: «amanhã, 15/12» / «hoje, 14/12» / «sábado, 19/12» (o dia da recolha, para a IA e para o resumo). */
+const DIAS_PT = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+/** PURA: «amanhã, terça-feira, 15/12» / «hoje, segunda-feira, 14/12» / «sábado, 19/12» (o dia da recolha, para a IA e
+ *  para o resumo). 15/12: o dia da semana vai sempre — o vigia só deixa passar os dias que batem com estes DADOS. */
 export function diaTexto(data: string, hoje: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(data);
   if (!m) return "";
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   const h = /^(\d{4})-(\d{2})-(\d{2})$/.exec(hoje);
   const dias = h ? Math.round((d.getTime() - Date.UTC(+h[1], +h[2] - 1, +h[3])) / 864e5) : NaN;
-  const nome = dias === 0 ? "hoje" : dias === 1 ? "amanhã" : DIAS_PT[d.getUTCDay()];
+  const semana = DIAS_PT[d.getUTCDay()];
+  const nome = dias === 0 ? `hoje, ${semana}` : dias === 1 ? `amanhã, ${semana}` : semana;
   return `${nome}, ${m[3]}/${m[2]}`;
 }
 

@@ -30,6 +30,9 @@ export interface OpcoesVigia {
   viagem?: string;
   /** tradução: a tradução de volta para português, comparada com a entrada (o texto aprovado) */
   deVolta?: string;
+  /** 15/12: as frases «Certo» da Parte E. No «Melhorar», um pormenor que só os exemplos têm (e não a nota, a viagem nem os
+   *  factos) é cópia do exemplo: «os exemplos mostram o estilo, não o conteúdo» (A12) */
+  exemplos?: readonly string[];
 }
 
 /** minúsculas e sem acentos, para comparar palavras nas 5 línguas */
@@ -139,6 +142,75 @@ const PORMENORES: { id: string; re: RegExp }[] = [
   { id: "evento", re: /\bevento|\bconcerto|\bespetaculo|\bcerimonia/ },
 ];
 
+// 15/12 (Junior, visto no site a sério): a IA escreveu «hoje» sem a nota nem os DADOS o dizerem. «Hoje», «amanhã» e os
+// dias da semana só passam se estiverem na nota ou baterem com a data da viagem nos DADOS. Sozinhas, «segunda»… «sexta»
+// podem não ser dias («a segunda vez», «Quinta da Regaleira»): só contam com «-feira» ou depois de «na», «esta», «próxima»…
+const DIAS_RE: { id: string; re: RegExp }[] = [
+  { id: "hoje", re: /\bhoje\b|\btoday\b|\bhoy\b|\baujourd'?hui\b|\boggi\b|\besta (noite|tarde|manha)\b|\btonight\b/ },
+  { id: "amanha", re: /\bamanha\b|\btomorrow\b|\bdemain\b|\bdomani\b|(?<!(por|de) la )\bmanana\b/ },
+  { id: "ontem", re: /\bontem\b|\byesterday\b|\bayer\b|\bhier\b|\bieri\b/ },
+  ...(["segunda", "terca", "quarta", "quinta", "sexta"].map((d, i) => ({
+    id: d,
+    re: new RegExp(`\\b${d}(-| )feira\\b|\\b(na|nesta|esta|proxima|ate|de|para|cada) ${d}\\b|\\b${["monday", "tuesday", "wednesday", "thursday", "friday"][i]}\\b|\\b${["lunes", "martes", "miercoles", "jueves", "viernes"][i]}\\b|\\b${["lundi", "mardi", "mercredi", "jeudi", "vendredi"][i]}\\b|\\b${["lunedi", "martedi", "mercoledi", "giovedi", "venerdi"][i]}\\b`),
+  }))),
+  { id: "sabado", re: /\bsabados?\b|\bsaturday\b|\bsamedi\b/ },
+  { id: "domingo", re: /\bdomingos?\b|\bsunday\b|\bdimanche\b|\bdomenica\b/ },
+  { id: "fim_de_semana", re: /\bfim de semana\b|\bweekend\b|\bfin de semana\b|\bfine settimana\b/ },
+];
+/** os dias (ids) escritos no texto: hoje, amanha, segunda…domingo */
+export function diasEm(t: string): Set<string> {
+  const n = normal(t);
+  return new Set(DIAS_RE.filter((d) => d.re.test(n)).map((d) => d.id));
+}
+
+// 15/12 (Junior): a tradução não pode trazer frases nem pormenores que o português não tem («porta do hotel», «sem
+// preocupações»), nem perder os que tem. Compara-se a tradução de volta com o texto português, palavra de conteúdo a palavra
+// de conteúdo (pela raiz: as 5 primeiras letras), com os sinónimos que a tradução de volta costuma trocar.
+const VAZIAS_PT = new Set(("para pelo pela pelos pelas como mais muito muita muitos muitas este esta estes estas esse essa isso isto aquele aquela aqui ali onde quando porque porque " +
+  "seus suas teus tuas voce voces vosso vossa nosso nossa nossos nossas consigo connosco convosco estar esta estao estava ficar fica ficam ficara fique vamos vai vao vem vir venha " +
+  "sera seria tem tera temos todo toda todos todas tudo cada entre apos desde sobre assim entao tambem ainda logo bem mesmo mesma depois antes durante dentro fora " +
+  "que qual quais quem cujo sem com uma umas uns pode podem poder possa deve devem fazer faz feito feita haver havera houver dar dado dada " +
+  "vindo vinda vindos vindas cedo lado parte agora partir").split(/\s+/));
+const SINONIMOS: string[][] = [
+  ["tratad", "resolv", "arranj", "organi", "pront", "prepar", "assegu", "garant", "cuidad", "orden"],
+  ["fecha", "fixo", "fixa", "fixad", "defin", "acord", "combin"],
+  ["perto", "junto", "proxi", "ao pe", "vizin"],
+  ["diret", "direc", "direi", "diret"],
+  ["trans", "trajet", "viage", "desloc", "trasl", "camin", "percu"],
+  ["comec", "inici", "arran"],
+  ["chega", "aterr"],
+  ["crian", "filho", "miud"],
+  ["bagag", "malas", "sacos"],
+  ["cansa", "esgot", "exaus"],
+  ["inteir", "todo"],
+  ["palac", "palaci"],
+];
+const raiz = (p: string) => p.slice(0, 5);
+function raizesDeConteudo(t: string): Set<string> {
+  const out = new Set<string>();
+  for (const p of normal(porExtenso(t)).match(/[a-z]+/g) || []) {
+    if (p.length < 4 || VAZIAS_PT.has(p)) continue;
+    const r = raiz(p);
+    const g = SINONIMOS.find((grupo) => grupo.some((x) => r.startsWith(x) || x.startsWith(r)));
+    out.add(g ? `~${g[0]}` : r);
+  }
+  return out;
+}
+// o estilo que o guia pede (Partes B e C) não é pormenor de nenhum exemplo
+const ESTILO = new Set(["~trans", "~tratad", "~fecha", "preco", "~comec", "recol", "~chega", "parti", "motor", "carro", "desde"]);
+/** os pormenores (raízes) que a saída foi buscar aos exemplos e que não estão na entrada, na viagem nem nos factos */
+export function copiadoDosExemplos(entrada: string, saida: string, exemplos: readonly string[], outros: readonly string[] = []): string[] {
+  const dosExemplos = new Set(exemplos.flatMap((x) => [...raizesDeConteudo(x)]));
+  const permitidos = new Set([entrada, ...outros].flatMap((x) => [...raizesDeConteudo(x)]));
+  return [...raizesDeConteudo(saida)].filter((r) => dosExemplos.has(r) && !permitidos.has(r) && !ESTILO.has(r));
+}
+
+/** o que a tradução de volta acrescentou e o que perdeu em relação ao português (raízes de conteúdo) */
+export function diferencasDaVolta(pt: string, volta: string): { acrescentou: string[]; perdeu: string[] } {
+  const a = raizesDeConteudo(pt), b = raizesDeConteudo(volta);
+  return { acrescentou: [...b].filter((x) => !a.has(x)), perdeu: [...a].filter((x) => !b.has(x)) };
+}
+
 /** frases: separadas por . ! ? … seguidos de espaço ou fim (ignora números como 23.59) */
 export function contarFrases(s: string): number {
   return s.split(/(?<=[.!?…])\s+|(?<=[.!?…])$/).map((x) => x.trim()).filter((x) => /[\p{L}\d]/u.test(x)).length;
@@ -197,6 +269,9 @@ export function verificarTextoIA(entrada: string, saida: string, o: OpcoesVigia)
   if (o.lingua === "PT" && o.deVolta === undefined) {
     const horasNota = new Set([...horasEm(e), ...(o.extras || []).flatMap((x) => [...horasEm(x)])]);
     if ([...horasEm(s)].some((h) => !horasNota.has(h))) motivos.push("hora_nova");
+    if (o.exemplos?.length && copiadoDosExemplos(e, s, o.exemplos, [o.viagem || "", ...(o.factos || [])]).length) motivos.push("copia_exemplo");
+    const diasPermitidos = new Set([...diasEm(e), ...diasEm(o.viagem || "")]);
+    if ([...diasEm(s)].some((d) => !diasPermitidos.has(d))) motivos.push("dia_novo");
     const ne = porExtenso(e);
     const temVoo = /\b[a-z]{2}\s?\d{2,4}\b/.test(ne) || /\bvoo|\baterr|\bdescolag/.test(ne);
     for (const p of PORMENORES) {
@@ -242,6 +317,11 @@ export function verificarTextoIA(entrada: string, saida: string, o: OpcoesVigia)
       const perdeu = [...pe].some((x) => !palavrasDe(v).has(x)), ganhou = [...pv].some((x) => !palavrasDe(e).has(x));
       if (perdeu) motivos.push("volta:perdeu_lugar");
       if (ganhou) motivos.push("volta:ganhou_lugar");
+      // 15/12: os dias e o conteúdo têm de bater (nada acrescentado, nada perdido)
+      if (!igual(diasEm(e), diasEm(v))) motivos.push("volta:dias");
+      const dif = diferencasDaVolta(e, v);
+      if (dif.acrescentou.length) motivos.push("volta:acrescentou");
+      if (dif.perdeu.length) motivos.push("volta:perdeu");
     }
   }
   return { ok: motivos.length === 0, motivos: [...new Set(motivos)] };

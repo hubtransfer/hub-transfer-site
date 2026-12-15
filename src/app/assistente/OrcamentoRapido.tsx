@@ -44,6 +44,10 @@ export interface NotaRapida {
   L: Lingua;
   /** a tradução conferida ("" = sem tradução) */
   traducao: string;
+  /** 15/12: o texto português EXACTO que foi traduzido — a tradução só vale enquanto `pt` for igual a este */
+  de: string;
+  /** a tradução de volta para português (o que o cliente vai ler, para a assistente confirmar o sentido) */
+  volta: string;
   /** "" nada pedido · a-traduzir · ok · falhou (a tradução não passou: a nota não vai) · sem (ela escolheu enviar sem a nota) */
   estado: "" | "a-traduzir" | "ok" | "falhou" | "sem";
 }
@@ -53,13 +57,15 @@ export function notaParaLink(n: NotaRapida): { nota: string; notaCliente: string
   const pt = n.pt.trim();
   if (!pt || avisosDaNota(pt).length) return { nota: "", notaCliente: "" };
   if (n.L === "PT") return { nota: pt, notaCliente: "" };
-  return n.estado === "ok" && n.traducao ? { nota: pt, notaCliente: n.traducao } : { nota: "", notaCliente: "" };
+  return n.estado === "ok" && n.traducao && n.de.trim() === pt ? { nota: pt, notaCliente: n.traducao } : { nota: "", notaCliente: "" };
 }
 
 interface RespostaIA extends RespostaBase {
   texto: string;
   daIA: boolean;
   sugestao: string;
+  /** a tradução de volta (só na tradução que passou) */
+  deVolta?: string;
   avisos: string[];
   aviso?: string;
 }
@@ -160,8 +166,10 @@ export function OrcamentoRapido({
       setIaMsg("O «Melhorar» e a tradução ainda não estão ligados.");
     } else setIaMsg("A IA não respondeu: fica a sua nota.");
   };
+  // 15/12 (Junior): sem o «De» e o «Para» escolhidos, a IA inventava a rota («Do aeroporto») e o dia («hoje»)
+  const rotaEscolhida = !!(f.origem?.texto?.trim() && f.destino?.texto?.trim());
   const melhorar = async () => {
-    if (!notaOk || aMelhorar) return;
+    if (!notaOk || aMelhorar || !rotaEscolhida) return;
     setAMelhorar(true);
     setIaMsg("");
     setSugestao("");
@@ -180,15 +188,17 @@ export function OrcamentoRapido({
   const pedidoTraducao = useRef(0);
   const traduzir = async () => {
     const n = ++pedidoTraducao.current;
-    setNota((x) => ({ ...x, traducao: "", estado: "a-traduzir" }));
+    // 15/12: a tradução é SEMPRE do texto que está no ecrã agora; se ele mudar entretanto, a resposta não serve
+    const texto = nota.pt, L = nota.L;
+    const aindaIgual = (x: NotaRapida) => n === pedidoTraducao.current && x.pt === texto && x.L === L;
+    setNota((x) => ({ ...x, traducao: "", de: "", volta: "", estado: "a-traduzir" }));
     try {
-      const r = await pedir<RespostaIA>({ action: "vendaTraduzir", nota: nota.pt, lingua: nota.L });
-      if (n !== pedidoTraducao.current) return;
-      setNota((x) => ({ ...x, traducao: r.texto || "", estado: r.texto ? "ok" : "falhou" }));
+      const r = await pedir<RespostaIA>({ action: "vendaTraduzir", nota: texto, lingua: L });
+      setNota((x) => (aindaIgual(x) ? { ...x, traducao: r.texto || "", de: r.texto ? texto : "", volta: r.texto ? r.deVolta || "" : "", estado: r.texto ? "ok" : "falhou" } : x));
     } catch (e) {
       if (n !== pedidoTraducao.current) return;
       falhaIA(e);
-      setNota((x) => ({ ...x, traducao: "", estado: "falhou" }));
+      setNota((x) => (aindaIgual(x) ? { ...x, traducao: "", de: "", volta: "", estado: "falhou" } : x));
     }
   };
   const traduzirRef = useRef(traduzir);
@@ -376,7 +386,7 @@ export function OrcamentoRapido({
           onChange={(e) => {
             setSugestao("");
             setIaMsg("");
-            setNota((x) => ({ ...x, pt: e.target.value, traducao: "", estado: x.estado === "sem" ? "sem" : "" }));
+            setNota((x) => ({ ...x, pt: e.target.value, traducao: "", de: "", volta: "", estado: x.estado === "sem" ? "sem" : "" }));
           }}
           className={`${CAMPO} py-2 leading-snug ${avisos.length ? "border-2 border-[var(--erro)]" : ""}`}
         />
@@ -401,9 +411,9 @@ export function OrcamentoRapido({
           )
         )}
         {notaOk && !iaDesligada && (
-          <button type="button" data-testid="rapido-melhorar" disabled={aMelhorar} onClick={melhorar} className={`${BOTAO_LINHA} h-11 border-[var(--ouro)]/50 text-[var(--ouro)]`}>
+          <button type="button" data-testid="rapido-melhorar" disabled={aMelhorar || !rotaEscolhida} onClick={melhorar} className={`${BOTAO_LINHA} h-11 ${rotaEscolhida ? "border-[var(--ouro)]/50 text-[var(--ouro)]" : "text-[var(--fraco)]"}`}>
             <Sparkles aria-hidden className="size-4" />
-            {aMelhorar ? "A melhorar…" : "Melhorar"}
+            {!rotaEscolhida ? "Escolha primeiro o De e o Para" : aMelhorar ? "A melhorar…" : "Melhorar"}
           </button>
         )}
         {iaMsg && (
@@ -423,7 +433,7 @@ export function OrcamentoRapido({
                 type="button"
                 data-testid="rapido-usar"
                 onClick={() => {
-                  setNota((x) => ({ ...x, pt: sugestao, traducao: "", estado: x.estado === "sem" ? "sem" : "" }));
+                  setNota((x) => ({ ...x, pt: sugestao, traducao: "", de: "", volta: "", estado: x.estado === "sem" ? "sem" : "" }));
                   setSugestao("");
                 }}
                 className={`${BOTAO_LINHA} h-11 ${ESCOLHA(true)}`}
@@ -443,7 +453,7 @@ export function OrcamentoRapido({
         <legend className="mb-2 text-sm font-semibold">Língua do cliente</legend>
         <div className="grid grid-cols-5 gap-1.5">
           {LINGUAS.map((x) => (
-            <button key={x} type="button" data-testid={`rapido-lingua-${x}`} aria-pressed={nota.L === x} onClick={() => setNota((n) => ({ ...n, L: x, traducao: "", estado: "" }))} className={`${BOTAO_LINHA} h-10 px-0 text-sm ${ESCOLHA(nota.L === x)}`}>
+            <button key={x} type="button" data-testid={`rapido-lingua-${x}`} aria-pressed={nota.L === x} onClick={() => setNota((n) => ({ ...n, L: x, traducao: "", de: "", volta: "", estado: "" }))} className={`${BOTAO_LINHA} h-10 px-0 text-sm ${ESCOLHA(nota.L === x)}`}>
               {x}
             </button>
           ))}
@@ -453,13 +463,19 @@ export function OrcamentoRapido({
             A traduzir para {LINGUA_NOME[nota.L]}…
           </p>
         )}
-        {notaOk && nota.L !== "PT" && nota.estado === "ok" && (
+        {notaOk && nota.L !== "PT" && nota.estado === "ok" && nota.de === nota.pt && (
           <div data-testid="rapido-traducao" className="rounded-lg border border-[var(--linha)] bg-white/[0.03] p-3 text-[15px] leading-snug">
             <p className="mb-1 flex items-center gap-1.5 text-xs text-[var(--fraco)]">
               <Globe aria-hidden className="size-3.5" />
               Na página do cliente, em {LINGUA_NOME[nota.L]}:
             </p>
             <span lang={nota.L.toLowerCase()}>{nota.traducao}</span>
+            {nota.volta && (
+              <div data-testid="rapido-volta" className="mt-2 border-t border-[var(--linha)] pt-2">
+                <p className="text-xs text-[var(--fraco)]">O cliente vai ler isto (em português):</p>
+                <p lang="pt" className="mt-0.5 text-[15px] leading-snug">{nota.volta}</p>
+              </div>
+            )}
             <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[#7ee2a0]">
               <CheckCircle2 aria-hidden className="size-4" />
               Tradução verificada

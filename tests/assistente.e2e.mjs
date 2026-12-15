@@ -986,7 +986,7 @@ for (const ecra of ECRAS) {
       const resp = p.action === "vendaMelhorar" ? ia.melhorar : p.action === "vendaTraduzir" ? ia.traduzir : p.action === "crmLinkCriar" ? ia.link : p.action === "crmLinkPago" ? { ok: true, pago: false, estado: "open" } : undefined;
       if (resp === undefined) return route.continue();
       ia.pedidos.push(p);
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(typeof resp === "function" ? resp(p) : resp) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(typeof resp === "function" ? await resp(p) : resp) });
     });
     const ultimoIA = (a) => [...ia.pedidos].reverse().find((x) => x.action === a);
     try {
@@ -1005,6 +1005,17 @@ for (const ecra of ECRAS) {
       await page.getByTestId("resultado-COMPROU").click();
       await page.getByTestId("fechar-venda-abrir").click();
       await v().getByTestId("rapido").waitFor();
+
+      await t.test("15/12: sem o De e o Para, o «Melhorar» fica parado («Escolha primeiro o De e o Para»)", async () => {
+        await v().getByTestId("rapido-nota").fill("hotel perto do rossio, vem a um casamento");
+        await v().getByTestId("rapido-nota-ok").waitFor();
+        const b = v().getByTestId("rapido-melhorar");
+        assert.ok(await b.isDisabled());
+        assert.equal((await b.innerText()).trim(), "Escolha primeiro o De e o Para");
+        await b.click({ force: true });
+        assert.equal(ia.pedidos.filter((p) => p.action === "vendaMelhorar").length, 0, "nada vai à IA");
+        await v().getByTestId("rapido-nota").fill("");
+      });
 
       await t.test("De / Para: o Google sempre à vista, botões com os preços da tabela (Sedan); hora de 5 em 5 min", async () => {
         assert.equal(await v().getByTestId("venda-modo-rapido").getAttribute("aria-pressed"), "true", "começa no Rápido");
@@ -1045,7 +1056,8 @@ for (const ecra of ECRAS) {
         const SUG = "Do aeroporto à porta do seu hotel, junto ao Rossio: o transporte fica tratado para que o dia do casamento comece sem preocupações.";
         const EN = "From the airport to the door of your hotel, near Rossio: your transport is taken care of so that your wedding day starts without worries.";
         ia.melhorar = { ok: true, texto: SUG, daIA: true, sugestao: SUG, motivos: [], avisos: [], ms: 600 };
-        ia.traduzir = { ok: true, texto: EN, daIA: true, sugestao: EN, motivos: [], avisos: [], ms: 1100 };
+        const VOLTA = "Do aeroporto à porta do seu hotel, junto ao Rossio: o seu transporte está tratado para que o dia do casamento comece sem preocupações.";
+        ia.traduzir = { ok: true, texto: EN, daIA: true, sugestao: EN, deVolta: VOLTA, motivos: [], avisos: [], ms: 1100 };
         await v().getByTestId("rapido-nota").fill("hotel bonito perto do rossio, vai a um casamento");
         await v().getByTestId("rapido-nota-ok").waitFor();
         assert.equal(await v().getByTestId("rapido-lingua-PT").getAttribute("aria-pressed"), "true", "a Marta é PT");
@@ -1063,6 +1075,11 @@ for (const ecra of ECRAS) {
         assert.match(await v().getByTestId("rapido-traducao").innerText(), /your wedding day/);
         assert.match(await v().getByTestId("rapido-traducao").innerText(), /Tradução verificada/);
         assert.equal(ultimoIA("vendaTraduzir").lingua, "EN");
+        assert.equal(ultimoIA("vendaTraduzir").nota, SUG, "traduz o texto que está no ecrã (a sugestão que ela usou)");
+        // 15/12: a tradução de volta à vista, para ela confirmar o sentido
+        const volta = v().getByTestId("rapido-volta");
+        assert.match(await volta.innerText(), /O cliente vai ler isto \(em português\):/);
+        assert.match(await volta.innerText(), /comece sem preocupações/);
         assert.match(await v().getByTestId("rapido-gerar").innerText(), /^Gerar o link/);
         await foto("3-nota-traducao");
       });
@@ -1076,6 +1093,28 @@ for (const ecra of ECRAS) {
         await foto("4-sem-traducao");
         ia.traduzir = { ok: true, texto: "From the airport to your hotel, your transport is taken care of.", daIA: true, sugestao: "x", motivos: [], avisos: [], ms: 900 };
         await v().getByTestId("rapido-lingua-EN").click();
+        await v().getByTestId("rapido-traducao").waitFor({ timeout: 5000 });
+      });
+
+      await t.test("15/12: o texto muda enquanto a tradução vem a caminho → a tradução velha não aparece; refaz-se a do texto novo", async () => {
+        const A = "hotel perto do rossio, vem a um casamento", B = "O transporte do aeroporto ao hotel junto ao Rossio fica tratado.";
+        ia.traduzir = async (p) => {
+          if (p.nota === A) {
+            await new Promise((r) => setTimeout(r, 700));
+            return { ok: true, texto: "OLD translation of the first note", daIA: true, sugestao: "x", deVolta: "velha", motivos: [], avisos: [], ms: 700 };
+          }
+          return { ok: true, texto: "From the airport to your hotel, your transport is taken care of.", daIA: true, sugestao: "x", deVolta: "Do aeroporto ao seu hotel, o seu transporte está tratado.", motivos: [], avisos: [], ms: 300 };
+        };
+        await v().getByTestId("rapido-nota").fill(A);
+        await v().getByTestId("rapido-a-traduzir").waitFor({ timeout: 5000 });
+        await v().getByTestId("rapido-nota").fill(B);
+        // a resposta de A chega antes de o pedido de B sair: não pode aparecer
+        await page.waitForTimeout(900);
+        assert.ok(!/OLD translation/.test(await v().innerText()), "a tradução de A não aparece com o texto B");
+        await page.waitForFunction(() => /your transport is taken care of/.test(document.querySelector('[data-testid="rapido-traducao"]')?.textContent || ""), null, { timeout: 5000 });
+        assert.equal(ultimoIA("vendaTraduzir").nota, B);
+        // volta ao texto do teste seguinte (a sugestão), com a tradução dele
+        await v().getByTestId("rapido-nota").fill("Do aeroporto à porta do seu hotel, junto ao Rossio: o transporte fica tratado para que o dia do casamento comece sem preocupações.");
         await v().getByTestId("rapido-traducao").waitFor({ timeout: 5000 });
       });
 

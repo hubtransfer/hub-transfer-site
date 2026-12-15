@@ -1,4 +1,4 @@
-# Guia de venda da IA — versão 2 (2.3, 14/12/2026)
+# Guia de venda da IA — versão 2 (2.4, 15/12/2026)
 
 Substitui a versão 1, que nunca chegou ao código. A parte do Hormozi vem agora dos vídeos e entrevistas que o Junior juntou, com o princípio de origem em cada regra ([Hxx]); a do Ladeira mantém-se ([Pxxx]).
 
@@ -17,6 +17,7 @@ Substitui a versão 1, que nunca chegou ao código. A parte do Hormozi vem agora
 - Guia 2.2: regras A10 (nada sobre carro, grupo, malas ou cadeirinhas além dos DADOS da viagem) e A11 (escrever PARA o cliente, sem o que a assistente observou sobre a pessoa), e o Errado 7.
 - A viagem verdadeira vai à IA como DADO (origem, destino, data e hora, pessoas, categoria do carro, língua do cliente) — sem nome, telefone nem preço. Temperatura 0.
 - Guia 2.3: regra A12 (nada de motivos, voos, marcações, horários ou pormenores fora da nota e dos DADOS; a hora dos DADOS é a da recolha; os exemplos mostram o estilo, não o conteúdo). No vigia: uma hora no texto só passa se estiver na nota (hora_nova); voo, consulta, jogo, «marcado», reunião, evento só passam se a nota os tiver (pormenor:…).
+- Guia 2.4 (15/12): no exemplo «Certo» 4 sai o «hoje» («…fica tratado, com o preço fechado.»). No vigia (15/12): «hoje», «amanhã» e dias da semana só passam se estiverem na nota ou baterem com a data da viagem (dia_novo); o «Melhorar» não copia pormenores dos exemplos (copia_exemplo); a tradução não recebe as Partes B e E e a tradução de volta não pode acrescentar nem perder pormenores (volta:acrescentou, volta:perdeu, volta:dias).
 - MPV: no máximo 4 passageiros e 4 malas; mais do que isso vai ao HUB Preços.
 - O vigia lê as abreviaturas da assistente (av = avenida, r = rua, pç = praça…).
 - Regras acrescentadas ao vigia e aceites: nomes ou lugares inventados; espera e «incluído» (vistos no ensaio).
@@ -27,7 +28,7 @@ Substitui a versão 1, que nunca chegou ao código. A parte do Hormozi vem agora
 
 ---
 
-===== GUIA_VENDA — versão 2.3 (14/12/2026) =====
+===== GUIA_VENDA — versão 2.4 (15/12/2026) =====
 
 ## PARTE A — Regras que nunca se quebram (HUB)
 
@@ -102,7 +103,7 @@ Certo 3 — entrada: «cliente quer ir a sintra ver os palacios»
 (conduzir em vez de prometer; contraste)
 
 Certo 4 — entrada: «vem em trabalho, tem reuniao logo de manha no parque das naçoes»
-→ «Com reunião logo de manhã no Parque das Nações, o caminho desde o aeroporto fica tratado hoje, com o preço fechado.»
+→ «Com reunião logo de manhã no Parque das Nações, o caminho desde o aeroporto fica tratado, com o preço fechado.»
 (tempo e certeza; facto da Parte C)
 
 Certo 5 — entrada: «casal em lua de mel»

@@ -75,9 +75,10 @@ export interface DepIA {
 }
 
 /** O que o ecrã recebe (o Resultado sem o uso nem o modelo; o texto é sempre seguro de mostrar). */
-export type RespostaIA = { ok: true; texto: string; daIA: boolean; sugestao: string; motivos: string[]; avisos: string[]; aviso?: string; ms: number } | { ok: false; motivo: string };
+/** `deVolta` (só na tradução que passou): a tradução de volta para português, que a assistente vê por baixo da tradução */
+export type RespostaIA = { ok: true; texto: string; daIA: boolean; sugestao: string; deVolta?: string; motivos: string[]; avisos: string[]; aviso?: string; ms: number } | { ok: false; motivo: string };
 
-const paraEcra = (r: Resultado, avisos: string[]): RespostaIA => ({ ok: true, texto: r.texto, daIA: r.daIA, sugestao: r.daIA ? r.sugestao : "", motivos: r.motivos, avisos, aviso: r.aviso, ms: r.ms });
+const paraEcra = (r: Resultado, avisos: string[]): RespostaIA => ({ ok: true, texto: r.texto, daIA: r.daIA, sugestao: r.daIA ? r.sugestao : "", ...(r.daIA && r.deVolta ? { deVolta: r.deVolta } : {}), motivos: r.motivos, avisos, aviso: r.aviso, ms: r.ms });
 
 export async function acaoIA(corpo: Record<string, unknown>, d: DepIA): Promise<RespostaIA> {
   if (!d.segredo || !d.chave) return { ok: false, motivo: "ia_desligada" };
