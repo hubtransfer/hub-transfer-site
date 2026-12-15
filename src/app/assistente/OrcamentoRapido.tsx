@@ -11,6 +11,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Globe, Sparkles } from "lucide-react";
 import { CrmErro, ehSessaoRecusada, type RespostaBase } from "@/lib/crm/crm";
 import { procurarSitio } from "@/lib/reserva/google";
+import { useGoogleMaps } from "@/hooks/useGoogleMaps";
+import type { Preenchido } from "@/lib/crm/orcamentoCliente";
 import { descontoPct, eur, lerEuros, sentidoDe, type FormVenda, type LugarVenda, type RespostaCotar, type RespostaServicos } from "@/lib/crm/venda";
 import {
   DESCONTOS,
@@ -70,7 +72,7 @@ interface RespostaIA extends RespostaBase {
   aviso?: string;
 }
 
-const AEROPORTO = "Aeroporto de Lisboa";
+export const AEROPORTO = "Aeroporto de Lisboa";
 
 /** Um botão de lugar (Aeroporto ou zona): o texto já, e logo a seguir o lugar do Google (com o concelho, para o servidor dar o preço). */
 function usarAtalho(z: Zona | "AERO", fim: (l: LugarVenda, aero: boolean) => void) {
@@ -95,6 +97,7 @@ export function OrcamentoRapido({
   ocupado,
   falta,
   erro,
+  preencher,
 }: {
   f: FormVenda;
   muda: (o: Partial<FormVenda>) => void;
@@ -109,6 +112,8 @@ export function OrcamentoRapido({
   ocupado: boolean;
   falta: string[];
   erro: string;
+  /** 15/12: o cliente da fila — o que veio preenchido (o ecrã troca o texto pelo lugar do Google, para o preço) */
+  preencher?: Preenchido | null;
 }) {
   // as versões dos campos do Google: um botão de atalho escreve no campo (o campo guarda o texto por dentro)
   const [verO, setVerO] = useState(0);
@@ -127,6 +132,35 @@ export function OrcamentoRapido({
     });
   };
   const outroDestino = useRef<HTMLDivElement>(null);
+
+  // 15/12: o orçamento de um cliente da fila abre com o «De» (o hotel onde o deixámos) e o «Para» (o Aeroporto) em texto; com o
+  // Google pronto, troca-se cada um pelo lugar do Google (o preço das zonas precisa dele) — só se a assistente ainda não lhe mexeu.
+  const google = useGoogleMaps();
+  const fAgora = useRef(f);
+  useEffect(() => {
+    fAgora.current = f;
+  });
+  const jaPreenchido = useRef(false);
+  useEffect(() => {
+    if (!preencher || !google || jaPreenchido.current) return;
+    jaPreenchido.current = true;
+    const soTexto = (l: LugarVenda | null) => !!l && !("placeId" in l && l.placeId);
+    const de = preencher.deTexto;
+    if (de && soTexto(fAgora.current.origem) && fAgora.current.origem?.texto === de)
+      void procurarSitio(de, de).then((e) => {
+        if (e && fAgora.current.origem?.texto === de && soTexto(fAgora.current.origem)) {
+          muda({ origem: e.lugar, origemAero: e.aeroporto });
+          setVerO((n) => n + 1);
+        }
+      });
+    if (preencher.paraAeroporto && fAgora.current.destinoAero && soTexto(fAgora.current.destino))
+      void procurarSitio("Aeroporto Humberto Delgado Lisboa", AEROPORTO).then((e) => {
+        if (e && fAgora.current.destinoAero && soTexto(fAgora.current.destino)) {
+          muda({ destino: e.lugar, destinoAero: true });
+          setVerD((n) => n + 1);
+        }
+      });
+  }, [preencher, google, muda]);
 
   // ── o carro e o preço ──
   const categoria = categoriaPara(f.pessoas, f.malasGrandes);

@@ -48,6 +48,12 @@ export interface Cartao {
   /** 28/11: o «Ligar agora» (LIGAR_AGORA). 08/12: reservaChat = o preço pedido no chat / a /reserva do link do chat (o guião da chamada),
    *  com o destino e as pessoas que o cliente disse e o pedido W-… se já enviou a /reserva. */
   ligarAgora?: { em: string; motivo: string; esperaMin: number | null; reservaChat?: boolean; destino?: string; pessoas?: number; pedido?: string };
+  /** 28/11 (E25): «por marcar» (chegou e não tem a ida ao aeroporto) | «marcado» */
+  regressoAeroporto?: string;
+  /** 15/12 (pedido _pedidos/2026-12-15-orcamento-cliente-da-fila.md): a chegada mais recente — onde o deixámos e quantos eram */
+  chegada?: { em?: string; destino?: string; pessoas?: number | string } | null;
+  /** 15/12 (mesmo pedido): as viagens futuras já marcadas (no máximo 3) */
+  reservadas?: { tipo?: string; em?: string; de?: string; para?: string }[] | null;
 }
 
 export interface Evento {
