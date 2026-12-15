@@ -1,5 +1,5 @@
 import { precoTxt, type Lingua, type PaginaOrcamento as Pagina } from "@/lib/crm/linkSite";
-import { TEXTOS_ORCAMENTO, dataHoraTxt, pontosDaPagina } from "@/lib/venda/textosOrcamento";
+import { TEXTOS_ORCAMENTO, dataHoraTxt, lugarNaLingua, pontosDaPagina } from "@/lib/venda/textosOrcamento";
 
 /* 15/12 — a PÁGINA DO ORÇAMENTO (/p/XXXXXX), com os textos definitivos do Junior. Ordem: título e subtítulo → rota, dia e hora,
    passageiros → nota da consultora (se houver) → os 3 pontos → preço → o ÚNICO botão → rodapé. Sem a viatura.
@@ -24,14 +24,14 @@ export default function PaginaOrcamento({ url, L, p, classe }: { url: string; L:
               <span className="or-pt" aria-hidden />
               <div>
                 <dt>{t.de}</dt>
-                <dd>{p.origem}</dd>
+                <dd>{lugarNaLingua(L, p.origem)}</dd>
               </div>
               <span className="or-ln" aria-hidden />
               <span />
               <span className="or-pt or-pt--f" aria-hidden />
               <div>
                 <dt>{t.para}</dt>
-                <dd>{p.destino}</dd>
+                <dd>{lugarNaLingua(L, p.destino)}</dd>
               </div>
             </dl>
           ) : (

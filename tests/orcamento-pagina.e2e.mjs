@@ -59,6 +59,7 @@ for (const [nomeMotor, motor] of [["chromium", chromium], ["webkit", webkit]]) {
         assert.equal(await page.getByTestId("orcamento-subtitulo").innerText(), "Falta só confirmar. Depois disso, o transporte deixa de ser assunto.");
         const rota = await page.getByTestId("orcamento-rota").innerText();
         assert.match(rota, /DE[\s\S]*Aeroporto de Lisboa[\s\S]*PARA[\s\S]*Hotel Inventado/i);
+        assert.ok(!/Humberto|Alameda/.test(rota), "o aeroporto de Lisboa aparece só com o nome curto");
         assert.equal(await page.getByTestId("orcamento-passageiros").innerText(), "2");
         assert.match(await page.locator(".or-det").innerText(), /Passageiros/);
         assert.match(await page.getByTestId("orcamento-nota").innerText(), /^Uma nota da sua consultora/i);
@@ -104,6 +105,7 @@ for (const [nomeMotor, motor] of [["chromium", chromium], ["webkit", webkit]]) {
         assert.match(await page.getByTestId("orcamento-precos").innerText(), /Standard price[\s\S]*Your price today/i);
         assert.match(await page.getByTestId("orcamento-pagar").innerText(), /^Confirm and pay /);
         assert.match(await page.getByTestId("orcamento-pontos").innerText(), /in English\./);
+        assert.match(await page.getByTestId("orcamento-rota").innerText(), /FROM[\s\S]*Lisbon Airport[\s\S]*TO[\s\S]*Hotel Inventado, Rossio, Lisboa/i, "o aeroporto em inglês, o hotel como vem do Google");
         await foto("orcamento-EN-com-desconto");
         await page.goto(`${BASE}/p/ENSAIO?L=EN`);
         await page.getByTestId("orcamento-titulo").waitFor();
@@ -118,6 +120,7 @@ for (const [nomeMotor, motor] of [["chromium", chromium], ["webkit", webkit]]) {
         assert.match(p, /Azienda autorizzata/);
         assert.ok(!/Volo monitorato/.test(p));
         assert.equal(await page.getByTestId("orcamento-nota").count(), 0);
+        assert.match(await page.getByTestId("orcamento-rota").innerText(), /Hotel Inventado, Rossio, Lisboa[\s\S]*Aeroporto di Lisbona/i, "o aeroporto em italiano no «Para»");
       });
     } finally {
       await browser.close();

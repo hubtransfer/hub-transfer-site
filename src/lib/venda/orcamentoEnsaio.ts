@@ -14,7 +14,7 @@ export function paginaDeEnsaio(q: Record<string, string | string[] | undefined>)
   const v = (k: string) => String(Array.isArray(q[k]) ? q[k]?.[0] : q[k] ?? "");
   const L = linguaDe(v("L") || "PT");
   const desconto = v("desconto") === "1", partida = v("partida") === "1";
-  const aero = "Aeroporto de Lisboa", hotel = "Hotel Inventado, Rossio, Lisboa";
+  const aero = "Aeroporto Humberto Delgado (LIS), Alameda das Comunidades Portuguesas, Lisboa", hotel = "Hotel Inventado, Rossio, Lisboa";
   return {
     L,
     p: {

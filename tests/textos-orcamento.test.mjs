@@ -45,3 +45,10 @@ test("os 3 pontos: preço fechado · voo (só a começar no aeroporto) ou empres
   assert.ok(!T.comecaNoAeroporto("Rua do Aeroporto Velho 3".replace("Aeroporto", "Aero")));
   assert.equal(T.pontosDaPagina("FR", "Hôtel").at(2).texto, "Tout changement se règle sur WhatsApp, en français.");
 });
+
+test("o aeroporto de Lisboa na língua do cliente; os outros lugares como vêm do Google", () => {
+  const G = "Aeroporto Humberto Delgado (LIS), Alameda das Comunidades Portuguesas, Lisboa";
+  assert.deepEqual(["PT", "EN", "ES", "FR", "IT"].map((L) => T.lugarNaLingua(L, G)), ["Aeroporto de Lisboa", "Lisbon Airport", "Aeropuerto de Lisboa", "Aéroport de Lisbonne", "Aeroporto di Lisbona"]);
+  for (const s of ["Aeroporto de Lisboa", "Lisbon Airport (LIS)", "Humberto Delgado Airport", "Aeropuerto de Lisboa", "Aéroport de Lisbonne", "LIS"]) assert.equal(T.lugarNaLingua("EN", s), "Lisbon Airport", s);
+  for (const s of ["Aeroporto do Porto", "Aeroporto de Faro", "Hotel Star Inn Lisbon Airport", "Rua do Aeroporto 3, Lisboa", "Hotel Inventado, Rossio, Lisboa", ""]) assert.equal(T.lugarNaLingua("FR", s), s, s);
+});

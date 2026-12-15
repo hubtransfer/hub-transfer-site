@@ -135,6 +135,30 @@ export function comecaNoAeroporto(origem: string): boolean {
   return /\baeroporto\b|\bairport\b|\baeropuerto\b|\ba[eé]roport\b|\baeroporto\b|\bflughafen\b|\bhumberto delgado\b|\(LIS\)|^LIS\b/i.test(String(origem || ""));
 }
 
+/** O aeroporto de Lisboa na língua do cliente (decisão do Junior, 15/12). Os outros lugares ficam como vêm do Google. */
+export const AEROPORTO_LISBOA: Record<Lingua, string> = {
+  PT: "Aeroporto de Lisboa",
+  EN: "Lisbon Airport",
+  ES: "Aeropuerto de Lisboa",
+  FR: "Aéroport de Lisbonne",
+  IT: "Aeroporto di Lisbona",
+};
+
+/** PURA: o lugar É o aeroporto de Lisboa (começa pelo aeroporto e fala de Lisboa / Humberto Delgado / LIS).
+ *  «Hotel … Lisbon Airport» ou «Rua do Aeroporto» não contam: o nome tem de começar pelo aeroporto. */
+export function eAeroportoDeLisboa(lugar: string): boolean {
+  const s = String(lugar || "").trim();
+  if (/^(?:aeroporto\s+)?humberto\s+delgado\b/i.test(s)) return true;
+  if (/^LIS\b/.test(s)) return true;
+  const comeca = /^(?:aeroporto|aeropuerto|a[eé]roport|airport|flughafen|lisbon\s+airport|lisbon\s+portela\s+airport|lisbon\s+humberto\s+delgado\s+airport)\b/i.test(s);
+  return comeca && /\blisboa\b|\blisbon(?:ne)?\b|\blisbona\b|\bhumberto\s+delgado\b|\(LIS\)|\bLIS\b|\bportela\b/i.test(s);
+}
+
+/** PURA: o nome do lugar a mostrar na página. */
+export function lugarNaLingua(L: Lingua, lugar: string): string {
+  return eAeroportoDeLisboa(lugar) ? AEROPORTO_LISBOA[L] : lugar;
+}
+
 /** PURA: os 3 pontos da página, na língua do cliente: preço fechado · voo (chegada) ou empresa licenciada · na sua língua. */
 export function pontosDaPagina(L: Lingua, origem: string): Ponto[] {
   const t = TEXTOS_ORCAMENTO[L];
