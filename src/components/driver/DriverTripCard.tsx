@@ -219,6 +219,8 @@ interface DriverTripCardProps {
   ajuda?: { texto: string; tom: "normal" | "espera" | "alerta" | "feito"; onAbrir: () => void };
   isNext?: boolean;     // first non-done trip gets hero treatment
   isHistorical?: boolean; // viewing past date — don't dim completed trips
+  /** Só o gestor: o que a página dele põe por cima do «Atribuir motorista» (o histórico de trocas). Ignorado no modo motorista. */
+  extraGestor?: React.ReactNode;
 }
 
 /* ================================================================== */
@@ -236,6 +238,7 @@ export default function DriverTripCard({
   ajuda,
   isNext = false,
   isHistorical = false,
+  extraGestor,
 }: DriverTripCardProps) {
   /* ─ Tick for countdown refresh ─ */
   const [, setTick] = useState(0);
@@ -1070,6 +1073,7 @@ export default function DriverTripCard({
               )}
 
               {/* Admin-only: driver selector + dispatch */}
+              {mode === "admin" && extraGestor}
               {mode === "admin" && drivers && onSetDriver && (
                 <select value={viagem.driver ?? ""} onChange={(e) => onSetDriver(cardId, e.target.value)}
                   className="w-full h-14 bg-black/50 border border-[#2A2A2A] rounded-xl px-4 font-mono text-base text-white/90 focus:outline-none focus:border-[#F0D030]/40">

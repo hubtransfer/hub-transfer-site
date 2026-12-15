@@ -5,6 +5,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useTripsStore } from "@/hooks/useTripsStore";
 import TripCard from "@/components/driver/DriverTripCard";
+import HistoricoTrocas from "@/components/admin/HistoricoTrocas";
 import DriverNameplate from "@/components/driver/DriverNameplate";
 import NoShowModal from "@/components/driver/NoShowModal";
 import RestaurantsTab from "@/components/admin/RestaurantsTab";
@@ -596,6 +597,7 @@ export default function TripsPage() {
                     viagem={viagem}
                     drivers={store.drivers}
                     onSetDriver={store.diaSetDriver}
+                    extraGestor={<HistoricoTrocas historico={viagem.historico} diaDoCartao={viagem.date || store.selectedDate || ""} />}
                     onDarBaixa={store.darBaixa}
                     onNoShow={store.markNoShow}
                     onDispatch={handleDispatch}
@@ -909,6 +911,14 @@ export default function TripsPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* A troca de motorista que o backend recusou (já desfeita no cartão) */}
+      {store.avisoTroca && (
+        <div role="alert" data-testid="aviso-troca" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] flex items-center gap-3 bg-[#1A1414] border border-[#F4CCCC]/50 text-[#F4CCCC] text-sm font-semibold px-4 py-3 rounded-lg shadow-lg">
+          <span>{store.avisoTroca}</span>
+          <button type="button" onClick={store.limparAvisoTroca} className="shrink-0 underline text-white">Fechar</button>
         </div>
       )}
 

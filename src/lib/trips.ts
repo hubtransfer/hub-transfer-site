@@ -103,6 +103,8 @@ export interface HubViagem {
   horaFim?: string;        // BI(61) — hora real do FINALIZADO
   coordsOrigem?: string;   // "lat,lng" geocoded do pickup (DL/116)
   coordsDestino?: string;  // "lat,lng" geocoded do destino (DM/117)
+  /** As trocas de motorista (só ao gestor; só nas viagens que as tiveram) — ver src/lib/historicoTrocas.ts */
+  historico?: import("./historicoTrocas").MudancaMotorista[];
   esperaEstado?: string;   // controlo de espera (PACOTE 11): marcas " · " — ver src/lib/espera.ts
 }
 

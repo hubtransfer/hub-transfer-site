@@ -138,6 +138,9 @@ interface TripsStore {
   loadDate: (dateStr: string) => void;
   filterDriver: (name: string) => void;
   diaSetDriver: (cardId: string, driver: string) => void;
+  /** A mensagem do backend quando recusa uma troca (a troca já foi desfeita no cartão); "" quando não há */
+  avisoTroca: string;
+  limparAvisoTroca: () => void;
   darBaixa: (id: string, rowIndex: string, cardId: string) => Promise<void>;
   markNoShow: (cardId: string) => void;
   removeViagem: (id: string) => void;
@@ -643,7 +646,11 @@ export function useTripsStore(): TripsStore {
     setSelectedDriver(name);
   }, []);
 
+  const [avisoTroca, setAvisoTroca] = useState("");
+  const limparAvisoTroca = useCallback(() => setAvisoTroca(""), []);
+
   const diaSetDriver = useCallback((cardId: string, driver: string) => {
+    const antes: string | undefined = diaDriverMap[cardId];
     setDiaDriverMap((prev) => ({ ...prev, [cardId]: driver }));
 
     // Persistir a troca na folha (col AA) — sem isto a mudança era só local
@@ -653,11 +660,32 @@ export function useTripsStore(): TripsStore {
     const rowIndex = String(v?.rowIndex ?? "");
     if (!rowIndex || !driver) return;
     const base = hubViagensUrl || HUB_CENTRAL_URL;
-    const url = `${base}?action=trocarMotorista&rowIndex=${encodeURIComponent(rowIndex)}&motorista=${encodeURIComponent(driver)}&t=${ts()}${crachaPara(base)}`;
-    fetch(url, { redirect: "follow" }).catch((err) => {
-      console.error("trocarMotorista error:", err);
-    });
-  }, [hubViagens, hubViagensUrl]);
+    // 14/12: o id da viagem vai junto — o backend procura-a pela coluna A e não escreve na linha errada se ela mudou de sítio
+    const id = String(v?.id ?? "");
+    const url = `${base}?action=trocarMotorista&rowIndex=${encodeURIComponent(rowIndex)}${id ? `&id=${encodeURIComponent(id)}` : ""}&motorista=${encodeURIComponent(driver)}&t=${ts()}${crachaPara(base)}`;
+    const desfazer = (msg: string, atualizar: boolean) => {
+      // só desfaz se ninguém escolheu outro motorista entretanto neste cartão
+      setDiaDriverMap((prev) => {
+        if (prev[cardId] !== driver) return prev;
+        const novo = { ...prev };
+        if (antes === undefined) delete novo[cardId];
+        else novo[cardId] = antes;
+        return novo;
+      });
+      setAvisoTroca(msg || "O motorista não foi trocado.");
+      if (atualizar) void syncViagensImpl(false, undefined, undefined, true);
+    };
+    fetch(url, { redirect: "follow" })
+      .then((r) => r.json())
+      .then((r: { success?: boolean; message?: string; atualizar?: boolean }) => {
+        if (r && r.success === false) desfazer(String(r.message || ""), !!r.atualizar);
+      })
+      .catch((err) => {
+        // sem resposta legível não se sabe se ficou: como antes, o cartão fica e a próxima actualização acerta
+        console.error("trocarMotorista error:", err);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hubViagens, hubViagensUrl, diaDriverMap]);
 
   const darBaixa = useCallback(
     async (id: string, rowIndex: string, cardId: string) => {
@@ -880,7 +908,7 @@ export function useTripsStore(): TripsStore {
 
       // Silent refresh: only update state if data actually changed (prevent re-renders)
       const key = JSON.stringify(
-        viagens.map((v) => `${v.id}|${v.statusMotorista || ""}|${v.status || ""}|${v.statusVoo || ""}|${v.etaChegada || ""}|${v.driver || ""}|${v.esperaEstado || ""}`)
+        viagens.map((v) => `${v.id}|${v.statusMotorista || ""}|${v.status || ""}|${v.statusVoo || ""}|${v.etaChegada || ""}|${v.driver || ""}|${v.esperaEstado || ""}|${(v.historico || []).length}|${v.historico?.[v.historico.length - 1]?.quando || ""}`)
       );
       const changed = key !== prevViagensKeyRef.current;
 
@@ -1006,6 +1034,8 @@ export function useTripsStore(): TripsStore {
     loadDate,
     filterDriver,
     diaSetDriver,
+    avisoTroca,
+    limparAvisoTroca,
     darBaixa,
     markNoShow,
     removeViagem,
