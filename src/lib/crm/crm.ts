@@ -54,6 +54,21 @@ export interface Cartao {
   chegada?: { em?: string; destino?: string; pessoas?: number | string } | null;
   /** 15/12 (mesmo pedido): as viagens futuras já marcadas (no máximo 3) */
   reservadas?: { tipo?: string; em?: string; de?: string; para?: string }[] | null;
+  /** 16/12 (pedido _pedidos/2026-12-16-avaliacao-google.md): a avaliação no Google pedida pelo cartão e se o cliente já avaliou */
+  google?: EstadoGoogle | null;
+}
+
+/** 16/12: «yyyy-MM-dd HH:mm» (Lisboa); vazio = ainda não */
+export interface EstadoGoogle {
+  pedidaEm?: string;
+  avaliouEm?: string;
+  vezes?: number;
+}
+
+/** 16/12: a resposta do crmGooglePedir / crmGoogleAvaliou */
+export interface RespostaGoogle extends RespostaBase {
+  enviado?: boolean;
+  google?: EstadoGoogle | null;
 }
 
 export interface Evento {
@@ -209,6 +224,12 @@ const TEXTOS_ERRO: Record<string, string> = {
   produto_desconhecido: "Esse produto não existe no catálogo.",
   produto_inactivo: "Esse produto não está activo.",
   avaliacao_invalida: "A nota tem de ser de 1 a 5.",
+  // 16/12: a avaliação no Google pelo cartão
+  ja_pedida: "A avaliação já foi pedida a este cliente.",
+  ja_avaliou: "Este cliente já avaliou no Google.",
+  nao_pedida: "Peça primeiro a avaliação no Google.",
+  nota_baixa: "Trate primeiro do que correu mal.",
+  sem_link_google: "O link do Google não está configurado. Avise o Junior.",
   carrinho_desligado: "Os carrinhos estão desligados neste momento.",
   nao_oferecer: "Não se pode oferecer a este cliente (pediu STOP ou já comprou).",
   desconto_invalido: "Desconto inválido.",
@@ -574,7 +595,8 @@ export function guiaoCurto(c: Cartao, oferta?: Oferta | null): string[] {
     : "Ofereça a reserva gratuita num bom restaurante; depois proponha levar e buscar (pago).";
   switch (String(c.etiqueta).toUpperCase()) {
     case "QUENTE":
-      return ["Agradeça as 5 estrelas.", "Peça a nota no Google: o link vai pelo WhatsApp e demora 10 segundos.", proposta];
+      // 16/12: nunca «5 estrelas»; o link sai pelo botão «Pedir avaliação no Google»
+      return ["Agradeça a avaliação.", "Peça a avaliação no Google: carregue em «Pedir avaliação no Google» e o link vai pelo WhatsApp.", proposta];
     case "RECUPERAR":
       return [
         c.motivo ? `Peça desculpa por «${c.motivo}».` : "Peça desculpa pelo que correu mal.",
@@ -604,11 +626,11 @@ const OLA: Frases = {
 
 const CHAVE: Record<string, Frases> = {
   QUENTE: {
-    PT: "Posso mandar-lhe o link para deixar as 5 estrelas no Google?",
-    EN: "May I send you the link to leave your 5 stars on Google?",
-    ES: "¿Le puedo enviar el enlace para dejar sus 5 estrellas en Google?",
-    FR: "Puis-je vous envoyer le lien pour laisser vos 5 étoiles sur Google ?",
-    IT: "Posso mandarle il link per lasciare le sue 5 stelle su Google?",
+    PT: "Posso mandar-lhe o link para deixar a sua avaliação no Google?",
+    EN: "May I send you the link to leave your review on Google?",
+    ES: "¿Le puedo enviar el enlace para dejar su opinión en Google?",
+    FR: "Puis-je vous envoyer le lien pour laisser votre avis sur Google ?",
+    IT: "Posso mandarle il link per lasciare la sua recensione su Google?",
   },
   RECUPERAR: {
     PT: "Pedimos desculpa. Queremos oferecer-lhe {pct}% na próxima reserva.",
@@ -662,6 +684,9 @@ export interface Dia {
   chamadas: number;
   atendidas: number;
   vendas: number;
+  /** 16/12: avaliações no Google pedidas / feitas hoje (neste aparelho) */
+  googlePedidas?: number;
+  googleFeitas?: number;
   /** refs C-… já ligadas hoje (para não voltarem à fila neste aparelho) */
   refs: string[];
 }
@@ -672,6 +697,9 @@ export interface PlacarBackend {
   vendasHoje?: number;
   vendasSemana?: number;
   meta?: number;
+  /** 16/12: avaliações no Google pedidas / feitas hoje (toda a equipa) */
+  googlePedidas?: number;
+  googleFeitas?: number;
 }
 
 const DIA_VAZIO = (): Dia => ({ chamadas: 0, atendidas: 0, vendas: 0, refs: [] });
@@ -716,6 +744,28 @@ export function contarChamada(ref: string, resultado: string, dia = hojeLisboa()
     /* sem armazenamento: conta só nesta página */
   }
   return d;
+}
+
+/** 16/12: conta neste aparelho uma avaliação no Google pedida («pedida») ou feita («feita»). */
+export function contarGoogle(tipo: "pedida" | "feita", dia = hojeLisboa()): Dia {
+  const tudo = lerTudo();
+  const d = { ...DIA_VAZIO(), ...(tudo[dia] || {}) };
+  if (tipo === "pedida") d.googlePedidas = (Number(d.googlePedidas) || 0) + 1;
+  else d.googleFeitas = (Number(d.googleFeitas) || 0) + 1;
+  tudo[dia] = d;
+  try {
+    localStorage.setItem(CHAVE_PLACAR, JSON.stringify(tudo));
+  } catch {
+    /* sem armazenamento: conta só nesta página */
+  }
+  return d;
+}
+
+/** 16/12: o que o cartão mostra da avaliação no Google: «avaliou» > «pedida» > «nada». */
+export function faseGoogle(g: EstadoGoogle | null | undefined): "avaliou" | "pedida" | "nada" {
+  if (g && String(g.avaliouEm || "").trim()) return "avaliou";
+  if (g && String(g.pedidaEm || "").trim()) return "pedida";
+  return "nada";
 }
 
 /** A frase de incentivo, conforme o progresso. */
