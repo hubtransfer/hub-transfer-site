@@ -32,6 +32,11 @@ const TRANSCRITO = "Quer mesa no sábado para dois, perto do hotel.";
 // 07/12: a venda na chamada (CRM_VENDA.js) — o estado das vendas falsas; o teste aprova e paga quando quer
 const vendas = new Map();
 const vendaCtl = { aprovar: false, pagar: false, n: 0, bilhete: false, passe: false };
+// 16/12: a avaliação no Google pelo cartão (pedido _pedidos/2026-12-16-avaliacao-google.md) — o estado por ref e o histórico
+const googleBack = new Map();
+const googleEventos = [];
+const googleCont = { pedidas: 0, feitas: 0 };
+const comGoogle = (c) => (c && googleBack.has(c.ref) ? { ...c, google: googleBack.get(c.ref) } : c);
 const SERVICOS = [
   { codigo: "TRANSFER", nome: "Transfer (aeroporto ou entre moradas)", viagens: 1, transfer: true },
   { codigo: "TOUR", nome: "Passeio a Sintra", viagens: 1, transfer: false },
@@ -74,14 +79,14 @@ function crm(p) {
   }
   if (!p.cracha) return { ok: false, motivo: "sem_cracha", message: "Sem acesso." };
   if (p.cracha !== CRACHA) return { ok: false, motivo: "cracha", message: "Sem acesso." };
-  const achar = () => [...CLIENTES, ...CLIENTES_ONTEM].find((c) => c.ref === p.ref);
+  const achar = () => comGoogle([...CLIENTES, ...CLIENTES_ONTEM].find((c) => c.ref === p.ref));
   if (p.action === "crmFila") {
     if (p.dia && p.dia !== HOJE && !backendSemDia) {
       if (p.dia > HOJE) return { ok: false, motivo: "dia_futuro" };
       const doDia = p.dia === "2026-11-26" ? CLIENTES_ONTEM : p.dia === "2026-11-25" ? CLIENTES_25 : [];
       return { ok: true, hoje: HOJE, dia: p.dia, modo: "dia", ...pagina(doDia, p), foraDaFila: {}, quem: "Rita Assistente" };
     }
-    const clientes = CLIENTES.filter((c) => !ligadosHoje.has(c.ref));
+    const clientes = CLIENTES.filter((c) => !ligadosHoje.has(c.ref)).map(comGoogle);
     const feitas = Number(p.desde) > 0 ? undefined : [...feitasBack.entries()]
       .map(([ref, f]) => ({ ...[...CLIENTES, ...CLIENTES_ONTEM].find((c) => c.ref === ref), ultimaChamada: f.quando, resultadoChamada: f.resultado, chamadaPor: "Rita" }))
       .sort((a, b) => b.ultimaChamada.localeCompare(a.ultimaChamada));
@@ -95,7 +100,7 @@ function crm(p) {
       mostrados: clientes.length,
       foraDaFila: { STOP: 1, NAO_QUER: 1, JA_CHAMADO_HOJE: ligadosHoje.size, ...(comResumo ? { sem_viagem_60_dias: 7 } : {}) },
       clientes,
-      ...(comResumo ? { resumo: { chamadas: ligadosHoje.size, atendidas: 0, vendasHoje: 0, vendasSemana: 0, meta: 30 }, desde: 0, seguinte: null } : {}),
+      ...(comResumo ? { resumo: { chamadas: ligadosHoje.size, atendidas: 0, vendasHoje: 0, vendasSemana: 0, meta: 30, googlePedidas: googleCont.pedidas, googleFeitas: googleCont.feitas }, desde: 0, seguinte: null } : {}),
       quem: "Rita Assistente",
     };
   }
@@ -109,6 +114,10 @@ function crm(p) {
       quem: "Rita Assistente",
       ficha: { "Ref C": c.ref, Nome: c.nome || "—", Idioma: c.lingua },
       eventos: [
+        ...googleEventos
+          .filter((g) => g.ref === c.ref)
+          .reverse()
+          .map((g) => ({ quando: g.quando, viagem: "", tipo: "AVALIACAO", produto: "", resultado: g.resultado, quem: "Rita Assistente", resumo: "" })),
         ...notasVoz
           .filter((n) => n.ref === c.ref)
           .reverse()
@@ -125,11 +134,33 @@ function crm(p) {
     if (!RESULTADOS.includes(p.resultado)) return { ok: false, motivo: "resultado_invalido", aceites: RESULTADOS };
     if (p.resultado === "LIGAR_DEPOIS" && !p.ligarEm) return { ok: false, motivo: "ligarEm_em_falta" };
     const etiqueta = p.avaliacao === 5 ? "QUENTE" : p.avaliacao ? "RECUPERAR" : c.etiqueta;
-    const link = p.avaliacao === 5 && p.aceitaLink ? { ok: true, motivo: "na fila" } : null;
+    const link = null; // 16/12: a caixa «aceita o link do Google» saiu; o link sai pelo botão do cartão
     if (modo === "ensaio") return { ok: true, ensaio: true, gravaria: { ficha: {}, eventos: ["CHAMADA"], link: !!link }, etiqueta, avisos: [] };
     ligadosHoje.add(c.ref);
     feitasBack.set(c.ref, { quando: `${HOJE} 10:${String(10 + feitasBack.size).padStart(2, "0")}`, resultado: p.resultado });
     return { ok: true, etiqueta, link, avisos: [] };
+  }
+  if (p.action === "crmGooglePedir" || p.action === "crmGoogleAvaliou") {
+    const c = achar();
+    if (!c) return { ok: false, motivo: "cliente_nao_encontrado" };
+    const g = { ...(googleBack.get(c.ref) || {}) };
+    if (g.avaliouEm) return { ok: false, motivo: "ja_avaliou", google: g };
+    if (p.action === "crmGooglePedir") {
+      if (g.pedidaEm && !p.outraVez) return { ok: false, motivo: "ja_pedida", google: g };
+      if (typeof c.nota === "number" && c.nota < 5 && !p.apesarNota) return { ok: false, motivo: "nota_baixa" };
+      if (modo === "ensaio") return { ok: true, ensaio: true };
+      if (!g.pedidaEm) googleCont.pedidas++;
+      Object.assign(g, { pedidaEm: `${HOJE} 10:${String(20 + (g.vezes || 0)).padStart(2, "0")}`, vezes: (g.vezes || 0) + 1 });
+      googleEventos.push({ ref: c.ref, quando: g.pedidaEm, resultado: p.outraVez ? "Google pedido outra vez" : "Google pedido" });
+    } else {
+      if (!g.pedidaEm) return { ok: false, motivo: "nao_pedida" };
+      if (modo === "ensaio") return { ok: true, ensaio: true };
+      g.avaliouEm = `${HOJE} 10:40`;
+      googleCont.feitas++;
+      googleEventos.push({ ref: c.ref, quando: g.avaliouEm, resultado: "avaliou no Google" });
+    }
+    googleBack.set(c.ref, g);
+    return { ok: true, enviado: true, google: g };
   }
   if (p.action === "crmTranscrever") {
     // como o verdadeiro: só WAV (o site converte), nunca grava nada
@@ -397,11 +428,12 @@ for (const ecra of ECRAS) {
         assert.match(limpo(await c.getByTestId("pais-lingua").innerText()), /^🇵🇹 Portugal · Fala português$/);
         assert.match(txt, /Viajou há 2 dias · 3 viagens connosco/);
         assert.match(txt, /Já comprou: Transfer/);
-        assert.match(txt, /Agradeça as 5 estrelas\./);
+        assert.match(txt, /Agradeça a avaliação\./);
+        assert.ok(!/5 estrelas/.test(txt), "16/12: nunca «5 estrelas» no guião");
         // 06/12: o passo 3 — a mesa oferecida, o transporte vendido
         assert.match(txt, /Ofereça a reserva gratuita num bom restaurante; depois proponha levar e buscar \(pago\)\./);
         assert.ok(!/Proponha: uma mesa para jantar/.test(txt), "o passo 3 antigo saiu");
-        assert.match(await page.getByTestId("frase-chave").innerText(), /Olá Marta, fala da HUB Transfer\. Posso mandar-lhe o link para deixar as 5 estrelas no Google\?/);
+        assert.match(await page.getByTestId("frase-chave").innerText(), /Olá Marta, fala da HUB Transfer\. Posso mandar-lhe o link para deixar a sua avaliação no Google\?/);
         // o telefone só no botão Ligar; nada de apelido nem ref no ecrã
         const ligar = page.getByTestId("ligar");
         assert.equal(await ligar.getAttribute("href"), "tel:+351910000101");
@@ -526,7 +558,7 @@ for (const ecra of ECRAS) {
         await page.getByTestId("resultado-INTERESSADO").click();
         await page.getByTestId("estrela-3").click();
         await page.getByTestId("motivo").fill("carro pequeno para as malas");
-        assert.equal(await page.getByTestId("aceita-link").count(), 0, "o link só aparece com 5");
+        assert.equal(await page.getByTestId("aceita-link").count(), 0, "16/12: a caixa do link do Google saiu");
         await page.getByTestId("produto-TOUR_SINTRA").click();
         // 06/12 (2): a caixa da nota está sempre à vista
         await page.getByTestId("nota").fill("volta em março");
@@ -541,16 +573,16 @@ for (const ecra of ECRAS) {
         assert.equal(await page.getByTestId("faixa-ensaio").count(), 0, "a faixa sai quando volta a gravar a sério");
       });
 
-      await t.test("última chamada: 5★ com link → «Meta cumprida 🎉»", async () => {
+      await t.test("última chamada: 5★ → «Meta cumprida 🎉» (16/12: sem a caixa do link do Google)", async () => {
         assert.equal(await (await proxima(page)).getAttribute("data-ref"), "C-0103");
         await page.getByTestId("resultado-COMPROU").click();
         await page.getByTestId("estrela-5").click();
         assert.equal(await page.getByTestId("motivo").count(), 0);
-        await page.getByTestId("aceita-link").check();
+        assert.equal(await page.getByTestId("aceita-link").count(), 0, "16/12: a caixa do link do Google saiu");
         await page.getByTestId("gravar").click();
-        await celebrar(page, /Meta cumprida 🎉[\s\S]*O link do Google vai pelo WhatsApp/, () => foto("4-meta-celebracao", false));
+        await celebrar(page, /Meta cumprida 🎉/, () => foto("4-meta-celebracao", false));
         const p = ultimo("crmRegistar");
-        assert.deepEqual({ ref: p.ref, avaliacao: p.avaliacao, aceitaLink: p.aceitaLink, motivo: p.motivo }, { ref: "C-0103", avaliacao: 5, aceitaLink: true, motivo: undefined });
+        assert.deepEqual({ ref: p.ref, avaliacao: p.avaliacao, aceitaLink: p.aceitaLink, motivo: p.motivo }, { ref: "C-0103", avaliacao: 5, aceitaLink: undefined, motivo: undefined });
         await page.getByTestId("fila-vazia").waitFor();
         assert.match(await page.getByTestId("fila-vazia").innerText(), /1h30 depois da viagem[\s\S]*Ainda faltam entrar 2\./);
         assert.deepEqual(await contadores(page), {
@@ -1244,6 +1276,171 @@ for (const ecra of ECRAS) {
         await o().getByTestId("rapido").waitFor();
         assert.equal(await o().getByTestId("lugar-destino").inputValue(), "");
         assert.equal(ultimo("crmVendaServicos").ref, "C-0102");
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+// ── 16/12: «Pedir avaliação no Google» e «Cliente avaliou» no cartão (pedido do Junior) ────────────────────
+// Um toque e envia (crmGooglePedir / crmGoogleAvaliou: o backend escreve e envia as mensagens). Depois do 1: «⭐ Avaliação pedida» + a hora,
+// o botão 1 bloqueado («enviar outra vez» pede confirmação) e o 2 à vista. Depois do 2: «✅ Avaliou no Google» e nada mais.
+// Nota < 5: o botão 1 apagado com «Trate primeiro do que correu mal», que a assistente pode ativar. Os dois contadores do dia.
+
+for (const ecra of ECRAS) {
+  test(`avaliação no Google pelo cartão · ${ecra.nome}`, async (t) => {
+    const browser = await ecra.motor.launch();
+    const ctx = await browser.newContext(ecra.ctx);
+    const page = await ctx.newPage();
+    const foto = async (nome, alvo) => CAPTURAS && (alvo || page).screenshot({ path: `${CAPTURAS}/${ecra.nome}-google-${nome}.png`, ...(alvo ? {} : { fullPage: true }) });
+    const cartao = () => page.getByTestId("proxima");
+    const g = (id) => cartao().getByTestId(id);
+    const cont = async () => [await page.getByTestId("cont-google-pedidas").innerText(), await page.getByTestId("cont-google-feitas").innerText()];
+    const quantos = (accao) => recebidos.filter((r) => r.action === accao).length;
+    try {
+      modo = "ligado";
+      comResumo = false;
+      falhas = 0;
+      ligadosHoje.clear();
+      feitasBack.clear();
+      googleBack.clear();
+      googleEventos.length = 0;
+      Object.assign(googleCont, { pedidas: 0, feitas: 0 });
+      await page.goto(`${BASE}/assistente`);
+      await page.evaluate(() => sessionStorage.clear());
+      await page.reload();
+      await page.getByTestId("codigo").fill(CODIGO);
+      await page.getByTestId("entrar").click();
+      await proxima(page);
+
+      await t.test("nota 5: um toque → «Enviado ✓», «⭐ Avaliação pedida» com a hora, o botão 1 bloqueado e o «Cliente avaliou»", async () => {
+        assert.equal(await cartao().getAttribute("data-ref"), "C-0101");
+        assert.deepEqual(await cont(), ["0", "0"]);
+        assert.equal(await page.getByTestId("progresso").getByText("avaliações pedidas").count(), 1);
+        assert.equal(await page.getByTestId("progresso").getByText("avaliações feitas").count(), 1);
+        assert.equal(limpo(await g("google-pedir").innerText()), "Pedir avaliação no Google");
+        assert.ok(await g("google-pedir").isEnabled());
+        for (const id of ["google-avaliou", "google-estado", "google-nota-baixa", "google-outra-vez"]) assert.equal(await g(id).count(), 0, id);
+        // ao lado de «Fazer orçamento»
+        const [orc, ped] = [await g("fazer-orcamento").boundingBox(), await g("google-pedir").boundingBox()];
+        assert.ok(ped.y > orc.y && ped.y - (orc.y + orc.height) < 24, "logo abaixo do «Fazer orçamento»");
+        if (ecra.nome === "iphone") assert.ok(ped.width >= 300, `botão estreito: ${ped.width}`);
+        await g("google-pedir").click();
+        await g("google-envio").waitFor();
+        assert.equal(limpo(await g("google-envio").innerText()), "Enviado ✓");
+        const p = ultimo("crmGooglePedir");
+        assert.deepEqual({ ref: p.ref, cracha: p.cracha, outraVez: p.outraVez, apesarNota: p.apesarNota }, { ref: "C-0101", cracha: CRACHA, outraVez: undefined, apesarNota: undefined });
+        assert.equal(await g("google-estado").getAttribute("data-fase"), "pedida");
+        assert.equal(limpo(await g("google-estado").innerText()), "⭐ Avaliação pedida · 27/11 às 10:20");
+        assert.ok(await g("google-pedir").isDisabled(), "não envia duas vezes");
+        assert.ok(await g("google-avaliou").isEnabled());
+        assert.deepEqual(await cont(), ["1", "0"]);
+        await semDeslize(page, "google pedida");
+        if (CAPTURAS) {
+          await page.waitForTimeout(1200);
+          await foto("1-pedida", cartao().locator("> div").first());
+        }
+      });
+
+      await t.test("«enviar outra vez» pede confirmação; «Não» não envia; «Sim» envia com outraVez e não conta outra vez", async () => {
+        const antes = quantos("crmGooglePedir");
+        await g("google-outra-vez").click();
+        await g("google-confirmar").waitFor();
+        assert.match(await g("google-confirmar").innerText(), /Enviar o link outra vez\?/);
+        if (CAPTURAS) await foto("2-confirmar", g("google"));
+        await g("google-confirmar-nao").click();
+        assert.equal(await g("google-confirmar").count(), 0);
+        assert.equal(quantos("crmGooglePedir"), antes, "«Não» não envia nada");
+        await g("google-outra-vez").click();
+        await g("google-confirmar-sim").click();
+        await page.waitForFunction(() => /10:21/.test(document.querySelector('[data-testid="proxima"] [data-testid="google-estado"]')?.textContent || ""));
+        assert.equal(ultimo("crmGooglePedir").outraVez, true);
+        assert.equal(quantos("crmGooglePedir"), antes + 1);
+        assert.equal(limpo(await g("google-envio").innerText()), "Enviado ✓");
+        assert.deepEqual(await cont(), ["1", "0"], "o «outra vez» não conta");
+      });
+
+      await t.test("«Cliente avaliou» → «✅ Avaliou no Google», os botões saem, conta; tudo no histórico", async () => {
+        await g("google-avaliou").click();
+        await page.waitForFunction(() => document.querySelector('[data-testid="proxima"] [data-testid="google-estado"]')?.getAttribute("data-fase") === "avaliou");
+        assert.equal(ultimo("crmGoogleAvaliou").ref, "C-0101");
+        assert.equal(limpo(await g("google-estado").innerText()), "✅ Avaliou no Google");
+        assert.equal(limpo(await g("google-envio").innerText()), "Enviado ✓");
+        for (const id of ["google-pedir", "google-avaliou", "google-outra-vez"]) assert.equal(await g(id).count(), 0, id);
+        assert.deepEqual(await cont(), ["1", "1"]);
+        await cartao().getByTestId("historico").locator("summary").click();
+        await page.waitForFunction(() => /avaliou no Google/.test(document.querySelector('[data-testid="proxima"] [data-testid="historico"]')?.textContent || ""));
+        const h = await g("historico").innerText();
+        for (const r of ["Google pedido", "Google pedido outra vez", "avaliou no Google"]) assert.ok(h.includes(r), `no histórico: ${r}`);
+        if (CAPTURAS) await foto("3-avaliou", cartao().locator("> div").first());
+      });
+
+      await t.test("nota 3: o botão apagado com «Trate primeiro do que correu mal»; ativado à mão envia (apesarNota)", async () => {
+        await escolherNaLista(page, "C-0102");
+        assert.ok(await g("google-pedir").isDisabled(), "apagado");
+        assert.equal(limpo(await g("google-nota-baixa").innerText()), "Trate primeiro do que correu mal. Ativar o botão");
+        if (CAPTURAS) await foto("4-nota-baixa", g("google"));
+        await g("google-ativar").click();
+        assert.ok(await g("google-pedir").isEnabled());
+        assert.equal(await g("google-nota-baixa").count(), 0);
+        await g("google-pedir").click();
+        await g("google-envio").waitFor();
+        assert.deepEqual({ ref: ultimo("crmGooglePedir").ref, apesarNota: ultimo("crmGooglePedir").apesarNota }, { ref: "C-0102", apesarNota: true });
+        assert.equal(await g("google-estado").getAttribute("data-fase"), "pedida");
+        assert.deepEqual(await cont(), ["2", "1"]);
+      });
+
+      await t.test("ensaio: nada sai, nada muda no cartão nem nos números", async () => {
+        modo = "ensaio";
+        try {
+          await escolherNaLista(page, "C-0103");
+          await g("google-pedir").click();
+          await g("google-envio").waitFor();
+          assert.equal(limpo(await g("google-envio").innerText()), "Ensaio: a mensagem não foi enviada.");
+          assert.equal(await g("google-estado").count(), 0);
+          assert.ok(await g("google-pedir").isEnabled());
+          assert.deepEqual(await cont(), ["2", "1"]);
+        } finally {
+          modo = "ligado";
+        }
+      });
+
+      await t.test("o estado vem do backend (o OK automático do cliente): na lista e no cartão; os números do backend", async () => {
+        googleBack.set("C-0104", { pedidaEm: "2026-11-26 18:00", avaliouEm: "2026-11-27 09:05", vezes: 1 });
+        googleCont.feitas++;
+        comResumo = true;
+        try {
+          await page.reload();
+          await proxima(page);
+          assert.deepEqual(await cont(), ["2", "2"], "os do backend (toda a equipa)");
+          await page.getByTestId("ver-lista").click();
+          await page.getByTestId("lista").waitFor();
+          const item = (ref) => page.locator(`[data-testid="item-lista"][data-ref="${ref}"]`).getByTestId("google-estado");
+          assert.equal(limpo(await item("C-0101").innerText()), "✅ Avaliou no Google");
+          assert.equal(limpo(await item("C-0102").innerText()), "⭐ Avaliação pedida · 27/11 às 10:20");
+          assert.equal(await item("C-0103").count(), 0);
+          assert.equal(limpo(await item("C-0104").innerText()), "✅ Avaliou no Google");
+          await semDeslize(page, "lista com o Google");
+          if (CAPTURAS) await foto("5-lista");
+          await page.locator('[data-testid="item-lista"][data-ref="C-0104"]').getByTestId("abrir-cliente").click();
+          await page.locator('[data-testid="proxima"][data-ref="C-0104"]').waitFor();
+          assert.equal(limpo(await g("google-estado").innerText()), "✅ Avaliou no Google");
+          assert.equal(await g("google").count(), 0, "sem botões: a mensagem 2 só sai uma vez");
+        } finally {
+          comResumo = false;
+        }
+      });
+
+      await t.test("o servidor já tinha (outro aparelho): «Cliente avaliou» recusado → mostra o estado dele, sem contar", async () => {
+        await escolherNaLista(page, "C-0102");
+        // outro aparelho marcou entretanto
+        googleBack.set("C-0102", { ...googleBack.get("C-0102"), avaliouEm: "2026-11-27 10:50" });
+        await g("google-avaliou").click();
+        await g("google-envio").waitFor();
+        assert.equal(limpo(await g("google-envio").innerText()), "Este cliente já avaliou no Google.");
+        assert.equal(await g("google-estado").getAttribute("data-fase"), "avaliou");
+        assert.equal(await g("google-avaliou").count(), 0);
       });
     } finally {
       await browser.close();

@@ -17,6 +17,8 @@ const ACCOES = new Set([
   "crmEntrar", "crmFila", "crmCliente", "crmRegistar", "crmCarrinho", "crmTranscrever", "crmNotaVoz",
   // 07/12: fechar a venda durante a chamada (CRM_VENDA.js)
   "crmVendaServicos", "crmVendaCotar", "crmVendaCriar", "crmVendaLink", "crmVendaEnviar", "crmVendaEstado", "crmNovoCliente",
+  // 16/12: a avaliação no Google pelo cartão (pedido _pedidos/2026-12-16-avaliacao-google.md)
+  "crmGooglePedir", "crmGoogleAvaliou",
 ]);
 const MAX_CORPO = 16_000; // 06/12 (2): a nota ditada pode ter até 4000 caracteres
 const MAX_AUDIO = 4_300_000; // a Vercel aceita até 4,5 MB por pedido

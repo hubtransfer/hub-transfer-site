@@ -39,6 +39,7 @@ import {
   apagarSessao,
   bandeiraDoCartao,
   contarChamada,
+  contarGoogle,
   dataPt,
   diaHoraCurto,
   diaMais,
@@ -70,6 +71,7 @@ import {
   vendasSemana,
   type Cartao,
   type Dia,
+  type EstadoGoogle,
   type RespostaBase,
   type RespostaCarrinho,
   type RespostaCliente,
@@ -83,6 +85,7 @@ import { VOZ_MAX_S, audioParaEnviar, juntarTexto, podeGravarVoz, relogioTxt, use
 import { BOTAO, BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
 import { FecharVenda, NovoCliente } from "./FecharVenda";
 import { avisosJaTem, preenchidoDoCliente } from "@/lib/crm/orcamentoCliente";
+import { BotoesGoogle, SeloGoogle } from "./AvaliacaoGoogle";
 
 // ── Peças de estilo (as do /login) ──────────────────────────────
 
@@ -277,6 +280,9 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   const [aCarregar, setACarregar] = useState(true);
   const [dia, setDia] = useState<Dia>({ chamadas: 0, atendidas: 0, vendas: 0, refs: [] });
   const [semana, setSemana] = useState(0);
+  // 16/12: avaliações no Google contadas neste aparelho desde a última leitura da fila (somam-se às do backend até à próxima)
+  const [deltaGoogle, setDeltaGoogle] = useState({ pedidas: 0, feitas: 0 });
+  useEffect(() => setDeltaGoogle({ pedidas: 0, feitas: 0 }), [dados]);
   const [saltados, setSaltados] = useState<string[]>([]);
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [vista, setVista] = useState<"proxima" | "lista">("proxima");
@@ -403,7 +409,18 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   const feitas = p?.chamadas ?? Math.max(dia.chamadas, Number(dados?.foraDaFila?.JA_CHAMADO_HOJE) || 0);
   const porMostrar = Math.max(0, (dados?.total || 0) - (dados?.mostrados || 0));
   const meta = p?.meta ?? Math.max(1, Math.min(META_DIARIA, feitas + fila.length + porMostrar));
-  const contadores = { atendidas: p?.atendidas ?? dia.atendidas, vendasHoje: p?.vendasHoje ?? dia.vendas, vendasSemana: p?.vendasSemana ?? semana };
+  // 16/12: as avaliações no Google — as do backend (toda a equipa) + as deste aparelho desde a última leitura; sem backend, as deste aparelho
+  const contadores = {
+    atendidas: p?.atendidas ?? dia.atendidas,
+    vendasHoje: p?.vendasHoje ?? dia.vendas,
+    vendasSemana: p?.vendasSemana ?? semana,
+    googlePedidas: typeof p?.googlePedidas === "number" ? p.googlePedidas + deltaGoogle.pedidas : Number(dia.googlePedidas) || 0,
+    googleFeitas: typeof p?.googleFeitas === "number" ? p.googleFeitas + deltaGoogle.feitas : Number(dia.googleFeitas) || 0,
+  };
+  const contouGoogle = (tipo: "pedida" | "feita") => {
+    setDia(contarGoogle(tipo, hoje));
+    setDeltaGoogle((d) => (tipo === "pedida" ? { ...d, pedidas: d.pedidas + 1 } : { ...d, feitas: d.feitas + 1 }));
+  };
 
   const gravado = (c: Cartao, resultado: string, r: RespostaRegistar) => {
     let novo = dia;
@@ -591,6 +608,7 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
               pedir={pedir}
               onGravado={(res, r) => gravado(atual, res, r)}
               abrirOrcamento={orcamentoDe === atual.ref}
+              onGoogle={contouGoogle}
             />
           ) : haMais ? (
             <div className={`${CARTAO} flex h-48 items-center justify-center text-sm text-[var(--fraco)]`} aria-label="A carregar">
@@ -736,6 +754,8 @@ function Progresso({
   atendidas,
   vendasHoje,
   vendasSemana,
+  googlePedidas,
+  googleFeitas,
   pronto,
 }: {
   feitas: number;
@@ -743,6 +763,8 @@ function Progresso({
   atendidas: number;
   vendasHoje: number;
   vendasSemana: number;
+  googlePedidas: number;
+  googleFeitas: number;
   pronto: boolean;
 }) {
   const cumprida = pronto && feitas >= meta;
@@ -772,6 +794,11 @@ function Progresso({
         <Contador id="cont-atendidas" n={atendidas} t="atendidas" />
         <Contador id="cont-vendas-hoje" n={vendasHoje} t="vendas hoje" />
         <Contador id="cont-vendas-semana" n={vendasSemana} t="na semana" />
+      </dl>
+      {/* 16/12: as avaliações no Google pedidas no cartão e as feitas */}
+      <dl className="mt-2 grid grid-cols-2 gap-2 text-center">
+        <Contador id="cont-google-pedidas" n={googlePedidas} t="avaliações pedidas" />
+        <Contador id="cont-google-feitas" n={googleFeitas} t="avaliações feitas" />
       </dl>
     </section>
   );
@@ -875,6 +902,7 @@ function Factos({ c, hoje, grande = false }: { c: Cartao; hoje: string; grande?:
         </p>
       )}
       <VoltaReservada c={c} />
+      <SeloGoogle g={c.google} />
     </div>
   );
 }
@@ -911,6 +939,7 @@ function ProximaChamada({
   pedir,
   onGravado,
   abrirOrcamento = false,
+  onGoogle,
 }: {
   cliente: Cartao;
   hoje: string;
@@ -920,7 +949,13 @@ function ProximaChamada({
   onGravado: (resultado: string, r: RespostaRegistar) => void;
   /** 15/12: veio do «Fazer orçamento» da lista — o orçamento já aberto */
   abrirOrcamento?: boolean;
+  /** 16/12: uma avaliação no Google pedida / feita (para os números do dia) */
+  onGoogle?: (tipo: "pedida" | "feita") => void;
 }) {
+  // 16/12: o estado da avaliação no Google muda logo no cartão depois do toque (o servidor confirma na próxima leitura)
+  const [google, setGoogle] = useState<EstadoGoogle | null | undefined>(c.google);
+  const [versaoHist, setVersaoHist] = useState(0);
+  const cg = useMemo(() => ({ ...c, google }), [c, google]);
   const pf = perfil(c.etiqueta);
   const nome = primeiroNome(c.nome);
   const ofertas = c.aSeguir?.ofertas || [];
@@ -962,7 +997,7 @@ function ProximaChamada({
             </span>
           </p>
         </div>
-        <Factos c={c} hoje={hoje} grande />
+        <Factos c={cg} hoje={hoje} grande />
         {doChat && (
           <p data-testid="veio-do-chat" className="rounded-lg border-l-2 border-red-400/70 bg-red-500/10 px-3 py-2 text-[15px] text-[var(--texto)]">
             📞 Veio do WhatsApp
@@ -997,6 +1032,15 @@ function ProximaChamada({
         />
         {!telHref(c.telefone) && <p className="text-sm text-[var(--fraco)]">Sem número. Registe «Número errado».</p>}
         <BotaoOrcamento grande aberto={orcamento} onClick={() => setOrcamento((x) => !x)} />
+        <BotoesGoogle
+          cliente={cg}
+          pedir={pedir}
+          onMudou={(g, tipo) => {
+            setGoogle(g);
+            setVersaoHist((v) => v + 1);
+            if (tipo) onGoogle?.(tipo);
+          }}
+        />
       </div>
 
       {orcamento && (
@@ -1057,10 +1101,9 @@ function ProximaChamada({
         setProduto={setProduto}
         pedir={pedir}
         onGravado={onGravado}
-        nome={nome}
       />
 
-      <Historico refCliente={c.ref} pedir={pedir} />
+      <Historico refCliente={c.ref} pedir={pedir} versao={versaoHist} />
     </article>
   );
 }
@@ -1076,7 +1119,6 @@ function Registar({
   setProduto,
   pedir,
   onGravado,
-  nome,
 }: {
   ref: React.Ref<HTMLElement>;
   cliente: Cartao;
@@ -1086,13 +1128,11 @@ function Registar({
   setProduto: (p: string) => void;
   pedir: Pedir;
   onGravado: (resultado: string, r: RespostaRegistar) => void;
-  nome: string;
 }) {
   const [resultado, setResultado] = useState("");
   const [ligarEm, setLigarEm] = useState("");
   const [avaliacao, setAvaliacao] = useState(0);
   const [motivo, setMotivo] = useState("");
-  const [aceitaLink, setAceitaLink] = useState(false);
   const [nota, setNota] = useState("");
   const [usouVoz, setUsouVoz] = useState(false);
   const [vozOcupada, setVozOcupada] = useState(false);
@@ -1127,7 +1167,6 @@ function Registar({
     if (atendeu && avaliacao) {
       corpo.avaliacao = avaliacao;
       if (avaliacao < 5 && motivo.trim()) corpo.motivo = motivo.trim();
-      if (avaliacao === 5) corpo.aceitaLink = aceitaLink;
     }
     try {
       const r = await pedir<RespostaRegistar>(corpo);
@@ -1231,12 +1270,6 @@ function Registar({
                 <label className="mt-3 flex flex-col gap-1.5">
                   <span className="text-sm font-semibold">O que correu mal?</span>
                   <textarea data-testid="motivo" value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} rows={2} className={`${CAMPO} py-2`} />
-                </label>
-              )}
-              {avaliacao === 5 && (
-                <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg bg-[var(--elevado)] px-3 text-sm">
-                  <input type="checkbox" data-testid="aceita-link" checked={aceitaLink} onChange={(e) => setAceitaLink(e.target.checked)} className="size-5 accent-[#f0d030]" />
-                  {nome || "O cliente"} aceita o link do Google
                 </label>
               )}
             </fieldset>
