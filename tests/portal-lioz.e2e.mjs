@@ -185,80 +185,106 @@ for (const ecra of ECRAS) {
         assert.equal(s.portalCentral, true);
         assert.equal(s.hotelCode, "LIOZ");
         assert.equal(await page.getByText("Portal em configuração").count(), 0);
-        await page.getByTestId("lioz-preco").filter({ hasText: "45,00" }).waitFor();
         for (const a of ["getHotelUrl", "getAllData", "addTransfer"]) assert.ok(!google.includes(a), `o browser não pede ${a}`);
         assert.equal(await page.evaluate(() => localStorage.getItem("partnershipTransferData_v2")), null);
         await foto("1-formulario");
       });
 
-      await t.test("o formulário: «Pagar com cartão (link)» / «Paga no balcão», sem «Pago para» nem «Motorista» nem preço escrito", async () => {
+      await t.test("o ecrã é o do portal antigo: separadores, campos pela mesma ordem, «Registar Transfer» + «Limpar»", async () => {
+        for (const s of ["Novo Transfer", "Viagens", "LIVE"]) await page.getByRole("button", { name: new RegExp(`^${s}`) }).first().waitFor();
+        assert.equal(await page.getByRole("button", { name: /^Reservas/ }).count(), 0);
+        const form = page.getByTestId("lioz-form");
+        const rotulos = await form.locator("label, span.uppercase").allTextContents();
+        const ordem = ["Nome do Cliente", "Referência", "Tipo de Serviço", "Bagagens", "Pessoas", "Data", "Hora Pick-up", "Contacto", "Número do Voo", "Origem", "Destino", "Valor €", "Pagamento", "Observações"];
+        const pos = ordem.map((o) => rotulos.findIndex((x) => x.includes(o)));
+        assert.ok(pos.every((p) => p >= 0), `todos os campos: ${JSON.stringify(rotulos)}`);
+        assert.deepEqual([...pos].sort((a, b) => a - b), pos, "a mesma ordem do portal antigo");
+        for (const b of ["Transfer", "14:00", "Bagagem Extra", "VIP", "Registar Transfer", "Limpar"]) await form.getByRole("button", { name: b, exact: true }).waitFor();
+        assert.equal(await form.getByRole("button", { name: "Tour Regular" }).isDisabled(), true);
+      });
+
+      await t.test("o pagamento: «Pagar com cartão (link)» / «Paga no balcão», sem «Pago para» nem «Motorista»; o valor é da tabela, só para ler", async () => {
         const form = page.getByTestId("lioz-form");
         await form.getByRole("radio", { name: /Pagar com cartão \(link\)/ }).waitFor();
         await form.getByRole("radio", { name: /Paga no balcão/ }).waitFor();
         assert.equal(await page.getByText(/Pago para/i).count(), 0);
         assert.equal(await page.getByText(/Motorista/).count(), 0);
-        assert.equal(await page.getByText(/Valor €/).count(), 0);
+        assert.equal(await form.locator('input[type="number"]').count(), 0);
+        await form.getByRole("button", { name: "Amanhã" }).click();
+        await page.getByTestId("lioz-origem-rapida").getByRole("button", { name: "Aeroporto" }).click();
+        await page.getByTestId("lioz-destino-rapida").getByRole("button", { name: "Hotel" }).click();
+        await page.getByTestId("lioz-preco").filter({ hasText: "45,00" }).waitFor();
       });
 
       await t.test("erros: faltas no aparelho, depois os do backend por baixo de cada campo", async () => {
-        await page.getByRole("button", { name: "Registar reserva" }).click();
+        await page.getByRole("button", { name: "Registar Transfer" }).click();
         await page.getByText("Falta o nome.").waitFor();
         await page.getByText("Falta como se paga.").waitFor();
+        await page.getByText("Falta a hora.").waitFor();
         await page.getByText("Falta o voo (obrigatório nas chegadas).").waitFor();
         await page.locator("#lioz-tel").fill("7700900123");
-        await page.getByRole("button", { name: "Registar reserva" }).click();
+        await page.getByRole("button", { name: "Registar Transfer" }).click();
         await page.getByText("O telefone tem de começar por + ou 00 (com o indicativo do país).").waitFor();
         // o backend recusa o nome (a regra do nome verdadeiro): o erro aparece por baixo do nome
         await page.locator("#lioz-nome").fill("Teste");
+        await page.locator("#lioz-ref").fill("BK-123");
         await page.locator("#lioz-tel").fill("+44 7700 900123");
         await page.locator("#lioz-voo").fill("tp 1234");
+        await page.getByRole("button", { name: "14:00", exact: true }).click();
         await page.locator("#lioz-hora").fill("14:20");
         await page.getByRole("radio", { name: /Pagar com cartão/ }).click();
-        await page.getByRole("button", { name: "Registar reserva" }).click();
+        await page.getByRole("button", { name: "Registar Transfer" }).click();
         await page.getByText("Escreva o nome verdadeiro do hóspede (nome e apelido).").waitFor();
       });
 
       await t.test("reserva com link: QR no ecrã com o /p/…, e o backend avisado (vendaLinkCriado H-…)", async () => {
         await page.locator("#lioz-nome").fill("Daniel Inventado");
-        await page.getByRole("button", { name: "Registar reserva" }).click();
+        await page.getByRole("button", { name: "Registar Transfer" }).click();
         await page.getByTestId("lioz-feito").waitFor();
         const r = recebidos.find((x) => x.action === "hotelReservar" && x.nome === "Daniel Inventado");
         assert.equal(r.cracha, CRACHA);
         assert.equal(r.telefone, "+447700900123");
         assert.equal(r.voo, "TP1234");
         assert.equal(r.pagamento, "link");
+        assert.equal(r.sentido, "chegada");
+        assert.equal(r.hora, "14:20");
         assert.equal(r.data, AMANHA);
-        assert.equal(r.origem, "Aeroporto de Lisboa");
+        assert.equal(r.observacoes, "Ref.: BK-123");
+        assert.equal(r.origem, "Aeroporto de Lisboa, 1700-008 Lisboa, Portugal");
         assert.equal(r.destino, "LIOZ Lisboa, Campo das Cebolas 24, 1200-225 Lisboa, Portugal");
-        for (const k of ["valor", "pagoPara", "pagoParaQuem"]) assert.equal(k in r, false);
+        for (const k of ["valor", "valorTotal", "pagoPara", "pagoParaQuem", "referencia"]) assert.equal(k in r, false);
         await page.getByTestId("lioz-qr-img").waitFor();
         const url = (await page.getByTestId("lioz-qr-url").textContent()).trim();
         assert.match(url, /^https:\/\/hubtransfer\.pt\/p\/[A-HJ-NP-Z2-9]{6}$/);
         assert.ok(await ate(() => recebidos.some((x) => x.action === "vendaLinkCriado" && x.venda === "H-0004")), "vendaLinkCriado com a venda H-0004");
         await foto("2-qr");
-        await page.getByRole("button", { name: "Nova reserva" }).click();
+        await page.getByTestId("lioz-novo").click();
       });
 
-      await t.test("reserva paga no balcão: sem link", async () => {
-        await page.getByRole("button", { name: /Partida \(hotel → aeroporto\)/ }).click();
+      await t.test("reserva paga no balcão (hotel → aeroporto = partida): sem link", async () => {
+        await page.getByRole("button", { name: "Amanhã" }).click();
+        await page.getByTestId("lioz-origem-rapida").getByRole("button", { name: "Hotel" }).click();
+        await page.getByTestId("lioz-destino-rapida").getByRole("button", { name: "Aeroporto" }).click();
         await page.locator("#lioz-nome").fill("Eva Ficticia");
         await page.locator("#lioz-tel").fill("+351 912 345 678");
         await page.locator("#lioz-hora").fill("08:00");
+        await page.getByRole("button", { name: "2 pessoas" }).click();
         await page.getByRole("radio", { name: /Paga no balcão/ }).click();
-        await page.getByRole("button", { name: "Registar reserva" }).click();
+        await page.getByRole("button", { name: "Registar Transfer" }).click();
         await page.getByText("🏨 Paga no balcão — a HUB fatura o hotel no fim do mês.").waitFor();
         assert.equal(await page.getByTestId("lioz-qr").count(), 0);
         const r = recebidos.find((x) => x.action === "hotelReservar" && x.nome === "Eva Ficticia");
         assert.equal(r.sentido, "partida");
-        assert.equal(r.destino, "Aeroporto de Lisboa");
+        assert.equal(r.pessoas, 2);
+        assert.equal(r.destino, "Aeroporto de Lisboa, 1700-008 Lisboa, Portugal");
         assert.equal(r.origem, "LIOZ Lisboa, Campo das Cebolas 24, 1200-225 Lisboa, Portugal");
         assert.equal(r.pagamento, "balcao");
         assert.equal("voo" in r, false);
       });
 
       await t.test("a lista: só as do hotel, com as cores combinadas", async () => {
-        await page.getByRole("button", { name: /^Reservas/ }).click();
-        await page.getByRole("button", { name: "Atualizar" }).click();
+        await page.getByRole("button", { name: /^Viagens/ }).click();
+        await page.getByRole("button", { name: "Sincronizar" }).click();
         await page.locator('[data-testid="lioz-reserva"][data-id="H-0005"]').waitFor();
         assert.equal(await page.getByTestId("lioz-reserva").count(), 5);
         const nome = (id) => page.locator(`[data-testid="lioz-reserva"][data-id="${id}"]`).getByTestId("lioz-nome");
@@ -281,7 +307,7 @@ for (const ecra of ECRAS) {
         assert.equal(await fundo(frase), RGB.pago);
         await foto("4-frase");
         if (ecra.toque) {
-          await page.getByRole("heading", { name: "Reservas do hotel" }).tap();
+          await page.getByText("Receita:").tap();
           await frase.waitFor({ state: "detached" });
         } else {
           await page.mouse.move(5, 5);

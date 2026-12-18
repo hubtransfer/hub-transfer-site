@@ -187,3 +187,31 @@ test("formulário: telefone com indicativo, voo nas chegadas, como se paga; o co
   assert.equal(P.precoTxt(null), "Preço por confirmar");
   assert.equal(P.precoTxt(45).replace(/\s/g, " "), "45,00 €");
 });
+
+test("ecrã do portal antigo: chegada/partida sai da rota; a referência vai nas observações", () => {
+  assert.equal(P.sentidoDaRota("Aeroporto de Lisboa, 1700-008 Lisboa, Portugal", "LIOZ Lisboa, Campo das Cebolas 24"), "chegada");
+  assert.equal(P.sentidoDaRota("LIOZ Lisboa, Campo das Cebolas 24", "Lisbon Airport"), "partida");
+  assert.equal(P.sentidoDaRota("LIOZ Lisboa", "Rua Augusta 1"), "");
+  assert.equal(P.sentidoDaRota("Aeroporto de Lisboa", "Aeroporto do Porto"), "");
+  const f = { nome: "Tom Inventado", telefone: "+44 7700 900123", data: "2026-12-20", hora: "14:20", sentido: "", origem: "LIOZ Lisboa",
+    destino: "Rua Augusta 1", pessoas: 2, malas: 2, voo: "", observacoes: "VIP", pagamento: "balcao", referencia: "BK-998877" };
+  assert.deepEqual(P.errosLocais(f).map((e) => e.campo), ["sentido"]);
+  assert.match(P.textoErroCampo("sentido", "aeroporto"), /aeroporto/);
+  assert.equal(P.corpoReservar({ ...f, sentido: "partida" }).observacoes, "Ref.: BK-998877 · VIP");
+  assert.equal(P.corpoReservar({ ...f, sentido: "partida", referencia: "", observacoes: "" }).observacoes, undefined);
+  for (const k of ["referencia", "ref"]) assert.equal(k in P.corpoReservar({ ...f, sentido: "partida" }), false);
+});
+
+test("lista «Viagens»: filtros (À espera inclui as de menos de 12 h) e os números do topo", () => {
+  const r = (id, pagamento, urgente, data, valor, sentido = "chegada", nome = "Ana Inventada") => ({ id, nome, data, hora: "10:00", sentido, pagamento, urgente, valor });
+  const L = [r("H-1", "pago", false, "2026-12-20", 40), r("H-2", "espera", true, "2026-12-18", 45, "partida", "Bruno Ficticio"),
+    r("H-3", "espera", false, "2026-12-22", null), r("H-4", "balcao", false, "2026-12-25", 45)];
+  const V = P.FILTROS_VAZIOS;
+  assert.equal(P.filtrarReservas(L, V).length, 4);
+  assert.deepEqual(P.filtrarReservas(L, { ...V, estado: "espera" }).map((x) => x.id), ["H-2", "H-3"]);
+  assert.deepEqual(P.filtrarReservas(L, { ...V, estado: "urgente" }).map((x) => x.id), ["H-2"]);
+  assert.deepEqual(P.filtrarReservas(L, { ...V, ini: "2026-12-19", fim: "2026-12-22" }).map((x) => x.id), ["H-1", "H-3"]);
+  assert.deepEqual(P.filtrarReservas(L, { ...V, sentido: "partida" }).map((x) => x.id), ["H-2"]);
+  assert.deepEqual(P.filtrarReservas(L, { ...V, cliente: "bruno" }).map((x) => x.id), ["H-2"]);
+  assert.deepEqual(P.resumoReservas(L), { total: 4, espera: 2, pagas: 1, balcao: 1, receita: 130, receitaEspera: 45, receitaPaga: 40, receitaBalcao: 45 });
+});
