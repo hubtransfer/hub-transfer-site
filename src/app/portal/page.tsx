@@ -15,6 +15,7 @@ import type { Transfer } from "@/lib/transfers";
 import { getSession, fetchHotelUrl, saveHotelUrl } from "@/lib/auth";
 import CancelarViagemModal, { type AlvoCancelar } from "@/components/shared/CancelarViagem";
 import ChangePasswordModal from "@/components/shared/ChangePasswordModal";
+import PortalLioz from "@/components/portal/lioz/PortalLioz";
 
 type PortalTab = "form" | "viagens" | "live";
 
@@ -31,6 +32,8 @@ export default function PortalPage() {
   const [hotelName, setHotelName] = useState("");
   const [hotelCode, setHotelCode] = useState("");
   const [noUrl, setNoUrl] = useState(false);
+  // 18/12: hotel do portal novo (login com portalCentral) — reserva na HUB-Central pelas acções «hotel…»
+  const [portalCentral, setPortalCentral] = useState(false);
   const [hotelGasUrl, setHotelGasUrl] = useState("");
   const [urlSaving, setUrlSaving] = useState(false);
   const [urlToast, setUrlToast] = useState("");
@@ -67,6 +70,15 @@ export default function PortalPage() {
       setHotelCode(code);
       setHotelName(session?.name || code);
     }
+    if (session.role === "hotel" && session.portalCentral) {
+      // nunca o getHotelUrl nem a lista antiga: nada de webappUrl nem de viagens guardadas
+      localStorage.removeItem("webappUrl");
+      store.limparViagens();
+      setHotelCode(session.hotelCode || code);
+      setPortalCentral(true);
+      setAuthChecked(true);
+      return;
+    }
     setAuthChecked(true);
     (async () => {
       if (!code) { store.loadFromSheets(); return; }
@@ -86,6 +98,7 @@ export default function PortalPage() {
 
   // Keyboard shortcuts
   useEffect(() => {
+    if (portalCentral) return;
     const handler = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.key === "e") { e.preventDefault(); store.exportCSV(); }
       if (e.ctrlKey && e.key === "r" && !e.shiftKey) { e.preventDefault(); store.loadFromSheets(); }
@@ -93,7 +106,7 @@ export default function PortalPage() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [activeTab, store, sairDaEdicao]);
+  }, [activeTab, store, sairDaEdicao, portalCentral]);
 
   const handleEdit = useCallback(
     (id: number | string) => {
@@ -123,6 +136,8 @@ export default function PortalPage() {
       </div>
     );
   }
+
+  if (portalCentral) return <PortalLioz hotelName={hotelName || hotelCode} hotelCode={hotelCode} />;
 
   return (
     <div className="min-h-screen bg-[#0A0A0A]">

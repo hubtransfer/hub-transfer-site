@@ -32,7 +32,7 @@ export const MIN_S = 31 * 60;
 
 /** O bilhete, como o backend o assina (CRM_LINK_SITE.js · hubCrmlBilhete_). */
 export interface Bilhete {
-  v: string; // V-0001
+  v: string; // V-0001 (CRM) ou H-0001 (portal do hotel, 18/12)
   c: number; // cêntimos
   L: Lingua;
   n: string; // o primeiro nome (para a mensagem)
@@ -52,7 +52,14 @@ export interface Bilhete {
   de?: string; // o destino («Hotel Avenida Palace, Lisboa»)
   p?: number; // pessoas
   cat?: string; // o carro («Sedan»)
+  // 18/12 (portal do hotel, _pedidos/2026-12-17-portal-hotel-lioz-backend.md): o bilhete de uma reserva H-… traz o: "HOTEL"
+  // (a origem, não a recolha) e h: o código do hotel ("LIOZ").
+  h?: string;
 }
+
+/** 18/12: a reserva do portal do hotel (H-0001…), o mesmo bilhete do CRM com «o: HOTEL». */
+export const VENDA_HOTEL_RE = /^H-\d{4,}$/;
+export const ehBilheteHotel = (b: Pick<Bilhete, "v">) => VENDA_HOTEL_RE.test(String(b.v));
 
 export const linguaDe = (L: unknown): Lingua => {
   const l = String(L || "").toUpperCase().slice(0, 2);
@@ -78,8 +85,10 @@ export function lerBilhete(bilhete: unknown, segredo: string, agoraMs: number): 
   } catch {
     return null;
   }
-  if (!o || !/^V-\d{4}$/.test(String(o.v)) || !(Number(o.e) > agoraMs)) return null;
-  if (!Number.isInteger(o.c) || o.c < 50 || !/^\d{10,15}$/.test(String(o.t))) return null;
+  const hotel = !!o && VENDA_HOTEL_RE.test(String(o.v));
+  if (!o || !(/^V-\d{4}$/.test(String(o.v)) || hotel) || !(Number(o.e) > agoraMs)) return null;
+  // o hotel aceita os telefones que o backend aceita (8 a 15 algarismos, com o indicativo)
+  if (!Number.isInteger(o.c) || o.c < 50 || !(hotel ? /^\d{8,15}$/ : /^\d{10,15}$/).test(String(o.t))) return null;
   return { ...o, L: linguaDe(o.L), k: Number(o.k) || 0, x: Number(o.x) || HORAS_MAX };
 }
 
@@ -117,9 +126,12 @@ export function formSessao(b: Bilhete, curto: string, agoraMs: number, cliente: 
   f.set("line_items[0][price_data][currency]", "eur");
   f.set("line_items[0][price_data][unit_amount]", String(b.c));
   f.set("line_items[0][price_data][product_data][name]", (b.ds || b.s || "HUB Transfer").slice(0, 120));
-  const meta: Record<string, string> = { venda: b.v, curto, k: String(b.k), origem: "CRM", L: b.L, servico: b.s, data: b.d, ds: (b.ds || "").slice(0, 120) };
+  // 18/12: a reserva do hotel (H-…) vai com origem «HOTEL» — é por ela que o webhook manda a venda ao backend
+  const hotel = ehBilheteHotel(b);
+  const meta: Record<string, string> = { venda: b.v, curto, k: String(b.k), origem: hotel ? "HOTEL" : "CRM", L: b.L, servico: b.s, data: b.d, ds: (b.ds || "").slice(0, 120) };
+  if (hotel && b.h) meta.hotel = String(b.h).slice(0, 20);
   // 14/12: a viagem e a nota da página do orçamento (a Stripe aceita até 500 caracteres por valor)
-  if (b.o) meta.o = String(b.o).slice(0, 120);
+  if (b.o && !hotel) meta.o = String(b.o).slice(0, 120);
   if (b.de) meta.de = String(b.de).slice(0, 120);
   if (Number(b.p) > 0) meta.p = String(Math.round(Number(b.p)));
   if (b.cat) meta.cat = String(b.cat).slice(0, 20);

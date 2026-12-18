@@ -11,6 +11,9 @@ export interface AuthSession {
   code?: string;
   phone?: string;
   cracha?: string;   // devolvido pelo validateLogin — segue nos action=viagens do admin e do portal
+  /** 18/12: hotel do portal novo (Lioz): reserva direto na HUB-Central com as acções «hotel…» (nunca getHotelUrl/addTransfer) */
+  portalCentral?: boolean;
+  hotelCode?: string;
   expiresAt?: number; // timestamp — session expires after 8 hours
 }
 
@@ -144,6 +147,7 @@ export async function validateLogin(
         code: data.code,
         phone: data.phone,
         ...(data.cracha ? { cracha: String(data.cracha) } : {}),
+        ...(data.role === "hotel" && data.portalCentral === true ? { portalCentral: true, hotelCode: String(data.hotelCode || data.code || "").toUpperCase() } : {}),
       };
       return { success: true, session };
     }
