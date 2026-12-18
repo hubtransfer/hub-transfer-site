@@ -229,7 +229,7 @@ for (const ecra of ECRAS) {
         assert.equal(r.pagamento, "link");
         assert.equal(r.data, AMANHA);
         assert.equal(r.origem, "Aeroporto de Lisboa");
-        assert.match(r.destino, /Hotel Lioz/);
+        assert.equal(r.destino, "LIOZ Lisboa, Campo das Cebolas 24, 1200-225 Lisboa, Portugal");
         for (const k of ["valor", "pagoPara", "pagoParaQuem"]) assert.equal(k in r, false);
         await page.getByTestId("lioz-qr-img").waitFor();
         const url = (await page.getByTestId("lioz-qr-url").textContent()).trim();
@@ -251,6 +251,7 @@ for (const ecra of ECRAS) {
         const r = recebidos.find((x) => x.action === "hotelReservar" && x.nome === "Eva Ficticia");
         assert.equal(r.sentido, "partida");
         assert.equal(r.destino, "Aeroporto de Lisboa");
+        assert.equal(r.origem, "LIOZ Lisboa, Campo das Cebolas 24, 1200-225 Lisboa, Portugal");
         assert.equal(r.pagamento, "balcao");
         assert.equal("voo" in r, false);
       });

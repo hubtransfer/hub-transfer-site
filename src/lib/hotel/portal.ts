@@ -172,7 +172,7 @@ export const quandoTxt = (s: string) => {
 
 /** A morada do hotel do portal (o «Hotel» do formulário). */
 export const MORADA_HOTEL: Record<string, string> = {
-  LIOZ: "Hotel Lioz, Rua dos Fanqueiros 204, 1100-233 Lisboa, Portugal",
+  LIOZ: "LIOZ Lisboa, Campo das Cebolas 24, 1200-225 Lisboa, Portugal", // registo do Turismo de Portugal (18/12, Junior)
 };
 export const moradaDoHotel = (codigo: string, nome: string) => MORADA_HOTEL[String(codigo || "").toUpperCase()] || nome || "";
 
