@@ -95,6 +95,7 @@ export function textoErroCampo(campo: string, motivo: string): string {
       origem: "a origem", destino: "o destino", pessoas: "as pessoas", malas: "as malas", voo: "o voo (obrigatório nas chegadas)", pagamento: "como se paga" };
     return `Falta ${nome[campo] || campo}.`;
   }
+  if (campo === "sentido") return "Um dos lados tem de ser o aeroporto: «Aeroporto» na origem (chegada) ou no destino (partida).";
   if (campo === "nome" && motivo === "invalido") return "Escreva o nome verdadeiro do hóspede (nome e apelido).";
   if (campo === "telefone" && motivo === "indicativo") return "O telefone tem de começar por + ou 00 (com o indicativo do país).";
   if (motivo === "passado") return "Esta data e hora já passaram.";
@@ -109,7 +110,8 @@ export interface FormReserva {
   telefone: string;
   data: string;
   hora: string;
-  sentido: Sentido;
+  /** Sai da origem e do destino (sentidoDaRota): o ecrã é o do portal antigo, sem botões «Chegada / Partida». */
+  sentido: Sentido | "";
   origem: string;
   destino: string;
   pessoas: number;
@@ -117,6 +119,23 @@ export interface FormReserva {
   voo: string;
   observacoes: string;
   pagamento: FormaPagamento | "";
+  /** A referência do hotel (Booking.com…): o backend não tem o campo, vai à frente das observações. */
+  referencia?: string;
+}
+
+const EH_AEROPORTO = /aeroporto|airport|aeropuerto|a[ée]roport|flughafen/i;
+/** Chegada se a origem é o aeroporto, partida se é o destino; "" se nenhum (ou os dois). */
+export function sentidoDaRota(origem: string, destino: string): Sentido | "" {
+  const o = EH_AEROPORTO.test(origem || ""), d = EH_AEROPORTO.test(destino || "");
+  if (o && !d) return "chegada";
+  if (d && !o) return "partida";
+  return "";
+}
+
+/** As observações que seguem para o backend: «Ref.: …» à frente, se houver referência (máx. 300). */
+export function observacoesComRef(f: Pick<FormReserva, "observacoes" | "referencia">): string {
+  const ref = String(f.referencia || "").trim();
+  return [ref ? `Ref.: ${ref}` : "", f.observacoes.trim()].filter(Boolean).join(" · ").slice(0, 300);
 }
 
 /** A mesma conferência do backend, antes de enviar (o backend volta a conferir). */
@@ -130,6 +149,7 @@ export function errosLocais(f: FormReserva): { campo: string; motivo: string }[]
   if (!f.hora) e.push({ campo: "hora", motivo: "em_falta" });
   if (!f.origem.trim()) e.push({ campo: "origem", motivo: "em_falta" });
   if (!f.destino.trim()) e.push({ campo: "destino", motivo: "em_falta" });
+  if (f.origem.trim() && f.destino.trim() && !f.sentido) e.push({ campo: "sentido", motivo: "aeroporto" });
   if (!(Number.isInteger(f.pessoas) && f.pessoas >= 1 && f.pessoas <= MAX_PESSOAS)) e.push({ campo: "pessoas", motivo: "invalido" });
   if (!(Number.isInteger(f.malas) && f.malas >= 0 && f.malas <= MAX_MALAS)) e.push({ campo: "malas", motivo: "invalido" });
   if (f.sentido === "chegada" && !f.voo.trim()) e.push({ campo: "voo", motivo: "em_falta" });
@@ -151,7 +171,7 @@ export function corpoReservar(f: FormReserva): Record<string, unknown> {
     pessoas: f.pessoas,
     malas: f.malas,
     ...(f.voo.trim() ? { voo: f.voo.trim().toUpperCase().replace(/\s+/g, "") } : {}),
-    ...(f.observacoes.trim() ? { observacoes: f.observacoes.trim() } : {}),
+    ...(observacoesComRef(f) ? { observacoes: observacoesComRef(f) } : {}),
     pagamento: f.pagamento,
   };
 }
@@ -179,4 +199,41 @@ export const moradaDoHotel = (codigo: string, nome: string) => MORADA_HOTEL[Stri
 /** Origem e destino de cada sentido: chegada = aeroporto → hotel; partida = hotel → aeroporto. */
 export function rotaDoSentido(sentido: Sentido, morada: string): { origem: string; destino: string } {
   return sentido === "chegada" ? { origem: AEROPORTO_LISBOA, destino: morada } : { origem: morada, destino: AEROPORTO_LISBOA };
+}
+
+// ── A lista «Viagens» (o mesmo ecrã da tabela do portal antigo) ──
+export type EstadoFiltro = "" | "espera" | "urgente" | "pago" | "balcao";
+export interface FiltrosReservas { ini: string; fim: string; estado: EstadoFiltro; sentido: "" | Sentido; cliente: string }
+export const FILTROS_VAZIOS: FiltrosReservas = { ini: "", fim: "", estado: "", sentido: "", cliente: "" };
+
+/** O estado de uma reserva para os filtros e os números do topo. */
+export const estadoDe = (r: Pick<ReservaHotel, "pagamento" | "urgente">): Exclude<EstadoFiltro, ""> =>
+  r.pagamento === "espera" && r.urgente ? "urgente" : r.pagamento;
+
+const semAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** «À espera» inclui as de menos de 12 h; as datas são yyyy-MM-dd (comparam como texto). */
+export function filtrarReservas(lst: ReservaHotel[], f: FiltrosReservas): ReservaHotel[] {
+  const q = semAcentos(f.cliente.trim());
+  return lst.filter((r) => {
+    if (f.ini && r.data < f.ini) return false;
+    if (f.fim && r.data > f.fim) return false;
+    if (f.sentido && r.sentido !== f.sentido) return false;
+    if (f.estado) {
+      const e = estadoDe(r);
+      if (f.estado === "espera" ? r.pagamento !== "espera" : e !== f.estado) return false;
+    }
+    if (q && !semAcentos(`${r.nome} ${r.ref || ""} ${r.id}`).includes(q)) return false;
+    return true;
+  });
+}
+
+/** Os números do topo e a linha da receita (só reservas com preço contam na receita). */
+export function resumoReservas(lst: ReservaHotel[]) {
+  const soma = (xs: ReservaHotel[]) => xs.reduce((t, r) => t + (Number(r.valor) > 0 ? Number(r.valor) : 0), 0);
+  const espera = lst.filter((r) => r.pagamento === "espera"), pagas = lst.filter((r) => r.pagamento === "pago"), balcao = lst.filter((r) => r.pagamento === "balcao");
+  return {
+    total: lst.length, espera: espera.length, pagas: pagas.length, balcao: balcao.length,
+    receita: soma(lst), receitaEspera: soma(espera), receitaPaga: soma(pagas), receitaBalcao: soma(balcao),
+  };
 }
