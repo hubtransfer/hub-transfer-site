@@ -3,6 +3,7 @@
 import { HUB_CENTRAL_URL } from "./trips";
 import { crachaParam } from "./cracha";
 import { apagarDadosMotorista, prazoSessaoNova } from "./motoristaSessao";
+import { apagarDadosPortal } from "./portalHotelUrl";
 
 export interface AuthSession {
   name: string;
@@ -61,6 +62,8 @@ export function setSession(session: AuthSession): void {
   // Entrar apaga o nome e as viagens guardadas de qualquer motorista anterior:
   // na app do motorista só o crachá deste login decide quem é (caso de 21/11).
   apagarDadosMotorista(localStorage);
+  // …e a lista guardada do portal de outro login (um hotel só vê as suas)
+  apagarDadosPortal(localStorage);
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   // Also set legacy keys for backward compatibility (o motorista já não tem nenhuma)
   if (session.role === "hotel") {
@@ -73,6 +76,7 @@ export function clearSession(): void {
   try { localStorage.removeItem(SESSION_KEY); } catch { /* */ }
   // Sair apaga também o nome e as viagens guardadas do motorista
   try { apagarDadosMotorista(localStorage); } catch { /* */ }
+  try { apagarDadosPortal(localStorage); } catch { /* */ }
   try {
     localStorage.removeItem("hub_hotel_name");
     localStorage.removeItem("hub_hotel_code");
