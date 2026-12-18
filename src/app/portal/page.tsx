@@ -76,6 +76,9 @@ export default function PortalPage() {
         setHotelGasUrl(url);
         store.loadFromSheets();
       } else {
+        // Sem URL própria: lista vazia (nunca a de outro login nem a da Central)
+        localStorage.removeItem("webappUrl");
+        store.limparViagens();
         setNoUrl(true);
       }
     })();

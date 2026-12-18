@@ -58,6 +58,8 @@ interface TransferStore {
 
   // Actions
   loadFromSheets: () => Promise<void>;
+  /** Esvazia a lista (e a cópia no aparelho): hotel sem URL própria não vê nada. */
+  limparViagens: () => void;
   submitTransfer: (formData: Partial<Transfer>) => Promise<void>;
   editService: (id: number | string) => Transfer | undefined;
   changeStatus: (id: number | string) => void;
@@ -251,6 +253,15 @@ export function useTransferStore(): TransferStore {
       }, 2000);
       return () => clearTimeout(timer);
     }
+  }, []);
+
+  const limparViagens = useCallback(() => {
+    setServices([]);
+    try {
+      localStorage.removeItem(LS_SERVICES);
+      localStorage.removeItem(LS_LAST_SYNC);
+    } catch { /* sem acesso ao storage */ }
+    setLastSyncTime(null);
   }, []);
 
   // ─── loadFromSheets ───
@@ -549,6 +560,7 @@ export function useTransferStore(): TransferStore {
 
     // Actions
     loadFromSheets,
+    limparViagens,
     submitTransfer,
     editService,
     changeStatus,

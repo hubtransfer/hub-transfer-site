@@ -10,6 +10,7 @@ import {
 } from "./transfers";
 import { getSession, ehHubCentral, crachaPara } from "./auth";
 import { comCracha, crachaCampo } from "./cracha";
+import { urlDoPortal } from "./portalHotelUrl";
 
 function getWebAppUrl(): string {
   if (typeof window === "undefined") return WEBAPP_URL;
@@ -17,13 +18,13 @@ function getWebAppUrl(): string {
   // grava no GAS dele). Sem ela, o valor é resto de uma sessão antiga e
   // mandava as viagens do admin para o script errado — limpa-se e grava-se
   // sempre no HUB Central.
+  // Hotel sem URL própria → "" (nunca a HUB-Central: o getAllData dela
+  // devolve a folha inteira — caso do Lioz, 18/12/2026).
   const session = getSession();
   if (session?.role !== "hotel") {
     try { localStorage.removeItem("webappUrl"); } catch { /* */ }
-    return WEBAPP_URL;
   }
-  const saved = localStorage.getItem("webappUrl");
-  return saved?.trim() || WEBAPP_URL;
+  return urlDoPortal(session?.role, localStorage.getItem("webappUrl"), WEBAPP_URL);
 }
 
 export function saveWebappUrl(url: string): void {
@@ -68,6 +69,7 @@ export async function testBasicConnectivity(): Promise<{
   message: string;
 }> {
   const url = getWebAppUrl();
+  if (!url) return { success: false, message: "URL não configurada" };
   try {
     await fetch(url + "?ping=true" + crachaPara(url), { method: "GET", mode: "no-cors" });
     await fetch(url, {
