@@ -49,7 +49,8 @@ export type CorpoConfirmado = {
   sessao: string;
   valorCent: number;
   moeda: string;
-  /** 08/12: a venda do CRM cujo link saiu do site (metadata «venda» + «curto»): o backend cria o K-… e o P-… só agora. */
+  /** 08/12: a venda do CRM cujo link saiu do site (metadata «venda» + «curto»): o backend cria o K-… e o P-… só agora.
+   *  18/12: também a reserva do portal do hotel (origem «HOTEL», venda H-…): só isto põe «✅ Pago». */
   venda?: string;
 };
 
@@ -82,6 +83,7 @@ export function corpoDoEvento(ev: Evento, segredo: string): CorpoConfirmado | nu
     valorCent: Number(s.amount_total ?? NaN),
     moeda: String(s.currency ?? ""),
     ...(m.origem === "CRM" && m.curto && /^V-\d{4}$/.test(String(m.venda ?? "")) ? { venda: String(m.venda) } : {}),
+    ...(m.origem === "HOTEL" && /^H-\d{4,}$/.test(String(m.venda ?? "")) ? { venda: String(m.venda) } : {}),
   };
 }
 
