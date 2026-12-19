@@ -15,6 +15,8 @@ export type RespostaApi = {
   link?: { url: string; expiraEm: string };
   linkErro?: string;
   repetido?: boolean;
+  /** A mesma reserva carregada outra vez (mesma chave, ou mesmo telefone/dia/hora/sentido em 15 min). */
+  repetida?: boolean;
 };
 
 export async function chamarHotel(action: string, extra: Record<string, unknown> = {}): Promise<RespostaApi> {

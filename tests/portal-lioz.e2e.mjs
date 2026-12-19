@@ -31,6 +31,8 @@ const AMANHA = diaLisboa(1);
 const recebidos = [];
 let reservas = [];
 let n = 0;
+const chaves = new Map(); // chave → id (o backend: a mesma chave do mesmo hotel em 24 h → a reserva que já existe)
+let lento = false;         // o hotelReservar demora mais do que o HOTEL_TEMPO_MS do site
 const COR = { pago: { fundo: "#C6E03A", letra: "#000000" }, espera: { fundo: "#C5CAE9", letra: "#000000" }, urgente: { fundo: "#CC0000", letra: "#FFFFFF" }, balcao: { fundo: "#F08BD6", letra: "#000000" } };
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 function bilhete(r) {
@@ -68,6 +70,12 @@ function hotel(p) {
   if (p.action === "hotelCotar") return { ok: true, valor: Number(p.pessoas) <= 4 ? 45 : null, porConfirmar: Number(p.pessoas) > 4 };
   if (p.action === "hotelReservas") return { ok: true, reservas: reservas.map(vista) };
   if (p.action === "hotelReservar") {
+    if (p.chave !== undefined && !/^[A-Za-z0-9_-]{8,64}$/.test(String(p.chave))) return { ok: false, motivo: "dados", erros: [{ campo: "chave", motivo: "invalido" }] };
+    if (p.chave && chaves.has(p.chave)) {
+      const r = reservas.find((x) => x.id === chaves.get(p.chave));
+      const v = vista(r);
+      return { ok: true, repetida: true, reserva: v, bilhete: r.pagamento === "espera" && !r.link && r.valor ? bilhete(r) : "" };
+    }
     const erros = [];
     if (!/^\+\d{8,15}$/.test(String(p.telefone || ""))) erros.push({ campo: "telefone", motivo: "indicativo" });
     if (p.sentido === "chegada" && !p.voo) erros.push({ campo: "voo", motivo: "em_falta" });
@@ -78,7 +86,9 @@ function hotel(p) {
     const r = { id, ref: `LIOZ - ${n}`, nome: p.nome, data: p.data, hora: p.hora, sentido: p.sentido, origem: p.origem, destino: p.destino, pessoas: p.pessoas, malas: p.malas,
       voo: p.voo || "", valor, pagamento: p.pagamento === "balcao" ? "balcao" : "espera", urgente: false, link: "", expiraEm: "", tel: String(p.telefone).slice(1) };
     reservas.push(r);
-    return { ok: true, reserva: vista(r), bilhete: r.pagamento === "espera" && valor ? bilhete(r) : "" };
+    if (p.chave) chaves.set(p.chave, id);
+    // a viagem entra na HUB-Central depois (fila): a resposta rápida traz a «LIOZ - n» vazia
+    return { ok: true, reserva: { ...vista(r), ref: "", centralId: "" }, bilhete: r.pagamento === "espera" && valor ? bilhete(r) : "" };
   }
   if (p.action === "hotelBalcao") {
     const r = reservas.find((x) => x.id === p.id);
@@ -115,8 +125,9 @@ before(async () => {
       let p = {};
       try { p = JSON.parse(b); } catch { p = { invalido: b }; }
       recebidos.push(p);
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(hotel(p)));
+      const resposta = JSON.stringify(hotel(p));
+      const enviar = () => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(resposta); };
+      if (lento && p.action === "hotelReservar") setTimeout(enviar, 4000); else enviar();
     });
   });
   await new Promise((r) => backend.listen(PORTA_BACK, "127.0.0.1", r));
@@ -127,6 +138,7 @@ before(async () => {
       CRM_LINK_SEGREDO: SEG,
       STRIPE_SECRET_KEY: "rk_test_falsa_e2e",
       HIBRIDO_PAGAR_SEGREDO: SEG_HUB,
+      HOTEL_TEMPO_MS: "2500",
       STRIPE_FALSA: "1",
       NODE_OPTIONS: `${process.env.NODE_OPTIONS || ""} --import ./tests/apoio/stripe-falsa.mjs`.trim(),
     },
@@ -157,6 +169,8 @@ for (const ecra of ECRAS) {
   test(`Portal do Lioz · ${ecra.nome}`, async (t) => {
     semear();
     recebidos.length = 0;
+    chaves.clear();
+    lento = false;
     const browser = await ecra.motor.launch();
     const ctx = await browser.newContext(ecra.ctx);
     const google = []; // tudo o que o browser pediu à HUB-Central verdadeira (respondido aqui, nunca sai)
@@ -250,6 +264,11 @@ for (const ecra of ECRAS) {
         assert.equal(r.hora, "14:20");
         assert.equal(r.data, AMANHA);
         assert.equal(r.observacoes, "Ref.: BK-123");
+        const tentativas = recebidos.filter((x) => x.action === "hotelReservar");
+        assert.match(r.chave, /^[A-Za-z0-9_-]{8,64}$/);
+        assert.ok(tentativas.every((x) => x.chave === r.chave), "a mesma chave em todas as tentativas do mesmo formulário");
+        assert.equal((await page.getByTestId("lioz-feito-ref").textContent()).trim(), "H-0004 · a registar…");
+        assert.equal(await page.getByTestId("lioz-repetida").count(), 0);
         assert.equal(r.origem, "Aeroporto de Lisboa, 1700-008 Lisboa, Portugal");
         assert.equal(r.destino, "LIOZ Lisboa, Campo das Cebolas 24, 1200-225 Lisboa, Portugal");
         for (const k of ["valor", "valorTotal", "pagoPara", "pagoParaQuem", "referencia"]) assert.equal(k in r, false);
@@ -280,13 +299,42 @@ for (const ecra of ECRAS) {
         assert.equal(r.origem, "LIOZ Lisboa, Campo das Cebolas 24, 1200-225 Lisboa, Portugal");
         assert.equal(r.pagamento, "balcao");
         assert.equal("voo" in r, false);
+        const daniel = recebidos.find((x) => x.action === "hotelReservar" && x.nome === "Daniel Inventado");
+        assert.notEqual(r.chave, daniel.chave, "chave nova depois de limpar o formulário");
+      });
+
+      await t.test("o sistema demora: «A reserva pode já estar registada…»; carregar outra vez com a mesma chave → «Esta reserva já estava feita.», sem outra", async () => {
+        await page.getByTestId("lioz-novo").click();
+        await page.getByRole("button", { name: "Amanhã" }).click();
+        await page.getByTestId("lioz-origem-rapida").getByRole("button", { name: "Hotel" }).click();
+        await page.getByTestId("lioz-destino-rapida").getByRole("button", { name: "Aeroporto" }).click();
+        await page.locator("#lioz-nome").fill("Filipa Inventada");
+        await page.locator("#lioz-tel").fill("+351 913 000 111");
+        await page.locator("#lioz-hora").fill("09:00");
+        await page.getByRole("radio", { name: /Paga no balcão/ }).click();
+        lento = true;
+        await page.getByRole("button", { name: "Registar Transfer" }).click();
+        await page.getByText("A reserva pode já estar registada. Veja as Viagens antes de tentar outra vez.").waitFor();
+        lento = false;
+        await new Promise((r) => setTimeout(r, 1800)); // o backend acaba de gravar (a resposta chegou tarde demais)
+        const antes = reservas.length;
+        await page.getByRole("button", { name: "Registar Transfer" }).click();
+        await page.getByTestId("lioz-repetida").filter({ hasText: "Esta reserva já estava feita." }).waitFor();
+        assert.equal(reservas.length, antes, "não criou outra");
+        const t2 = recebidos.filter((x) => x.action === "hotelReservar" && x.nome === "Filipa Inventada");
+        assert.equal(t2.length, 2);
+        assert.equal(t2[0].chave, t2[1].chave);
+        assert.equal(reservas.filter((x) => x.nome === "Filipa Inventada").length, 1);
+        await page.getByTestId("lioz-novo").click();
       });
 
       await t.test("a lista: só as do hotel, com as cores combinadas", async () => {
         await page.getByRole("button", { name: /^Viagens/ }).click();
         await page.getByRole("button", { name: "Sincronizar" }).click();
-        await page.locator('[data-testid="lioz-reserva"][data-id="H-0005"]').waitFor();
-        assert.equal(await page.getByTestId("lioz-reserva").count(), 5);
+        await page.locator('[data-testid="lioz-reserva"][data-id="H-0006"]').waitFor();
+        assert.equal(await page.getByTestId("lioz-reserva").count(), 6);
+        // a «LIOZ - n» vazia logo a seguir à reserva aparece no hotelReservas seguinte
+        await page.locator('[data-testid="lioz-reserva"][data-id="H-0004"] td').nth(1).filter({ hasText: "LIOZ - 4" }).waitFor();
         const nome = (id) => page.locator(`[data-testid="lioz-reserva"][data-id="${id}"]`).getByTestId("lioz-nome");
         assert.equal(await fundo(nome("H-0001")), RGB.pago);
         assert.equal(await fundo(nome("H-0002")), RGB.urgente);

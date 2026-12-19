@@ -44,7 +44,8 @@ export async function POST(req: Request) {
     return responder({ ok: false, motivo: "pedido_invalido" }, 400);
   }
   const r = await acaoHotel(corpo, {
-    backend: (c) => postGas(c, 45_000),
+    // HOTEL_TEMPO_MS só para os testes (o e2e encurta-o para ver a mensagem «pode já estar registada»)
+    backend: (c) => postGas(c, Number(process.env.HOTEL_TEMPO_MS) > 0 ? Number(process.env.HOTEL_TEMPO_MS) : 45_000),
     criarLink: (bilhete) =>
       acaoLink({ action: "crmLinkCriar", bilhete }, {
         env: {

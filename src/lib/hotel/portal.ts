@@ -157,10 +157,28 @@ export function errosLocais(f: FormReserva): { campo: string; motivo: string }[]
   return e;
 }
 
+/** A chave do formulário (pedido do backend de 19/12): letras, algarismos, «-» e «_», 8 a 64. */
+export const CHAVE_RE = /^[A-Za-z0-9_-]{8,64}$/;
+/** Uma chave nova por formulário (só muda quando o formulário é limpo para outra reserva). */
+export function novaChave(): string {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  const b = new Uint8Array(16);
+  if (c && typeof c.getRandomValues === "function") c.getRandomValues(b);
+  else for (let i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** Quando o hotelReservar não responde a tempo: a reserva pode ter entrado (nunca pedir para repetir às cegas). */
+export const TEXTO_TALVEZ_REGISTADA = "A reserva pode já estar registada. Veja as Viagens antes de tentar outra vez.";
+export const TEXTO_REPETIDA = "Esta reserva já estava feita.";
+export const TEXTO_A_REGISTAR = "a registar…";
+
 /** O corpo do hotelReservar (sem o crachá, que a página junta). */
-export function corpoReservar(f: FormReserva): Record<string, unknown> {
+export function corpoReservar(f: FormReserva, chave?: string): Record<string, unknown> {
   return {
     action: "hotelReservar",
+    ...(chave && CHAVE_RE.test(chave) ? { chave } : {}),
     nome: f.nome.trim(),
     telefone: f.telefone.replace(/[\s\-().]/g, ""),
     data: f.data,
