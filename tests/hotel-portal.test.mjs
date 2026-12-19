@@ -215,3 +215,16 @@ test("lista «Viagens»: filtros (À espera inclui as de menos de 12 h) e os nú
   assert.deepEqual(P.filtrarReservas(L, { ...V, cliente: "bruno" }).map((x) => x.id), ["H-2"]);
   assert.deepEqual(P.resumoReservas(L), { total: 4, espera: 2, pagas: 1, balcao: 1, receita: 130, receitaEspera: 45, receitaPaga: 40, receitaBalcao: 45 });
 });
+
+test("a chave do formulário (pedido do backend de 19/12): segue no hotelReservar só se for válida", () => {
+  const f = { nome: "Tom Inventado", telefone: "+44 7700 900123", data: "2026-12-20", hora: "14:20", sentido: "partida", origem: "LIOZ Lisboa",
+    destino: "Aeroporto de Lisboa", pessoas: 2, malas: 2, voo: "", observacoes: "", pagamento: "link" };
+  const k = P.novaChave();
+  assert.match(k, P.CHAVE_RE);
+  assert.notEqual(k, P.novaChave());
+  assert.equal(P.corpoReservar(f, k).chave, k);
+  assert.equal("chave" in P.corpoReservar(f), false);
+  assert.equal("chave" in P.corpoReservar(f, "curta"), false);
+  assert.equal("chave" in P.corpoReservar(f, "com espaços e acentos à toa"), false);
+  assert.equal(P.TEXTO_TALVEZ_REGISTADA, "A reserva pode já estar registada. Veja as Viagens antes de tentar outra vez.");
+});

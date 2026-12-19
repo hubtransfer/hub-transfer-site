@@ -6,7 +6,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { getQuickPeriodDates, formatDisplayDate } from "@/lib/transfers";
 import {
-  type ReservaHotel, type FiltrosReservas, type EstadoFiltro, COR_HOTEL, FILTROS_VAZIOS,
+  type ReservaHotel, type FiltrosReservas, type EstadoFiltro, COR_HOTEL, FILTROS_VAZIOS, TEXTO_A_REGISTAR,
   corDaReserva, filtrarReservas, podeBalcao, podeNovoLink, resumoReservas, rotuloEstado, textoMotivo,
 } from "@/lib/hotel/portal";
 import { chamarHotel } from "./api";
@@ -301,7 +301,7 @@ export default function ReservasLista({ reservas, carregando, erro, ultimaSync, 
                         style={{ borderLeft: `3px solid ${cor.fundo}` }}
                         className="border-b border-[#1A1A1A] transition-colors bg-[#111] hover:bg-[#1A1A1A] align-top">
                         <td className="px-2 py-2 text-[#666] font-mono text-xs whitespace-nowrap">{r.id}</td>
-                        <td className="px-2 py-2 text-[#888] font-mono text-xs max-w-[80px] truncate">{r.ref || "—"}</td>
+                        <td className="px-2 py-2 text-[#888] font-mono text-xs max-w-[80px] truncate">{r.ref || <span className="italic text-[#666]">{TEXTO_A_REGISTAR}</span>}</td>
                         <td className="px-2 py-2"><NomeComFrase r={r} /></td>
                         <td className="px-2 py-2 whitespace-nowrap">
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ backgroundColor: `${tripColor}30`, color: tripColor }}>

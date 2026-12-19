@@ -12,7 +12,8 @@ import PhoneInput from "@/components/PhoneInput";
 import AddressAutocomplete from "@/components/shared/AddressAutocomplete";
 import {
   type FormReserva, type ReservaHotel, MAX_PESSOAS, MAX_MALAS,
-  corpoReservar, errosLocais, precoTxt, sentidoDaRota, textoErroCampo, textoMotivo,
+  TEXTO_A_REGISTAR, TEXTO_REPETIDA, TEXTO_TALVEZ_REGISTADA,
+  corpoReservar, errosLocais, novaChave, precoTxt, sentidoDaRota, textoErroCampo, textoMotivo,
 } from "@/lib/hotel/portal";
 import { chamarHotel } from "./api";
 import LinkQr from "./LinkQr";
@@ -43,7 +44,7 @@ const VAZIO: Campos = {
   pessoas: 1, malas: 1, voo: "", observacoes: "", pagamento: "",
 };
 
-type Resultado = { reserva: ReservaHotel; link?: { url: string; expiraEm: string }; linkErro?: string; pedido: "link" | "balcao" };
+type Resultado = { reserva: ReservaHotel; link?: { url: string; expiraEm: string }; linkErro?: string; repetida: boolean };
 
 export default function ReservaForm({ morada, onReservada }: { morada: string; onReservada: (r: ReservaHotel) => void }) {
   const [c, setC] = useState<Campos>(VAZIO);
@@ -52,6 +53,8 @@ export default function ReservaForm({ morada, onReservada }: { morada: string; o
   const [enviando, setEnviando] = useState(false);
   const [preco, setPreco] = useState<{ a: boolean; valor: number | null } | null>(null);
   const [feito, setFeito] = useState<Resultado | null>(null);
+  // A mesma chave em todas as tentativas deste formulário: o backend devolve a reserva que já existe em vez de criar outra
+  const [chave, setChave] = useState(novaChave);
 
   const sentido = sentidoDaRota(c.origem, c.destino);
   const f: FormReserva = useMemo(() => ({ ...c, sentido }), [c, sentido]);
@@ -91,20 +94,23 @@ export default function ReservaForm({ morada, onReservada }: { morada: string; o
       return;
     }
     setEnviando(true);
-    const r = await chamarHotel("hotelReservar", corpoReservar(f));
+    const r = await chamarHotel("hotelReservar", corpoReservar(f, chave));
     setEnviando(false);
     if (!r.ok || !r.reserva) {
       if (r.motivo === "dados" && r.erros?.length) {
         setErros(Object.fromEntries(r.erros.map((x) => [x.campo, textoErroCampo(x.campo, x.motivo)])));
         setAviso("Corrija os campos assinalados.");
-      } else setAviso(textoMotivo(r.motivo, r.message));
+      } else if (r.motivo === "tempo" || r.motivo === "rede") setAviso(TEXTO_TALVEZ_REGISTADA);
+      else setAviso(textoMotivo(r.motivo, r.message));
       return;
     }
-    setFeito({ reserva: r.reserva, link: r.link, linkErro: r.linkErro, pedido: c.pagamento === "balcao" ? "balcao" : "link" });
+    // repetida com o link ainda válido: vem sem bilhete, o link já vem na reserva
+    const link = r.link || (r.reserva.link ? { url: r.reserva.link, expiraEm: r.reserva.expiraEm } : undefined);
+    setFeito({ reserva: r.reserva, link, linkErro: r.linkErro, repetida: r.repetida === true });
     onReservada(r.reserva);
   };
 
-  const limpar = () => { setC(VAZIO); setErros({}); setAviso(""); setFeito(null); setPreco(null); };
+  const limpar = () => { setC(VAZIO); setErros({}); setAviso(""); setFeito(null); setPreco(null); setChave(novaChave()); };
 
   const handlePeopleSelect = (n: number) => {
     if (n === 8) { const v = window.prompt("Quantas pessoas?", "8"); if (v) { const p = parseInt(v); if (!isNaN(p) && p > 0) mudar("pessoas", Math.min(p, MAX_PESSOAS)); } return; }
@@ -148,14 +154,15 @@ export default function ReservaForm({ morada, onReservada }: { morada: string; o
       <div className="max-w-xl mx-auto space-y-4" data-testid="lioz-feito">
         <div className="bg-[#1A1A1A] border border-[#2A2A2A] rounded-xl p-5">
           <p className="text-lg font-bold text-[#F5F5F5]">Transfer registado ✓</p>
-          <p className="text-sm text-[#A0A0A0] mt-1 font-mono">{r.id}{r.ref ? ` · ${r.ref}` : ""}</p>
+          {feito.repetida && <p className="text-sm text-[#F0D030] font-semibold mt-1" data-testid="lioz-repetida">{TEXTO_REPETIDA}</p>}
+          <p className="text-sm text-[#A0A0A0] mt-1 font-mono" data-testid="lioz-feito-ref">{r.id} · {r.ref || TEXTO_A_REGISTAR}</p>
           <p className="text-sm text-[#F5F5F5] mt-2">{r.nome} · {r.data.slice(8, 10)}/{r.data.slice(5, 7)} às {r.hora} · {r.pessoas} pax</p>
           <p className="text-sm text-[#A0A0A0] mt-1">{r.frase}</p>
-          {feito.pedido === "balcao" && <p className="text-sm text-[#F5F5F5] mt-3">🏨 Paga no balcão — a HUB fatura o hotel no fim do mês.</p>}
-          {feito.pedido === "link" && r.porConfirmar && (
+          {r.pagamento === "balcao" && <p className="text-sm text-[#F5F5F5] mt-3">🏨 Paga no balcão — a HUB fatura o hotel no fim do mês.</p>}
+          {r.pagamento === "espera" && r.porConfirmar && (
             <p className="text-sm text-[#F5F5F5] mt-3">O preço ainda não está confirmado. A HUB já foi avisada; quando o preço chegar, abra «Viagens» e carregue «Outro link».</p>
           )}
-          {feito.pedido === "link" && !r.porConfirmar && !feito.link && (
+          {r.pagamento === "espera" && !r.porConfirmar && !feito.link && (
             <p className="text-sm text-[#FF8A80] mt-3" role="alert">
               O link de pagamento não saiu ({textoMotivo(feito.linkErro)}). Abra «Viagens» e carregue «Outro link».
             </p>
