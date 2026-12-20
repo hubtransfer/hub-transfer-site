@@ -47,6 +47,7 @@ import { LugarCampo, Numero, SeletorHora } from "./CamposVenda";
 import { AEROPORTO, OrcamentoRapido, notaParaLink, type NotaRapida } from "./OrcamentoRapido";
 import type { Preenchido } from "@/lib/crm/orcamentoCliente";
 import { linguaDoTelefone } from "@/lib/venda/orcamento";
+import { linguaPorIndicativo } from "@/lib/crm/indicativos";
 import type { Lingua } from "@/lib/venda/vigia";
 
 type Pedir = <T extends RespostaBase>(corpo: Record<string, unknown>) => Promise<T>;
@@ -706,14 +707,10 @@ export function FecharVenda({
 // ── «+ Novo cliente» ─────────────────────────────────────────────
 
 const LINGUAS_NOVO = ["PT", "EN", "ES", "FR", "IT"] as const;
-/** PURA: a língua pelo indicativo (como o servidor), para começar escolhida. */
+/** PURA: a língua pelo indicativo, para começar escolhida: a mesma tabela do backend (20/12: +55 português, América Latina
+ *  espanhol, África francófona francês…; src/lib/crm/indicativos.ts). A assistente pode sempre trocar no botão. */
 export function linguaPeloIndicativo(tel: string): string {
-  const d = String(tel || "").replace(/\D/g, "").replace(/^00/, "");
-  if (d.startsWith("351")) return "PT";
-  if (d.startsWith("34")) return "ES";
-  if (d.startsWith("33")) return "FR";
-  if (d.startsWith("39")) return "IT";
-  return "EN";
+  return linguaPorIndicativo(tel);
 }
 
 export function NovoCliente({ pedir, onFechar }: { pedir: Pedir; onFechar: () => void }) {

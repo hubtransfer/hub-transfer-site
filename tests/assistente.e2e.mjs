@@ -971,6 +971,16 @@ for (const ecra of ECRAS) {
         const antes = vendas.size;
         await page.getByTestId("novo-cliente-abrir-principal").click();
         await page.getByTestId("novo-nome").fill("Ana Teste");
+        // 20/12: a sugestão usa a tabela do backend (já não a lista curta): +55 português, América Latina espanhol, +212 francês
+        for (const [tel, L] of [["+55 11 91234 5678", "PT"], ["+52 55 1234 5678", "ES"], ["+212 612 345 678", "FR"], ["+49 151 2345 6789", "EN"]]) {
+          await page.getByTestId("novo-telefone").fill(tel);
+          assert.equal(await page.getByTestId(`novo-lingua-${L}`).getAttribute("aria-pressed"), "true", `${tel} → ${L}`);
+        }
+        // a assistente continua a poder trocar no botão, e a escolha fica mesmo que o número mude
+        await page.getByTestId("novo-lingua-IT").click();
+        await page.getByTestId("novo-telefone").fill("+52 55 1234 5678");
+        assert.equal(await page.getByTestId("novo-lingua-IT").getAttribute("aria-pressed"), "true", "a escolha à mão manda");
+        await page.getByTestId("novo-lingua-PT").click();
         await page.getByTestId("novo-telefone").fill("+351 912 345 678");
         assert.equal(await page.getByTestId("novo-lingua-PT").getAttribute("aria-pressed"), "true");
         await page.getByTestId("novo-criar").click();
