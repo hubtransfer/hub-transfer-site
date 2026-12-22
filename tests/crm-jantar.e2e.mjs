@@ -166,7 +166,7 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
         assert.deepEqual([ultimo("crmVendaCriar").horaMesa, ultimo("crmVendaCriar").hora], ["20:30", "20:00"]);
       });
 
-      for (const [cod, destino, precos, n] of [["PASSEIO_FATIMA_OBIDOS", "Fátima e Óbidos", ["229", "261", "348"], "4-fatima"], ["PASSEIO_SINTRA", "Sintra", ["159", "201", "268"], "5-sintra"]])
+      for (const [cod, destino, precos, n] of [["PASSEIO_FATIMA_OBIDOS", "Fátima e Óbidos", ["229", "261", "348"], "4-fatima"], ["PASSEIO_SINTRA", "Sintra e Cascais", ["159", "201", "268"], "5-sintra"]])
         await caso(`${destino}: o destino entra sozinho e o preço segue as pessoas`, cod, async ({ g, valor, foto }) => {
           assert.equal(await g("lugar-destino").inputValue(), destino);
           await g("lugar-origem").fill("Hotel Exemplo, Lisboa");
@@ -189,7 +189,7 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
           assert.deepEqual([c.servico, c.destino, c.pessoas, c.preco, c.hora, "horaMesa" in c], [cod, { texto: destino }, 4, Number(precos[2]), "09:00", false]);
         });
 
-      await caso("trocar de serviço limpa o destino errado, também ao voltar ao Rápido", "PASSEIO_SINTRA", async ({ g }) => {
+      await caso("trocar de serviço limpa o destino errado; voltar ao Rápido abre no botão certo", "PASSEIO_SINTRA", async ({ g }) => {
         await g("servico-MESA").click();
         assert.equal(await g("lugar-destino").inputValue(), "");
         await g("lugar-destino").fill("Restaurante Exemplo");
@@ -199,6 +199,9 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
         assert.equal(await g("lugar-destino").inputValue(), "");
         await g("servico-PASSEIO_SINTRA").click();
         await g("venda-modo-rapido").click();
+        assert.equal(await g("tipo-passeio").getAttribute("aria-pressed"), "true");
+        assert.equal(await g("lugar-destino").inputValue(), "Sintra e Cascais");
+        await g("tipo-transfer").click();
         assert.equal(await g("lugar-destino").inputValue(), "");
       });
 

@@ -10,8 +10,9 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { chromium, webkit, devices } from "playwright";
 
-const PORTA = 3108;
-const PORTA_BACK = 3198;
+const D = Number(process.env.PORTA_MAIS) || 0; // para correr partes ao mesmo tempo
+const PORTA = 3108 + D;
+const PORTA_BACK = 3198 + D;
 const BASE = `http://127.0.0.1:${PORTA}`;
 const CAPTURAS = process.env.ASSISTENTE_CAPTURAS || "";
 const CODIGO = "ABCD-EFGH-JKLM";
@@ -305,8 +306,14 @@ async function semDeslize(page, onde) {
   assert.ok(sw <= w, `${onde}: deslize horizontal ${sw} > ${w}`);
 }
 
+/** 22/12: os cartões em que já se mexeu ficam montados mas escondidos (para nada se perder): os testes olham só para o que se vê. */
+function soVisiveis(page) {
+  page.getByTestId = (id) => page.locator(`[data-testid="${id}"]:visible`);
+  return page;
+}
+
 async function proxima(page) {
-  const c = page.getByTestId("proxima");
+  const c = page.locator('[data-testid="proxima"]:visible'); // 22/12: os cartões em que já se mexeu ficam escondidos
   await c.waitFor();
   return c;
 }
@@ -363,7 +370,7 @@ for (const ecra of ECRAS) {
   test(`CRM da assistente · ${ecra.nome}`, async (t) => {
     const browser = await ecra.motor.launch();
     const ctx = await browser.newContext(ecra.ctx);
-    const page = await ctx.newPage();
+    const page = soVisiveis(await ctx.newPage());
     const foto = async (nome, inteira = true) => CAPTURAS && page.screenshot({ path: `${CAPTURAS}/${ecra.nome}-${nome}.png`, fullPage: inteira });
     try {
       modo = "ligado";
@@ -653,7 +660,7 @@ for (const ecra of ECRAS) {
         assert.equal(await page.getByTestId("nome").innerText(), "Sophie");
         assert.match(limpo(await page.getByTestId("dia-atual").innerText()), /26 de novembro/, "o dia continua visível no cartão");
         await foto("7-ontem-cliente", false);
-        await page.getByTestId("voltar-lista").click();
+        await page.getByTestId("voltar").click();
         await page.getByTestId("lista").waitFor();
 
         // o calendário: outro dia (sem viagens)
@@ -763,7 +770,7 @@ for (const ecra of ECRAS) {
     const browser = await ecra.motor.launch();
     const ctx = await browser.newContext(ecra.ctx);
     await microfoneFalso(ctx);
-    const page = await ctx.newPage();
+    const page = soVisiveis(await ctx.newPage());
     const foto = async (nome, inteira = true) => CAPTURAS && page.screenshot({ path: `${CAPTURAS}/${ecra.nome}-voz-${nome}.png`, fullPage: inteira });
     const quantos = (accao) => recebidos.filter((r) => r.action === accao).length;
     try {
@@ -873,7 +880,7 @@ for (const ecra of ECRAS) {
   test(`venda na chamada · ${ecra.nome}`, async (t) => {
     const browser = await ecra.motor.launch();
     const ctx = await browser.newContext(ecra.ctx);
-    const page = await ctx.newPage();
+    const page = soVisiveis(await ctx.newPage());
     const foto = async (nome, inteira = true) => CAPTURAS && page.screenshot({ path: `${CAPTURAS}/${ecra.nome}-venda-${nome}.png`, fullPage: inteira });
     const v = () => page.getByTestId("venda");
     try {
@@ -1025,7 +1032,7 @@ for (const ecra of ECRAS) {
   test(`orçamento rápido · ${ecra.nome}`, async (t) => {
     const browser = await ecra.motor.launch();
     const ctx = await browser.newContext(ecra.ctx);
-    const page = await ctx.newPage();
+    const page = soVisiveis(await ctx.newPage());
     const foto = async (nome) => CAPTURAS && page.screenshot({ path: `${CAPTURAS}/${ecra.nome}-rapido-${nome}.png`, fullPage: true });
     const v = () => page.getByTestId("venda");
     const ia = { pedidos: [], melhorar: null, traduzir: null, link: null };
@@ -1170,7 +1177,7 @@ for (const ecra of ECRAS) {
         for (let i = 0; i < 3; i++) await v().getByTestId("rapido-pessoas-mais").click();
         assert.match(await v().getByTestId("rapido-carro").innerText(), /4 pessoas/);
         assert.equal(await v().getByTestId("rapido-preco-LISBOA").innerText(), "22 €");
-        assert.ok(!(await v().getByTestId("rapido-gerar").isDisabled()), "4 pessoas não bloqueia");
+        await page.waitForFunction(() => !document.querySelector('[data-testid="rapido-gerar"]')?.disabled, null, { timeout: 5000 }); // 4 pessoas não bloqueia (22/12: espera pelo preço)
         await v().getByTestId("rapido-pessoas-mais").click();
         assert.match(await v().getByTestId("rapido-carro").innerText(), /não cabe num carro/);
         assert.equal(await v().getByTestId("rapido-preco-LISBOA").innerText(), "pede preço");
@@ -1209,7 +1216,7 @@ for (const ecra of ECRAS) {
   test(`fazer orçamento a um cliente da fila · ${ecra.nome}`, async (t) => {
     const browser = await ecra.motor.launch();
     const ctx = await browser.newContext(ecra.ctx);
-    const page = await ctx.newPage();
+    const page = soVisiveis(await ctx.newPage());
     const foto = async (nome) => CAPTURAS && page.screenshot({ path: `${CAPTURAS}/${ecra.nome}-orcamento-${nome}.png`, fullPage: true });
     const o = () => page.getByTestId("orcamento-cliente");
     try {
@@ -1218,6 +1225,7 @@ for (const ecra of ECRAS) {
       ligadosHoje.clear();
       feitasBack.clear();
       vendas.clear();
+      const desde = recebidos.length;
       await page.goto(`${BASE}/assistente`);
       await page.evaluate(() => sessionStorage.clear());
       await page.reload();
@@ -1244,7 +1252,8 @@ for (const ecra of ECRAS) {
         assert.equal(await o().getByTestId("rapido-para-AERO").getAttribute("aria-pressed"), "true");
         assert.equal(await o().getByTestId("rapido-pessoas").innerText(), "2", "as pessoas da chegada");
         assert.equal(await o().getByTestId("rapido-hora").inputValue(), "", "o dia e a hora ficam para a assistente");
-        assert.equal(ultimo("crmVendaServicos").ref, "C-0101");
+        // 22/12: o CRM prepara também o cliente seguinte (C-0102): o pedido dele pode chegar depois do da Marta
+        assert.ok(recebidos.slice(desde).some((r) => r.action === "crmVendaServicos" && r.ref === "C-0101"), "os serviços pedem-se para a cliente aberta");
         assert.equal(recebidos.filter((r) => r.action === "crmRegistar").length, antes, "não marca resultado nenhum");
         assert.equal(await page.getByTestId("fechar-venda-abrir").count(), 0, "o resultado continua à parte, por marcar");
         assert.equal(await page.getByTestId("ligar").getAttribute("href"), "tel:+351910000101", "o «Ligar» continua lá");
@@ -1273,7 +1282,7 @@ for (const ecra of ECRAS) {
 
       await t.test("no cartão: o botão abre e fecha o orçamento; quem já tem a volta → em branco e o aviso", async () => {
         await escolherNaLista(page, "C-0104");
-        assert.equal(await o().count(), 0, "escolher o cliente na lista não abre o orçamento");
+        assert.ok(!(await o().isVisible()), "escolher o cliente na lista não abre o orçamento");
         assert.equal(limpo(await page.getByTestId("volta-reservada").innerText()), "Já tem a volta: 30/11 às 07:15");
         const b = page.getByTestId("proxima").getByTestId("fazer-orcamento");
         assert.equal(await b.getAttribute("aria-expanded"), "false");
@@ -1284,7 +1293,7 @@ for (const ecra of ECRAS) {
         assert.equal(await o().getByTestId("rapido-pessoas").innerText(), "1");
         assert.equal(limpo(await b.innerText()), "Fechar o orçamento");
         await b.click();
-        assert.equal(await o().count(), 0);
+        assert.ok(!(await o().isVisible()));
 
         // partiu (a última viagem é a partida) → em branco também
         await escolherNaLista(page, "C-0102");
@@ -1308,7 +1317,7 @@ for (const ecra of ECRAS) {
   test(`avaliação no Google pelo cartão · ${ecra.nome}`, async (t) => {
     const browser = await ecra.motor.launch();
     const ctx = await browser.newContext(ecra.ctx);
-    const page = await ctx.newPage();
+    const page = soVisiveis(await ctx.newPage());
     const foto = async (nome, alvo) => CAPTURAS && (alvo || page).screenshot({ path: `${CAPTURAS}/${ecra.nome}-google-${nome}.png`, ...(alvo ? {} : { fullPage: true }) });
     const cartao = () => page.getByTestId("proxima");
     const g = (id) => cartao().getByTestId(id);

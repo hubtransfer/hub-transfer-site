@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { chromium, webkit, devices } from "playwright";
 
-const PORTA = 3131, PB = 3231, BASE = `http://127.0.0.1:${PORTA}`, SEG = "segredo-inventado", LENTO = 2500, CAPTURAS = process.env.CRM_CAPTURAS || "";
+const D = Number(process.env.PORTA_MAIS) || 0, PORTA = 3131 + D, PB = 3231 + D, BASE = `http://127.0.0.1:${PORTA}`, SEG = "segredo-inventado", LENTO = 2500, CAPTURAS = process.env.CRM_CAPTURAS || "";
 const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
 const HOJE = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date());
 const agoraLx = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Lisbon", dateStyle: "short", timeStyle: "short" }).format(new Date());
@@ -71,6 +71,7 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
     const abrir = async () => {
       repor();
       const page = await (await browser.newContext(opcoes)).newPage();
+      page.getByTestId = (id) => page.locator(`[data-testid="${id}"]:visible`); // 22/12: os cartões em que já se mexeu ficam escondidos
       page.setDefaultTimeout(15_000);
       await page.route(/script\.google|googleapis/, (r) => r.abort());
       await page.goto(`${BASE}/assistente`);

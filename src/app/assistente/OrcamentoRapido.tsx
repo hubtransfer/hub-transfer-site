@@ -7,7 +7,7 @@
 // Quem decide o preço e a aprovação é sempre o servidor (crmVendaCotar / crmVendaCriar): o resto do caminho (aprovação, link,
 // WhatsApp, «Pago») é o mesmo do modo completo.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Globe, Sparkles } from "lucide-react";
 import { CrmErro, ehSessaoRecusada, type RespostaBase } from "@/lib/crm/crm";
 import { procurarSitio } from "@/lib/reserva/google";
@@ -32,7 +32,7 @@ import {
 } from "@/lib/venda/orcamento";
 import { avisosDaNota, type Lingua } from "@/lib/venda/vigia";
 import { LugarCampo, Numero, SeletorHora } from "./CamposVenda";
-import { BOTAO_LINHA, BOTAO_OURO, CAMPO, ESCOLHA } from "./estilo";
+import { BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CAMPO, ESCOLHA } from "./estilo";
 
 type Pedir = <T extends RespostaBase>(corpo: Record<string, unknown>) => Promise<T>;
 
@@ -98,6 +98,9 @@ export function OrcamentoRapido({
   falta,
   erro,
   preencher,
+  precoPorVer,
+  cotFalhou,
+  tentarPreco,
 }: {
   f: FormVenda;
   muda: (o: Partial<FormVenda>) => void;
@@ -114,7 +117,12 @@ export function OrcamentoRapido({
   erro: string;
   /** 15/12: o cliente da fila — o que veio preenchido (o ecrã troca o texto pelo lugar do Google, para o preço) */
   preencher?: Preenchido | null;
+  /** 22/12: o preço do que está no ecrã ainda não chegou (o que houver é de outro destino ou de outras pessoas): não se confirma */
+  precoPorVer: boolean;
+  cotFalhou: boolean;
+  tentarPreco: () => void;
 }) {
+  const idNota = useId();
   // as versões dos campos do Google: um botão de atalho escreve no campo (o campo guarda o texto por dentro)
   const [verO, setVerO] = useState(0);
   const [verD, setVerD] = useState(0);
@@ -168,17 +176,29 @@ export function OrcamentoRapido({
   const zD = f.destinoAero ? null : zonaDe(f.destino as LugarZona | null);
   const local = precoDaTabela({ origemAero: f.origemAero, destinoAero: f.destinoAero, origemZona: zO, destinoZona: zD, categoria });
   // o servidor manda; o preço local só aparece enquanto ele não responde. Mais de 4 pessoas ou 4 malas → sem preço (HUB Preços).
-  const tabela = !categoria ? null : cot ? cot.sugerido : local;
+  const tabela = !categoria ? null : cot && !precoPorVer ? cot.sugerido : local;
+  const aEsperar = precoPorVer && !!categoria;
   // o carro ainda não tem nome certo (o Junior confirma Sedan/MPV): para a IA e para o ecrã, só «um carro»
   const carroTxt = categoria ? "um carro (até 4 pessoas e 4 malas)" : null;
   const [pct, setPct] = useState(0);
   const max = cat.descontoMax ?? 15;
+  /** o valor que está no campo veio da tabela (e não da mão dela) */
+  const daTabela = useRef(false);
   useEffect(() => {
-    if (tabela === null || tabela === undefined) return;
+    if (tabela === null || tabela === undefined) {
+      // 22/12: o destino novo não tem preço na tabela: o desconto e o valor do anterior não passam por «preço a propor»
+      if (!aEsperar && daTabela.current) {
+        daTabela.current = false;
+        muda({ preco: "" });
+        setPrecoEditado(false);
+      }
+      return;
+    }
+    daTabela.current = true;
     muda({ preco: precoCampo(comDesconto(tabela, pct)) });
     setPrecoEditado(pct > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabela, pct]);
+  }, [tabela, pct, aEsperar]);
   const valor = lerEuros(f.preco);
   const pctReal = descontoPct(tabela ?? null, valor);
   const vaiAoGrupo = valor !== null && (tabela === null || tabela === undefined || (!cat.admin && pctReal > max));
@@ -239,6 +259,7 @@ export function OrcamentoRapido({
   traduzirRef.current = traduzir;
   useEffect(() => {
     if (nota.L === "PT" || !notaOk || iaDesligada || nota.estado === "sem") return;
+    if (nota.estado === "ok" && nota.de === nota.pt) return; // 22/12: voltou ao cartão — já está traduzida
     const t = setTimeout(() => void traduzirRef.current(), 1200);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -249,7 +270,11 @@ export function OrcamentoRapido({
     ? "Corrija a nota para enviar"
     : nota.estado === "a-traduzir"
         ? "A traduzir a nota…"
-        : "";
+        : precoPorVer
+          ? cotFalhou
+            ? "Falta o preço da tabela"
+            : "A confirmar o preço…"
+          : "";
   const pode = !falta.length && !ocupado && valor !== null && !bloqueio;
 
   const sentido = sentidoDe(f.origemAero, f.destinoAero);
@@ -336,7 +361,8 @@ export function OrcamentoRapido({
 
       {/* O preço */}
       <div data-testid="rapido-preco-caixa" className="flex flex-col gap-2 rounded-lg bg-[var(--elevado)] p-3">
-        <div className="flex items-baseline justify-between gap-3">
+        {/* a caixa tem a mesma altura com e sem o preço: ao chegar, não empurra os botões de baixo (um toque a meio perdia-se) */}
+        <div className="flex min-h-10 items-baseline justify-between gap-3">
           <span className="text-sm text-[var(--fraco)]">
             {tabela !== null && tabela !== undefined && pct > 0 ? (
               <>
@@ -344,11 +370,13 @@ export function OrcamentoRapido({
               </>
             ) : tabela !== null && tabela !== undefined ? (
               "Preço da tabela"
+            ) : aEsperar ? (
+              cotFalhou ? "Não consegui ver o preço da tabela" : "A procurar o preço…"
             ) : (
               "Sem preço na tabela"
             )}
           </span>
-          {valor !== null && (
+          {valor !== null && !(aEsperar && (tabela === null || tabela === undefined)) && (
             <span data-testid="rapido-valor" className="text-3xl font-extrabold text-[var(--ouro)]">
               {eur(valor)}
             </span>
@@ -381,6 +409,14 @@ export function OrcamentoRapido({
               );
             })}
           </div>
+        ) : aEsperar ? (
+          <div className="flex h-11 items-center">
+            {cotFalhou && (
+              <button type="button" data-testid="rapido-preco-outra-vez" onClick={tentarPreco} className={BOTAO_PEQUENO}>
+                Tentar outra vez
+              </button>
+            )}
+          </div>
         ) : (
           (
             <label className="flex items-center gap-2 text-sm font-semibold">
@@ -389,12 +425,12 @@ export function OrcamentoRapido({
             </label>
           )
         )}
-        {vaiAoGrupo && (
+        {vaiAoGrupo && !(aEsperar && (tabela === null || tabela === undefined)) && (
           <p data-testid="rapido-grupo" className="text-sm text-[var(--ouro)]">
             {tabela === null || tabela === undefined ? "Sem preço na tabela" : `Acima do seu máximo (${max} %)`}: o pedido vai ao grupo HUB Preços e o link só sai depois de aprovado.
           </p>
         )}
-        {pctReal > 0 && !vaiAoGrupo && <p className="text-xs text-[var(--fraco)]">O desconto vale até às 23:59 de hoje.</p>}
+        {(aEsperar && tabela === null ? pct > 0 && (cat.admin || pct <= max) : pctReal > 0 && !vaiAoGrupo) && <p className="text-xs text-[var(--fraco)]">O desconto vale até às 23:59 de hoje.</p>}
       </div>
 
       {/* Nome (só se a ficha não o tiver) */}
@@ -407,11 +443,11 @@ export function OrcamentoRapido({
 
       {/* A nota sobre o local */}
       <div className="flex flex-col gap-2">
-        <label htmlFor="rapido-nota" className="text-sm font-semibold">
+        <label htmlFor={idNota} className="text-sm font-semibold">
           Nota sobre o local <span className="font-normal text-[var(--fraco)]">(opcional)</span>
         </label>
         <textarea
-          id="rapido-nota"
+          id={idNota}
           data-testid="rapido-nota"
           value={nota.pt}
           maxLength={400}
