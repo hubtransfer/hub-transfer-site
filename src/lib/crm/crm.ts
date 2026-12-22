@@ -271,6 +271,8 @@ const TEXTOS_CAMPO: Record<string, string> = {
   "data:formato": "Falta o dia ou a hora da viagem.",
   "data:passado": "O dia e a hora da viagem já passaram.",
   "data:longe": "A viagem está a mais de um ano.",
+  "horaMesa:formato": "Escolha a hora da mesa.",
+  "hora:depois_da_mesa": "A recolha tem de ser antes da hora da mesa.",
   "origem:invalida": "Falta a morada de recolha (escolha uma da lista do Google).",
   "destino:invalido": "Falta o destino (escolha um da lista do Google).",
   "pessoas:invalido": "O número de pessoas tem de ser de 1 a 16.",

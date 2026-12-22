@@ -45,6 +45,8 @@ export interface RespostaCotar extends RespostaBase {
   motivoAprovacao: "" | "desconto" | "sem_preco";
   erros: ErroCampoVenda[];
   avisos: string[];
+  /** 22/12: a recolha sugerida pela hora da mesa («19:30»; "" quando não há; sem o campo = HUB-Central antigo) */
+  horaRecolhaSugerida?: string;
 }
 
 export type EstadoVenda = "espera" | "aprovada" | "recusada" | "link" | "paga" | "expirada" | "desconto_expirado";
@@ -134,7 +136,12 @@ export interface RespostaNovoCliente extends RespostaBase {
 export interface FormVenda {
   servico: string;
   data: string;
+  /** a hora da viagem; nos jantares com transporte, a da recolha escrita à mão (vazia = segue a sugerida) */
   hora: string;
+  /** 22/12: a hora da mesa (só nos jantares) */
+  horaMesa: string;
+  /** 22/12: a assistente mudou a recolha à mão: a sugerida nunca mais a substitui */
+  recolhaManual: boolean;
   origem: LugarVenda | null;
   origemAero: boolean;
   destino: LugarVenda | null;
@@ -199,6 +206,45 @@ export function telefoneComIndicativo(digitos: string): string {
   return d.length > 9 ? `+${d}` : "";
 }
 
+// ── Os jantares e os passeios (22/12, _pedidos/2026-12-22-jantar-hora-da-mesa-e-restaurante.md) ──
+
+/** PURA: um serviço de jantar: o restaurante (destino) e a hora da mesa são obrigatórios. */
+export const ehJantar = (servico: string) => servico === "MESA" || servico === "MESA_IDA" || servico === "MESA_IDA_VOLTA";
+/** PURA: um passeio com destino certo. */
+export const ehPasseio = (servico: string) => servico.startsWith("PASSEIO_");
+
+const DESTINO_PASSEIO: Record<string, string> = { PASSEIO_SINTRA: "Sintra", PASSEIO_FATIMA_OBIDOS: "Fátima e Óbidos" };
+/** PURA: o destino que o passeio já traz (os mesmos textos do HUB-Central); um passeio novo usa o nome dele, sem «Passeio a». */
+export function destinoDoPasseio(servico: string, nome = ""): string {
+  if (!ehPasseio(servico)) return "";
+  return DESTINO_PASSEIO[servico] || nome.replace(/^passeio\s+(ao|aos|às|à|a)\s+/i, "").trim();
+}
+
+/** PURA: muda o serviço. O destino de um passeio entra sozinho; entre transfer, jantar e passeio o destino e as horas antigas saem
+ *  (um aeroporto não é um restaurante, e Sintra não é o destino de um transfer). */
+export function mudarServico(f: FormVenda, para: Servico): FormVenda {
+  const tipo = (c: string) => (ehJantar(c) ? "jantar" : ehPasseio(c) ? c : "outro");
+  const g = { ...f, servico: para.codigo };
+  if (tipo(f.servico) === tipo(para.codigo)) return g;
+  const d = destinoDoPasseio(para.codigo, para.nome);
+  Object.assign(g, { destino: d ? { texto: d } : null, destinoAero: false });
+  if (ehJantar(f.servico) || ehJantar(para.codigo)) Object.assign(g, { hora: "", horaMesa: "", recolhaManual: false });
+  return g;
+}
+
+/** PURA: de que depende a recolha sugerida; se mudar, a sugestão anterior deixa de valer. */
+export const chaveRecolha = (f: FormVenda) => JSON.stringify([f.servico, f.horaMesa, f.origem?.texto.trim() || "", f.destino?.texto.trim() || ""]);
+
+/** PURA: de que depende o preço de um jantar ou passeio (a tabela é por serviço, dia, pessoas e viatura). */
+export const chavePreco = (f: FormVenda) => JSON.stringify([f.servico, f.data, f.pessoas, f.malasGrandes]);
+
+const minutos = (h: string) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(h) ? Number(h.slice(0, 2)) * 60 + Number(h.slice(3)) : null);
+/** PURA: quantos minutos a recolha é antes da mesa; null se faltar uma das horas. */
+export function minutosAntes(recolha: string, mesa: string): number | null {
+  const r = minutos(recolha), m = minutos(mesa);
+  return r === null || m === null ? null : m - r;
+}
+
 /** PURA: o corpo da cotação e da venda (o que vai ao servidor). */
 export function corpoVenda(f: FormVenda, servicos: Servico[]): Record<string, unknown> {
   const s = servicos.find((x) => x.codigo === f.servico);
@@ -207,7 +253,7 @@ export function corpoVenda(f: FormVenda, servicos: Servico[]): Record<string, un
   const o: Record<string, unknown> = {
     servico: f.servico,
     data: f.data,
-    hora: f.hora,
+    hora: f.servico === "MESA" ? f.horaMesa : f.hora,
     pessoas: f.pessoas,
     malasGrandes: f.malasGrandes,
     malasCabine: f.malasCabine,
@@ -217,6 +263,10 @@ export function corpoVenda(f: FormVenda, servicos: Servico[]): Record<string, un
   if (transfer) o.sentido = sentidoDe(f.origemAero, f.destinoAero);
   if (comMoradas) {
     if (f.origem) o.origem = f.origem;
+    if (f.destino) o.destino = f.destino;
+  }
+  if (ehJantar(f.servico)) {
+    o.horaMesa = f.horaMesa; // sempre, mesmo vazia: é assim que o HUB-Central sabe que o ecrã é o novo
     if (f.destino) o.destino = f.destino;
   }
   if (transfer && (f.origemAero || f.destinoAero) && f.voo.trim()) o.voo = f.voo.trim();
@@ -233,11 +283,18 @@ export function faltaNaVenda(f: FormVenda, servicos: Servico[], hoje: string): s
   if (!s) return ["o serviço"];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.data)) out.push("o dia");
   else if (f.data < hoje) out.push("um dia que não passou");
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(f.hora)) out.push("a hora");
-  if (s.transfer || s.viagens > 0) {
-    if (!f.origem || f.origem.texto.trim().length < 3) out.push("a recolha");
-    if (!f.destino || f.destino.texto.trim().length < 3) out.push("o destino");
+  const jantar = ehJantar(s.codigo);
+  const comTransporte = s.transfer || s.viagens > 0;
+  if (jantar && minutos(f.horaMesa) === null) out.push("a hora da mesa");
+  if (!jantar && minutos(f.hora) === null) out.push("a hora");
+  if (comTransporte && (!f.origem || f.origem.texto.trim().length < 3)) out.push("a recolha");
+  if (jantar && comTransporte) {
+    const antes = minutosAntes(f.hora, f.horaMesa);
+    if (minutos(f.hora) === null) out.push("a hora de recolha");
+    else if (antes !== null && antes <= 0) out.push("uma recolha antes da hora da mesa");
   }
+  // num passeio o destino é o do passeio: vazio, o HUB-Central põe-no
+  if ((jantar || (comTransporte && !ehPasseio(s.codigo))) && (!f.destino || f.destino.texto.trim().length < 3)) out.push(jantar ? "o restaurante" : "o destino");
   if (!(f.pessoas >= 1 && f.pessoas <= MAX_PAX)) out.push("as pessoas");
   if (f.criancas.length >= f.pessoas) out.push("menos crianças que pessoas");
   if (f.nome.trim().length < 2) out.push("o nome");
@@ -257,13 +314,15 @@ export const ESTADO_TXT: Record<EstadoVenda, string> = {
 };
 
 /** O texto de um erro de campo vindo do servidor. */
-export function textoCampo(e: ErroCampoVenda): string {
+export function textoCampo(e: ErroCampoVenda, servico = ""): string {
   const C: Record<string, string> = {
     servico: "Escolha o serviço.",
     sentido: "Escolha a recolha e o destino.",
     data: e.motivo === "passado" ? "Esse dia/hora já passou." : e.motivo === "longe" ? "A data está a mais de um ano." : "Escolha o dia e a hora.",
     origem: "Escolha a morada da recolha.",
-    destino: "Escolha o destino.",
+    destino: ehJantar(servico) ? "Escolha o restaurante." : "Escolha o destino.",
+    horaMesa: "Escolha a hora da mesa.",
+    hora: e.motivo === "depois_da_mesa" ? "A recolha tem de ser antes da hora da mesa." : "Escolha a hora.",
     pessoas: "Quantas pessoas? (1 a 16)",
     malasGrandes: "Malas grandes: 0 a 20.",
     malasCabine: "Malas de cabine: 0 a 20.",

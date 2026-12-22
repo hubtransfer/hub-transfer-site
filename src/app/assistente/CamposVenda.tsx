@@ -23,10 +23,15 @@ export function LugarCampo({
   onEscolher,
   erro,
   semAtalho,
+  exemplo = "Hotel, morada ou restaurante",
+  dica = "Escolha uma sugestão do Google para o preço automático.",
 }: {
   id: "origem" | "destino";
   /** 14/12: no orçamento rápido o «Aeroporto» é um botão grande por baixo; o pequeno sai */
   semAtalho?: boolean;
+  /** 22/12: o texto de exemplo e a dica por baixo (o preço de um jantar ou passeio não depende da morada) */
+  exemplo?: string;
+  dica?: string;
   rotulo: string;
   valor: LugarVenda | null;
   onEscolher: (l: LugarVenda | null, aeroporto: boolean) => void;
@@ -88,7 +93,7 @@ export function LugarCampo({
         data-testid={`lugar-${id}`}
         value={texto}
         autoComplete="off"
-        placeholder="Hotel, morada ou restaurante"
+        placeholder={exemplo}
         onChange={(e) => {
           const t = e.target.value;
           setTexto(t);
@@ -105,7 +110,7 @@ export function LugarCampo({
         <p className="text-xs text-[var(--fraco)]">A confirmar no Google…</p>
       ) : texto.trim() ? (
         <p data-testid={`lugar-${id}-estado`} className="text-xs text-[var(--fraco)]">
-          {confirmado ? "📍 Confirmado no Google" : "Escolha uma sugestão do Google para o preço automático."}
+          {confirmado ? "📍 Confirmado no Google" : dica}
         </p>
       ) : null}
     </div>
