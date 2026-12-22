@@ -31,6 +31,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import EquipaBotao from "@/components/shared/EquipaBotao";
+import Ganhos from "./Ganhos";
 import {
   CrmErro,
   META_DIARIA,
@@ -743,6 +744,9 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
       </p>
 
       <BarraDia hoje={hoje} dia={diaVisto} ehHoje={ehHoje} onEscolher={escolherDia} textoVoltar={textoVoltar} onVoltar={voltar} />
+
+      {/* 22/12: os ganhos — sempre à vista; não esperam pela fila nem a fazem esperar */}
+      <Ganhos pedir={pedirDireto} />
 
       {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do painel admin */}
       <EquipaBotao cracha={sessao.cracha} tema="escuro" />

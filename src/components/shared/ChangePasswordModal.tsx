@@ -70,6 +70,7 @@ export default function ChangePasswordModal({ isOpen, onClose, tipo, userId }: C
       });
       const res = await fetch(`${HUB_CENTRAL_URL}?${params}`, { redirect: "follow" });
       const data = await res.json();
+      if (avisarSeRecusada(data)) return;
       if (data?.success) {
         setSuccess(true);
       } else {

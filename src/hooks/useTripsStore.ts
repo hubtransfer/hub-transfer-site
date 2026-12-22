@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { lerDia, guardarDia, pedidoUnico, diaSeguinte } from "@/lib/listaDoDia";
-import { crachaPara } from "@/lib/auth";
+import { crachaPara, getSession } from "@/lib/auth";
+import { SessaoRecusadaErro, avisarSeRecusada } from "@/lib/motoristaSessao";
+import { SemAcessoErro, TEXTO_SEM_ACESSO, conferirLista } from "@/lib/sessaoPainel";
 import { crachaParam } from "@/lib/cracha";
 import type {
   TripService,
@@ -157,6 +159,8 @@ interface TripsStore {
 
   // Sync
   syncViagens: (manual?: boolean) => Promise<void>;
+  /** 22/12: o HUB-Central recusou a lista a esta pessoa: «Sem acesso», nunca uma lista vazia */
+  semAcesso: boolean;
   syncViagensSilent: () => Promise<void>;
   syncDrivers: (manual?: boolean) => Promise<void>;
   saveViagensUrl: (url: string) => void;
@@ -224,7 +228,12 @@ export function useTripsStore(): TripsStore {
   // ──────────────────────────────────────────────
   // On Mount
   // ──────────────────────────────────────────────
+  const [semAcesso, setSemAcesso] = useState(false);
+  /** 22/12: antes de a pessoa entrar não se pede nada ao HUB-Central (a página manda para a entrada) */
+  const entrouRef = useRef(false);
   useEffect(() => {
+    entrouRef.current = getSession()?.role === "admin";
+    if (!entrouRef.current) return;
     const storedUrl = localStorage.getItem(LS_VIAGENS_URL) || HUB_CENTRAL_URL;
     const storedSync = localStorage.getItem(LS_LAST_SYNC) || "";
     setHubViagensUrl(storedUrl);
@@ -264,7 +273,7 @@ export function useTripsStore(): TripsStore {
 
   useEffect(() => {
     const interval = setInterval(async () => {
-      if (document.visibilityState !== "visible") return;
+      if (!entrouRef.current || document.visibilityState !== "visible") return;
       const url = hubViagensUrlRef.current;
       if (!url) return;
       // Ping leve primeiro — só faz fetch completo se lastChange mudou
@@ -678,6 +687,7 @@ export function useTripsStore(): TripsStore {
     fetch(url, { redirect: "follow" })
       .then((r) => r.json())
       .then((r: { success?: boolean; message?: string; atualizar?: boolean }) => {
+        avisarSeRecusada(r);
         if (r && r.success === false) desfazer(String(r.message || ""), !!r.atualizar);
       })
       .catch((err) => {
@@ -698,6 +708,7 @@ export function useTripsStore(): TripsStore {
 
         const res = await fetch(url);
         const data = await res.json();
+        if (avisarSeRecusada(data)) return;
 
         if (data.success) {
           // Mark as concluida locally
@@ -761,7 +772,13 @@ export function useTripsStore(): TripsStore {
         carregadoEmRef.current[dateStr] = Date.now();
         if (pastDateRef.current === dateStr) setPastViagens(viagens);
       })
-      .catch(() => { /* fica a lista guardada (ou vazia) */ })
+      .catch((e) => {
+        // fica a lista guardada (ou vazia); numa recusa, nada
+        if (e instanceof SemAcessoErro) {
+          setSemAcesso(true);
+          setPastViagens([]);
+        }
+      })
       .finally(() => {
         setPastLoading(false);
         setBackgroundRefreshing(false);
@@ -805,6 +822,7 @@ export function useTripsStore(): TripsStore {
       const url = `${HUB_CENTRAL_URL}?action=motoristas&t=${ts()}${crachaParam()}`;
       const res = await fetch(url);
       const data = await res.json();
+      conferirLista(data);
 
       let rawList: Record<string, unknown>[] = [];
       if (Array.isArray(data)) {
@@ -835,6 +853,14 @@ export function useTripsStore(): TripsStore {
         throw new Error("Nenhum motorista recebido");
       }
     } catch (err) {
+      if (err instanceof SessaoRecusadaErro) return;
+      if (err instanceof SemAcessoErro) {
+        setDrivers([]);
+        setHubCentralSyncStatus("offline");
+        setHubCentralSyncMsg(TEXTO_SEM_ACESSO);
+        setHubCentralInfo("");
+        return;
+      }
       console.error("syncDrivers error:", err);
       setDrivers(DRIVERS_FALLBACK);
       setHubCentralSyncStatus("offline");
@@ -858,6 +884,7 @@ export function useTripsStore(): TripsStore {
       }${crachaPara(url)}`;
       const res = await fetch(fetchUrl, { redirect: "follow" });
       const data = await res.json();
+      conferirLista(data);
       if (Array.isArray(data)) return data as HubViagem[];
       if (data?.viagens && Array.isArray(data.viagens)) return data.viagens as HubViagem[];
       return [];
@@ -902,6 +929,7 @@ export function useTripsStore(): TripsStore {
       const viagens = await pedirDia(url, dia, dateParam);
       guardarDia(LS_ADMIN_VIAGENS_CACHE, dia, viagens);
       carregadoEmRef.current[dia] = Date.now();
+      setSemAcesso(false);
 
       // Entretanto escolheu-se outro dia: esta lista fica guardada, não vai para o ecrã
       if ((selectedDateRef.current || todayStr()) !== dia) return;
@@ -927,6 +955,15 @@ export function useTripsStore(): TripsStore {
       // Hoje no ecrã: o dia seguinte carrega-se por trás (uma vez por dia), para o «Amanhã» abrir logo
       if (dia === todayStr()) preCarregarAmanha(url);
     } catch (err) {
+      if (err instanceof SessaoRecusadaErro) return; // a página vai para a entrada; a lista guardada não se apaga
+      if (err instanceof SemAcessoErro) {
+        setSemAcesso(true);
+        prevViagensKeyRef.current = "";
+        setHubViagens([]);
+        setHubViagensSyncStatus("offline");
+        setHubViagensSyncMsg(TEXTO_SEM_ACESSO);
+        return;
+      }
       console.error("syncViagens error:", err);
       if (!silent) {
         setHubViagensSyncStatus("offline");
@@ -1052,6 +1089,7 @@ export function useTripsStore(): TripsStore {
 
     // Sync
     syncViagens,
+    semAcesso,
     syncViagensSilent,
     syncDrivers,
     saveViagensUrl,

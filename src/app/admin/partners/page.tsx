@@ -221,6 +221,7 @@ export default function PartnersPage() {
   const [drivers, setDrivers] = useState<Partner[]>([]);
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [loading, setLoading] = useState(true);
+  const [recusado, setRecusado] = useState(false);
   const [adminName, setAdminName] = useState("");
 
   // URL config modal state
@@ -242,9 +243,11 @@ export default function PartnersPage() {
 
   // Load data + hotel URLs
   useEffect(() => {
+    if (getSession()?.role !== "admin") return; // antes de entrar não se pede nada
     (async () => {
       setLoading(true);
       const data = await getPartners();
+      setRecusado(!!data.semAcesso);
       setDrivers(data.drivers);
       setHotels(data.hotels);
       // Load URLs for all hotels
@@ -311,7 +314,7 @@ export default function PartnersPage() {
             {loading ? (
               <div className="space-y-1 p-2">{[1,2,3,4].map(i => <SkeletonRow key={i} />)}</div>
             ) : drivers.length === 0 ? (
-              <div className="text-center py-10 text-[#666] text-sm font-mono">Nenhum motorista encontrado</div>
+              <div className="text-center py-10 text-[#666] text-sm font-mono">{recusado ? "Sem acesso" : "Nenhum motorista encontrado"}</div>
             ) : (
               drivers.map((d, i) => (
                 <div key={i} className="grid grid-cols-1 md:grid-cols-[60px_1fr_120px_160px_80px_180px] gap-2 px-4 py-3 border-b border-[#2A2A2A]/50 hover:bg-[#1A1A1A] items-center">
@@ -343,7 +346,7 @@ export default function PartnersPage() {
             {loading ? (
               <div className="space-y-1 p-2">{[1,2,3].map(i => <SkeletonRow key={i} />)}</div>
             ) : hotels.length === 0 ? (
-              <div className="text-center py-10 text-[#666] text-sm font-mono">Nenhum hotel encontrado</div>
+              <div className="text-center py-10 text-[#666] text-sm font-mono">{recusado ? "Sem acesso" : "Nenhum hotel encontrado"}</div>
             ) : (
               hotels.map((h, i) => {
                 const url = hotelUrls[h.code.toUpperCase()] || getHotelUrlSync(h.code);

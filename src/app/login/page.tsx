@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { validateLogin, setSession, getRedirectPath } from "@/lib/auth";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
+import { PARAM_SESSAO, TEXTO_SESSAO_ACABOU } from "@/lib/sessaoPainel";
 import ForgotPasswordModal from "@/components/shared/ForgotPasswordModal";
 
 export default function LoginPage() {
@@ -14,6 +15,9 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
+  // 22/12: veio do painel ou do portal porque o HUB-Central recusou a sessão
+  const [sessaoAcabou, setSessaoAcabou] = useState(false);
+  useEffect(() => setSessaoAcabou(new URLSearchParams(window.location.search).get(PARAM_SESSAO) === "acabou"), []);
 
   const handleLogin = useCallback(
     async (e: React.FormEvent) => {
@@ -86,6 +90,12 @@ export default function LoginPage() {
             Área Reservada
           </p>
         </div>
+
+        {sessaoAcabou && (
+          <p role="status" data-testid="sessao-acabou" className="rounded-lg border border-[#F0D030]/40 bg-[#F0D030]/10 px-4 py-3 text-center text-base text-[#F5F5F5]">
+            {TEXTO_SESSAO_ACABOU}
+          </p>
+        )}
 
         {/* Form */}
         <form onSubmit={handleLogin} className="space-y-4">

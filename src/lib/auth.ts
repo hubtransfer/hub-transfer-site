@@ -2,7 +2,8 @@
 
 import { HUB_CENTRAL_URL } from "./trips";
 import { crachaParam } from "./cracha";
-import { apagarDadosMotorista, prazoSessaoNova } from "./motoristaSessao";
+import { apagarDadosMotorista, avisarSeRecusada, prazoSessaoNova } from "./motoristaSessao";
+import { semAcesso } from "./sessaoPainel";
 import { apagarDadosPortal } from "./portalHotelUrl";
 
 export interface AuthSession {
@@ -171,6 +172,7 @@ export async function fetchHotelUrl(code: string): Promise<string> {
     const res = await fetch(url, { redirect: "follow" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
+    avisarSeRecusada(data);
     if (data.success && data.url) return data.url;
   } catch { /* network error — use fallback */ }
   return FALLBACK_HOTEL_URLS[code.toUpperCase()] || "";
@@ -191,6 +193,7 @@ export async function saveHotelUrl(
     const res = await fetch(url, { redirect: "follow" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
+    avisarSeRecusada(data);
     return { success: !!data.success, message: data.message || "" };
   } catch {
     return { success: false, message: "Erro de conexão. Tente novamente." };
@@ -215,13 +218,15 @@ export interface Hotel {
   gasUrl?: string;
 }
 
-export async function getPartners(): Promise<{ drivers: Partner[]; hotels: Hotel[] }> {
+export async function getPartners(): Promise<{ drivers: Partner[]; hotels: Hotel[]; semAcesso?: boolean }> {
   try {
     const url = `${HUB_CENTRAL_URL}?action=getPartners&t=${Date.now()}${crachaParam()}`;
     const res = await fetch(url, { redirect: "follow" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
+    avisarSeRecusada(data);
     return {
+      semAcesso: semAcesso(data),
       drivers: data.drivers || [],
       hotels: data.hotels || [],
     };
@@ -240,6 +245,7 @@ export async function updatePassword(
     const res = await fetch(url, { redirect: "follow" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
+    avisarSeRecusada(data);
     return { success: !!data.success, message: data.message || "" };
   } catch (e) {
     return { success: false, message: "Erro de conexão" };
