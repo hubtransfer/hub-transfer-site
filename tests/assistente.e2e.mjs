@@ -1225,6 +1225,7 @@ for (const ecra of ECRAS) {
       ligadosHoje.clear();
       feitasBack.clear();
       vendas.clear();
+      const desde = recebidos.length;
       await page.goto(`${BASE}/assistente`);
       await page.evaluate(() => sessionStorage.clear());
       await page.reload();
@@ -1251,7 +1252,8 @@ for (const ecra of ECRAS) {
         assert.equal(await o().getByTestId("rapido-para-AERO").getAttribute("aria-pressed"), "true");
         assert.equal(await o().getByTestId("rapido-pessoas").innerText(), "2", "as pessoas da chegada");
         assert.equal(await o().getByTestId("rapido-hora").inputValue(), "", "o dia e a hora ficam para a assistente");
-        assert.equal(ultimo("crmVendaServicos").ref, "C-0101");
+        // 22/12: o CRM prepara também o cliente seguinte (C-0102): o pedido dele pode chegar depois do da Marta
+        assert.ok(recebidos.slice(desde).some((r) => r.action === "crmVendaServicos" && r.ref === "C-0101"), "os serviços pedem-se para a cliente aberta");
         assert.equal(recebidos.filter((r) => r.action === "crmRegistar").length, antes, "não marca resultado nenhum");
         assert.equal(await page.getByTestId("fechar-venda-abrir").count(), 0, "o resultado continua à parte, por marcar");
         assert.equal(await page.getByTestId("ligar").getAttribute("href"), "tel:+351910000101", "o «Ligar» continua lá");

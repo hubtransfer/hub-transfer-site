@@ -361,7 +361,8 @@ export function OrcamentoRapido({
 
       {/* O preço */}
       <div data-testid="rapido-preco-caixa" className="flex flex-col gap-2 rounded-lg bg-[var(--elevado)] p-3">
-        <div className="flex items-baseline justify-between gap-3">
+        {/* a caixa tem a mesma altura com e sem o preço: ao chegar, não empurra os botões de baixo (um toque a meio perdia-se) */}
+        <div className="flex min-h-10 items-baseline justify-between gap-3">
           <span className="text-sm text-[var(--fraco)]">
             {tabela !== null && tabela !== undefined && pct > 0 ? (
               <>
@@ -390,11 +391,6 @@ export function OrcamentoRapido({
             "Mais de 4 pessoas ou 4 malas: não cabe num carro — vai ao grupo HUB Preços."
           )}
         </p>
-        {precoPorVer && cotFalhou && (
-          <button type="button" data-testid="rapido-preco-outra-vez" onClick={tentarPreco} className={`${BOTAO_PEQUENO} self-start`}>
-            Tentar outra vez
-          </button>
-        )}
         {tabela !== null && tabela !== undefined ? (
           <div className="grid grid-cols-4 gap-1.5">
             {DESCONTOS.map((p) => {
@@ -413,7 +409,15 @@ export function OrcamentoRapido({
               );
             })}
           </div>
-        ) : aEsperar ? null : (
+        ) : aEsperar ? (
+          <div className="flex h-11 items-center">
+            {cotFalhou && (
+              <button type="button" data-testid="rapido-preco-outra-vez" onClick={tentarPreco} className={BOTAO_PEQUENO}>
+                Tentar outra vez
+              </button>
+            )}
+          </div>
+        ) : (
           (
             <label className="flex items-center gap-2 text-sm font-semibold">
               Preço a propor
@@ -426,7 +430,7 @@ export function OrcamentoRapido({
             {tabela === null || tabela === undefined ? "Sem preço na tabela" : `Acima do seu máximo (${max} %)`}: o pedido vai ao grupo HUB Preços e o link só sai depois de aprovado.
           </p>
         )}
-        {pctReal > 0 && !vaiAoGrupo && <p className="text-xs text-[var(--fraco)]">O desconto vale até às 23:59 de hoje.</p>}
+        {(aEsperar && tabela === null ? pct > 0 && (cat.admin || pct <= max) : pctReal > 0 && !vaiAoGrupo) && <p className="text-xs text-[var(--fraco)]">O desconto vale até às 23:59 de hoje.</p>}
       </div>
 
       {/* Nome (só se a ficha não o tiver) */}

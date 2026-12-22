@@ -190,10 +190,13 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
         await texto("rapido-valor", /22,00/);
         await g("rapido-desconto-10").click();
         await texto("rapido-valor", /19,80/);
+        const alturaCaixa = async () => Math.round((await g("rapido-preco-caixa").boundingBox()).height);
+        const comPreco = await alturaCaixa();
         B.ms = 1500;
         await g("lugar-destino").fill("Hotel Exemplo, Cascais");
         assert.ok(await g("rapido-gerar").isDisabled(), "o preço de Lisboa não serve para Cascais");
         assert.equal(await g("rapido-valor").count(), 0, "o preço antigo sai do ecrã");
+        assert.equal(await alturaCaixa(), comPreco, "a caixa não muda de altura à espera do preço: empurrava os botões de baixo e o toque perdia-se");
         await fotoVenda("4-transfer-a-espera-do-preco");
         await texto("rapido-valor", /31,50/); // 35 € com os mesmos 10 %
         await texto("rapido-gerar", /Gerar o link/);
