@@ -16,6 +16,8 @@ export interface VendaGanho {
   nome: string;
   comissao: number | null;
   contaMeta: boolean;
+  /** 22/12: os trajetos desta venda que contam para a meta (0, 1 ou 2); sem o campo = HUB-Central antigo */
+  conta?: number;
   motivoMeta: string;
 }
 export interface GanhosPessoa {
@@ -53,13 +55,13 @@ export function ganhoMes(p: GanhosPessoa): string {
   return !p.mes.ganho && p.mes.vendas > 0 && semValor >= p.mes.vendas ? POR_DEFINIR : euros(p.mes.ganho);
 }
 
-/** PURA: «Faltam 3 vendas para o prémio de 10 €» · «Prémio de hoje ganho: +10 €». */
+/** PURA: «Faltam 3 trajetos para o prémio de 10 €» · «Prémio de hoje ganho: +10 €». */
 export function textoPremioHoje(m: MetaGanho): string {
   if (m.ganho > 0) return `Prémio de hoje ganho: +${euros(m.ganho)}`;
   if (m.meta === null || m.faltam === null) return "Prémio do dia por definir";
   const premio = m.premio === null ? `o prémio (valor ${POR_DEFINIR})` : `o prémio de ${euros(m.premio)}`;
   if (m.faltam <= 0) return m.premio === null ? `Chegou à meta de hoje: prémio ${POR_DEFINIR}` : "Chegou à meta de hoje";
-  return `${m.faltam === 1 ? "Falta 1 venda" : `Faltam ${m.faltam} vendas`} para ${premio}`;
+  return `${m.faltam === 1 ? "Falta 1 trajeto" : `Faltam ${m.faltam} trajetos`} para ${premio}`;
 }
 
 /** PURA: «Passeios: 1 de 10 (+75 €)» · «Prémio do mês ganho: +75 €». */
@@ -75,8 +77,8 @@ const MOTIVOS: Record<string, string> = {
   por_definir: "Comissão por definir",
   sem_tabela: "Preço fora da tabela: não conta para o prémio",
 };
-/** PURA: porque é que a venda não conta para o prémio ('' = conta). */
-export const textoMotivoMeta = (v: VendaGanho): string => (v.contaMeta ? "" : MOTIVOS[v.motivoMeta] || "Não conta para o prémio");
+/** PURA: «Conta 2» (a ida e volta) ou porque é que a venda não conta para o prémio ('' = conta, mas não se sabe quanto). */
+export const textoMotivoMeta = (v: VendaGanho): string => (v.contaMeta ? (v.conta ? `Conta ${v.conta}` : "") : MOTIVOS[v.motivoMeta] || "Não conta para o prémio");
 
 /** PURA: «Por definir: Jantar só ida (2), Marcação de mesa (1)» ou ''. */
 export const textoPorDefinir = (l: GanhosPessoa["porDefinir"] | undefined): string =>

@@ -7,7 +7,7 @@
 // Quem decide o preço e a aprovação é sempre o servidor (crmVendaCotar / crmVendaCriar): o resto do caminho (aprovação, link,
 // WhatsApp, «Pago») é o mesmo do modo completo.
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Globe, Sparkles } from "lucide-react";
 import { CrmErro, ehSessaoRecusada, type RespostaBase } from "@/lib/crm/crm";
 import { procurarSitio } from "@/lib/reserva/google";
@@ -101,6 +101,7 @@ export function OrcamentoRapido({
   precoPorVer,
   cotFalhou,
   tentarPreco,
+  mesaCortesia,
 }: {
   f: FormVenda;
   muda: (o: Partial<FormVenda>) => void;
@@ -121,6 +122,8 @@ export function OrcamentoRapido({
   precoPorVer: boolean;
   cotFalhou: boolean;
   tentarPreco: () => void;
+  /** 22/12: o botão (ou os campos) da mesa de cortesia; null quando o serviço não a leva */
+  mesaCortesia: ReactNode;
 }) {
   const idNota = useId();
   // as versões dos campos do Google: um botão de atalho escreve no campo (o campo guarda o texto por dentro)
@@ -358,6 +361,8 @@ export function OrcamentoRapido({
         <Numero rotulo="Pessoas" valor={f.pessoas} min={1} max={16} onValor={(n) => muda({ pessoas: n, criancas: f.criancas.slice(0, Math.max(0, n - 1)) })} testid="rapido-pessoas" />
         <Numero rotulo="Malas" valor={f.malasGrandes} min={0} max={20} onValor={(n) => muda({ malasGrandes: n })} testid="rapido-malas" />
       </div>
+
+      {mesaCortesia}
 
       {/* O preço */}
       <div data-testid="rapido-preco-caixa" className="flex flex-col gap-2 rounded-lg bg-[var(--elevado)] p-3">
