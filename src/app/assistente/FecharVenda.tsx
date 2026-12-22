@@ -8,7 +8,7 @@
 // sozinho para «✅ Pago». Em ensaio nada é criado nem enviado: os botões «Simular … (ensaio)» mostram o resto do caminho.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, CreditCard, Send, UserPlus, X } from "lucide-react";
+import { CarFront, Check, Copy, CreditCard, Ellipsis, MapPinned, Send, UserPlus, UtensilsCrossed, X } from "lucide-react";
 import { CrmErro, ehSessaoRecusada, hojeLisboa, type RespostaBase } from "@/lib/crm/crm";
 import {
   ESTADO_TXT,
@@ -25,6 +25,7 @@ import {
   ehPasseio,
   eur,
   faltaNaVenda,
+  foraDaTabela,
   lerEuros,
   juntarVenda,
   linkAPreparar,
@@ -34,6 +35,9 @@ import {
   sentidoDe,
   telefoneComIndicativo,
   textoCampo,
+  tipoDe,
+  opcoesDoTipo,
+  TIPOS,
   type ErroCampoVenda,
   type FormVenda,
   type LugarVenda,
@@ -47,10 +51,12 @@ import {
   type RespostaServicos,
   type RespostaVenda,
   type Servico,
+  type Tipo,
   type Venda,
 } from "@/lib/crm/venda";
 import { BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CAMPO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
 import { LugarCampo, Numero, SeletorHora } from "./CamposVenda";
+import { OpcoesServico } from "./OpcoesServico";
 import { AEROPORTO, OrcamentoRapido, notaParaLink, type NotaRapida } from "./OrcamentoRapido";
 import type { Preenchido } from "@/lib/crm/orcamentoCliente";
 import { linguaDoTelefone } from "@/lib/venda/orcamento";
@@ -129,7 +135,8 @@ export function FecharVenda({
 }: {
   cliente: ClienteVenda;
   pedir: Pedir;
-  onFechar?: () => void;
+  /** temVenda: já se confirmou uma venda neste ecrã */
+  onFechar?: (temVenda: boolean) => void;
   /** 15/12: «Fazer orçamento» na fila — o que vem preenchido (null = em branco) */
   preenchido?: Preenchido | null;
 }) {
@@ -155,6 +162,8 @@ export function FecharVenda({
   const muda = (o: Partial<FormVenda>) => setF((x) => ({ ...x, ...o }));
   // 14/12: o orçamento rápido (desenho v2) é o modo de começo; o «Completo» é o formulário de sempre
   const [modo, setModo] = useState<"rapido" | "completo">("rapido");
+  // 22/12: os quatro botões do Rápido — Transfer (o ecrã de sempre), Jantar, Passeio e Outro
+  const [tipo, setTipo] = useState<Tipo>("transfer");
   const linguaInicial = (["PT", "EN", "ES", "FR", "IT"].includes(String(c.lingua || "").toUpperCase()) ? String(c.lingua).toUpperCase() : linguaDoTelefone(c.telefone)) as Lingua;
   const [nota, setNota] = useState<NotaRapida>({ pt: "", L: linguaInicial, traducao: "", de: "", volta: "", estado: "" });
   const [notaNoLink, setNotaNoLink] = useState<"" | "sem" | "foi" | "fora" | "ja_havia_link">("");
@@ -183,8 +192,26 @@ export function FecharVenda({
     setErrosCampo([]);
   }, []);
   useEffect(() => {
-    if (modo === "rapido" && servTransfer && f.servico !== servTransfer.codigo && !venda) escolherServico(servTransfer);
-  }, [modo, servTransfer, f.servico, venda, escolherServico]);
+    if (modo === "rapido" && tipo === "transfer" && servTransfer && f.servico !== servTransfer.codigo && !venda) escolherServico(servTransfer);
+  }, [modo, tipo, servTransfer, f.servico, venda, escolherServico]);
+  /** um passeio começa com 2 pessoas; ao sair dele sem lhes ter mexido, volta a 1 */
+  const duasPeloPasseio = useRef(false);
+  const mudaPessoas = (n: number) => {
+    duasPeloPasseio.current = false;
+    setF((x) => ({ ...x, pessoas: n, criancas: x.criancas.slice(0, Math.max(0, n - 1)) }));
+  };
+  const escolherTipo = (t: Tipo) => {
+    if (t === tipo) return;
+    setTipo(t);
+    if (t === "passeio" && f.pessoas === 1) {
+      duasPeloPasseio.current = true;
+      setF((x) => ({ ...x, pessoas: 2 }));
+    } else if (t !== "passeio" && duasPeloPasseio.current) {
+      duasPeloPasseio.current = false;
+      setF((x) => ({ ...x, pessoas: 1 }));
+    }
+    if (t === "transfer" && servTransfer) escolherServico(servTransfer);
+  };
   const serv = servicos.find((s) => s.codigo === f.servico);
   const comMoradas = !!serv && (serv.transfer || serv.viagens > 0);
   const sentido = sentidoDe(f.origemAero, f.destinoAero);
@@ -193,43 +220,50 @@ export function FecharVenda({
   const comVoo = !!serv?.transfer && sentido !== "entre_moradas";
 
   // a cotação (o preço da tabela): sem o preço escrito, para que o preço posto pela tabela não volte a pedir outra
-  const corpoCotar = useMemo(() => {
-    if (!f.servico) return "";
-    const o = corpoVenda(precoEditado ? f : { ...f, preco: "" }, servicos);
-    return JSON.stringify(o);
-  }, [f, precoEditado, servicos]);
   const precoDe = chavePreco(f);
   const recolhaDe = chaveRecolha(f);
+  // 22/12: só pergunta outra vez quando muda alguma coisa que mexe no preço ou na recolha (o nome, a hora ou o voo não atrasam o preço)
+  const perguntaDe = f.servico && servicos.length ? `${precoDe}|${recolhaDe}` : "";
+  const corpoAgora = useRef<Record<string, unknown>>({});
+  const precoAMao = useRef(false);
   useEffect(() => {
-    if (!corpoCotar || venda) return;
+    corpoAgora.current = corpoVenda({ ...f, preco: "" }, servicos);
+    precoAMao.current = precoEditado;
+  });
+  useEffect(() => {
+    if (!perguntaDe || venda) return;
     let vivo = true;
     const t = setTimeout(() => {
-      pedir<RespostaCotar>({ action: "crmVendaCotar", ...JSON.parse(corpoCotar) })
+      pedir<RespostaCotar>({ action: "crmVendaCotar", ...corpoAgora.current })
         .then((r) => {
           if (!vivo) return;
           setCot(r);
           setCotDe({ preco: precoDe, recolha: recolhaDe, falhou: "" });
-          if (!precoEditado) setF((x) => ({ ...x, preco: r.sugerido === null ? "" : String(r.sugerido).replace(".", ",") }));
+          if (!precoAMao.current) setF((x) => ({ ...x, preco: r.sugerido === null ? "" : String(r.sugerido).replace(".", ",") }));
         })
-        .catch(() => vivo && setCotDe((x) => ({ ...x, falhou: corpoCotar })));
+        .catch(() => vivo && setCotDe((x) => ({ ...x, falhou: perguntaDe })));
     }, 600);
     return () => {
       vivo = false;
       clearTimeout(t);
     };
-  }, [corpoCotar, precoDe, recolhaDe, pedir, precoEditado, venda, tentativa]);
+  }, [perguntaDe, precoDe, recolhaDe, pedir, venda, tentativa]);
 
   // 22/12: a recolha do jantar segue a sugerida até a assistente a mudar; uma sugestão para outra hora ou outra morada não conta
-  const cotFalhou = !!corpoCotar && cotDe.falhou === corpoCotar;
+  const cotFalhou = !!perguntaDe && cotDe.falhou === perguntaDe;
+  const tentarPreco = () => (setCotDe((x) => ({ ...x, falhou: "" })), setTentativa((n) => n + 1));
   const recolhaSugerida = jantar && f.horaMesa && cotDe.recolha === recolhaDe ? cot?.horaRecolhaSugerida || "" : "";
   const final: FormVenda = jantar && !f.recolhaManual ? { ...f, hora: recolhaSugerida } : f;
   const antesDaMesa = minutosAntes(final.hora, f.horaMesa);
-  // 22/12: num jantar ou passeio, com o preço de outro número de pessoas ainda no ecrã, não se confirma (229 € de 2 passava por desconto em 3)
-  const precoPorVer = !!serv && !serv.transfer && cotDe.preco !== precoDe;
+  // 22/12: com o preço de outro destino ou de outras pessoas ainda no ecrã, não se confirma (229 € de 2 passava por desconto em 3)
+  const precoPorVer = !!serv && cotDe.preco !== precoDe;
 
   const valor = lerEuros(f.preco);
   const sugerido = cot?.sugerido ?? null;
   const pct = descontoPct(sugerido, valor);
+  // 22/12: falta um preço que a tabela devia ter: «Preço por confirmar», sem venda nem link (1 pessoa num passeio, ou 5 ou mais, vai ao grupo)
+  const semPreco = !!serv && !serv.transfer && !precoPorVer && !!cot && sugerido === null && !foraDaTabela(f.servico, f.pessoas);
+  const comFormulario = modo === "completo" || !servTransfer || (tipo !== "transfer" && !!serv && tipoDe(f.servico) === tipo);
   const max = cat?.descontoMax ?? 15;
   const vaiAoGrupo = valor !== null && (sugerido === null || (!cat?.admin && pct > max));
   const falta = faltaNaVenda(final, servicos, hoje);
@@ -239,7 +273,7 @@ export function FecharVenda({
   };
 
   const confirmar = async () => {
-    if (falta.length || ocupado || precoPorVer) return;
+    if (falta.length || ocupado || precoPorVer || semPreco) return;
     setOcupado(true);
     setErro("");
     setErrosCampo([]);
@@ -269,7 +303,7 @@ export function FecharVenda({
     if (!bilhete.current) return false;
     try {
       // 14/12: a nota do orçamento rápido vai com o link (o servidor confere-a outra vez); no modo completo, sem nota
-      const n = modo === "rapido" ? notaParaLink(nota) : { nota: "", notaCliente: "" };
+      const n = modo === "rapido" && tipo === "transfer" ? notaParaLink(nota) : { nota: "", notaCliente: "" };
       const r = await pedir<RespostaLinkSite & { nota?: string }>({ action: "crmLinkCriar", bilhete: bilhete.current, ...(n.nota ? n : {}) });
       if (r.nota === "sem" || r.nota === "foi" || r.nota === "fora" || r.nota === "ja_havia_link") setNotaNoLink(r.nota);
       setLink({ url: r.url, expiraEm: r.expiraEm || "", carrinho: "", total: r.total ?? v.valor, sessao: r.sessao });
@@ -440,7 +474,7 @@ export function FecharVenda({
           Fechar a venda {c.nome ? `· ${c.nome.split(" ")[0]}` : ""}
         </h2>
         {onFechar && (
-          <button type="button" data-testid="venda-fechar" aria-label="Fechar" onClick={onFechar} className={`${BOTAO_PEQUENO} size-9 px-0`}>
+          <button type="button" data-testid="venda-fechar" aria-label="Fechar" onClick={() => onFechar(!!venda)} className={`${BOTAO_PEQUENO} size-9 px-0`}>
             <X aria-hidden className="size-4" />
           </button>
         )}
@@ -462,8 +496,12 @@ export function FecharVenda({
         <div role="group" aria-label="O modo" className="grid grid-cols-2 gap-1 rounded-full border border-[var(--linha)] bg-white/[0.03] p-1 text-sm font-bold">
           {(["rapido", "completo"] as const).map((m) => (
             <button key={m} type="button" data-testid={`venda-modo-${m}`} aria-pressed={modo === m} onClick={() => {
-                // 22/12: o serviço muda já com o modo, para o «Para» do rápido não abrir com o restaurante ou o destino do passeio
-                if (m === "rapido" && f.servico !== servTransfer.codigo) escolherServico(servTransfer);
+                // 22/12: o Rápido abre no botão do serviço que já estava escolhido, sem perder o que está escrito
+                if (m === "rapido" && modo !== "rapido") {
+                  const t = f.servico ? tipoDe(f.servico) : "transfer";
+                  setTipo(t);
+                  if (t === "transfer" && f.servico !== servTransfer.codigo) escolherServico(servTransfer);
+                }
                 setModo(m);
               }} className={`h-9 rounded-full ${modo === m ? "bg-[var(--ouro)] text-[#0a0a0a]" : "text-[var(--fraco)]"}`}>
               {m === "rapido" ? "Rápido" : "Completo"}
@@ -473,6 +511,36 @@ export function FecharVenda({
       )}
 
       {cat && !venda && modo === "rapido" && servTransfer && (
+        <div role="group" aria-label="O que quer o cliente" className="grid grid-cols-4 gap-1.5">
+          {TIPOS.map(({ tipo: t, texto }) => {
+            const Icone = { transfer: CarFront, jantar: UtensilsCrossed, passeio: MapPinned, outro: Ellipsis }[t];
+            return (
+              <button key={t} type="button" data-testid={`tipo-${t}`} aria-pressed={tipo === t} onClick={() => escolherTipo(t)} className={`${BOTAO_LINHA} h-16 flex-col gap-1 px-0 text-sm font-bold ${ESCOLHA(tipo === t)}`}>
+                <Icone aria-hidden className="size-5" />
+                {texto}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {cat && !venda && modo === "rapido" && servTransfer && tipo !== "transfer" && (
+        <>
+          {tipo === "passeio" && <Numero rotulo="Pessoas" valor={f.pessoas} min={1} max={MAX_PAX} onValor={mudaPessoas} testid="venda-pessoas" />}
+          <OpcoesServico
+            tipo={tipo}
+            opcoes={opcoesDoTipo(tipo, servicos)}
+            pessoas={f.pessoas}
+            escolhido={tipoDe(f.servico) === tipo ? f.servico : ""}
+            precoEscolhido={precoPorVer ? undefined : sugerido}
+            falhou={cotFalhou}
+            pedir={pedir}
+            onEscolher={(s) => f.servico !== s.codigo && escolherServico(s)}
+          />
+        </>
+      )}
+
+      {cat && !venda && modo === "rapido" && servTransfer && tipo === "transfer" && (
         <OrcamentoRapido
           f={f}
           muda={muda}
@@ -488,12 +556,15 @@ export function FecharVenda({
           falta={falta}
           erro={erro}
           preencher={preenchido}
+          precoPorVer={precoPorVer}
+          cotFalhou={cotFalhou}
+          tentarPreco={tentarPreco}
         />
       )}
 
-      {cat && !venda && (modo === "completo" || !servTransfer) && (
+      {cat && !venda && comFormulario && (
         <>
-          <fieldset>
+          <fieldset hidden={modo === "rapido" && !!servTransfer}>
             <legend className="mb-2 text-sm font-semibold">O serviço</legend>
             <div className="flex flex-col gap-2">
               {servicos.map((s) => (
@@ -607,7 +678,7 @@ export function FecharVenda({
               )}
 
               <div className="flex flex-col gap-2">
-                <Numero rotulo="Pessoas" valor={f.pessoas} min={1} max={MAX_PAX} onValor={(n) => muda({ pessoas: n, criancas: f.criancas.slice(0, Math.max(0, n - 1)) })} testid="venda-pessoas" />
+                {!(modo === "rapido" && servTransfer && tipo === "passeio") && <Numero rotulo="Pessoas" valor={f.pessoas} min={1} max={MAX_PAX} onValor={mudaPessoas} testid="venda-pessoas" />}
                 {comMoradas && (
                   <>
                     <Numero rotulo="Malas grandes" valor={f.malasGrandes} min={0} max={MAX_MALAS} onValor={(n) => muda({ malasGrandes: n })} testid="venda-malas" />
@@ -653,19 +724,21 @@ export function FecharVenda({
 
               <div data-testid="venda-preco-caixa" className="flex flex-col gap-2 rounded-lg bg-[var(--elevado)] p-3">
                 <p data-testid="venda-tabela" className="text-sm text-[var(--fraco)]">
-                  {precoPorVer ? (cotFalhou ? "Não consegui ver o preço da tabela." : "A procurar o preço…") : sugerido !== null ? `Preço da tabela: ${eur(sugerido)}${cot?.regra && cot.regra !== "tabela" ? ` (${cot.regra})` : ""}` : cot ? "Sem preço na tabela: escreva o preço (vai ao grupo HUB Preços)." : "A procurar o preço…"}
+                  {precoPorVer ? (cotFalhou ? "Não consegui ver o preço da tabela." : "A procurar o preço…") : sugerido !== null ? `Preço da tabela: ${eur(sugerido)}${cot?.regra && cot.regra !== "tabela" ? ` (${cot.regra})` : ""}` : semPreco ? "Preço por confirmar" : cot ? "Sem preço na tabela: escreva o preço (vai ao grupo HUB Preços)." : "A procurar o preço…"}
                 </p>
                 {precoPorVer && cotFalhou && (
-                  <button type="button" data-testid="venda-preco-outra-vez" onClick={() => (setCotDe((x) => ({ ...x, falhou: "" })), setTentativa((n) => n + 1))} className={`${BOTAO_PEQUENO} self-start`}>
+                  <button type="button" data-testid="venda-preco-outra-vez" onClick={tentarPreco} className={`${BOTAO_PEQUENO} self-start`}>
                     Tentar outra vez
                   </button>
                 )}
-                <label className="flex items-center gap-2 text-sm font-semibold">
+                {semPreco && <p className="text-sm text-[var(--ouro)]">Falta este preço na tabela. Fale com a equipa: sem preço não se gera o link.</p>}
+                <label className={`flex items-center gap-2 text-sm font-semibold ${semPreco ? "hidden" : ""}`}>
                   Preço
                   <input
                     data-testid="venda-preco"
                     inputMode="decimal"
                     value={precoPorVer && !precoEditado ? "" : f.preco}
+                    onBlur={() => !f.preco.trim() && !precoPorVer && sugerido !== null && muda({ preco: String(sugerido).replace(".", ",") })}
                     onChange={(e) => {
                       muda({ preco: e.target.value });
                       setPrecoEditado(!!e.target.value.trim());
@@ -679,12 +752,12 @@ export function FecharVenda({
                     Desconto: {String(pct).replace(".", ",")} % <span className="text-[var(--fraco)]">(o seu máximo: {max} %)</span>
                   </p>
                 )}
-                {vaiAoGrupo && !precoPorVer && (
+                {vaiAoGrupo && !precoPorVer && !semPreco && (
                   <p data-testid="venda-aviso-aprovacao" className="text-sm text-[var(--ouro)]">
                     {sugerido === null ? "Sem preço na tabela" : "Acima do seu máximo"}: o pedido vai ao grupo HUB Preços e o link só sai depois de aprovado.
                   </p>
                 )}
-                {cot?.avisos.includes("falta_voo") && <p className="text-xs text-[var(--fraco)]">Falta o número do voo (pode seguir; o posto completa).</p>}
+                {comVoo && !f.voo.trim() && <p className="text-xs text-[var(--fraco)]">Falta o número do voo (pode seguir; o posto completa).</p>}
                 {cot?.avisos.includes("viatura_a_confirmar") && serv.transfer && <p className="text-xs text-[var(--fraco)]">Mais de 4 pessoas ou 4 malas grandes: a viatura é a confirmar.</p>}
               </div>
 
@@ -698,8 +771,8 @@ export function FecharVenda({
                   Falta: {falta.join(", ")}.
                 </p>
               )}
-              <button type="button" data-testid="venda-confirmar" disabled={!!falta.length || ocupado || precoPorVer || valor === null} onClick={confirmar} className={`${BOTAO_OURO} h-12 w-full font-bold`}>
-                {ocupado ? "A confirmar…" : vaiAoGrupo ? "Pedir aprovação" : "Confirmar a venda"}
+              <button type="button" data-testid="venda-confirmar" disabled={!!falta.length || ocupado || precoPorVer || semPreco || valor === null} onClick={confirmar} className={`${BOTAO_OURO} h-12 w-full font-bold`}>
+                {ocupado ? "A confirmar…" : precoPorVer ? (cotFalhou ? "Falta o preço da tabela" : "A confirmar o preço…") : semPreco ? "Preço por confirmar" : vaiAoGrupo ? "Pedir aprovação" : modo === "rapido" && servTransfer ? "Gerar o link ›" : "Confirmar a venda"}
               </button>
             </>
           )}
@@ -831,7 +904,7 @@ export function linguaPeloIndicativo(tel: string): string {
   return linguaPorIndicativo(tel);
 }
 
-export function NovoCliente({ pedir, onFechar }: { pedir: Pedir; onFechar: () => void }) {
+export function NovoCliente({ pedir, onFechar, onOutro }: { pedir: Pedir; onFechar: (temVenda: boolean) => void; /** 22/12: começar com outro cliente (este ecrã guarda o que está escrito) */ onOutro: () => void }) {
   const [nome, setNome] = useState("");
   const [tel, setTel] = useState("+");
   const [lingua, setLingua] = useState("");
@@ -867,6 +940,9 @@ export function NovoCliente({ pedir, onFechar }: { pedir: Pedir; onFechar: () =>
             {aviso}
           </p>
         )}
+        <button type="button" data-testid="novo-outro" onClick={onOutro} className={`${BOTAO_PEQUENO} self-end`}>
+          <UserPlus aria-hidden className="size-4" /> Outro cliente novo
+        </button>
         <FecharVenda cliente={cliente} pedir={pedir} onFechar={onFechar} />
       </div>
     );
@@ -877,7 +953,7 @@ export function NovoCliente({ pedir, onFechar }: { pedir: Pedir; onFechar: () =>
         <h2 id="t-novo" className={ROTULO}>
           Novo cliente
         </h2>
-        <button type="button" data-testid="novo-fechar" aria-label="Fechar" onClick={onFechar} className={`${BOTAO_PEQUENO} size-9 px-0`}>
+        <button type="button" data-testid="novo-fechar" aria-label="Fechar" onClick={() => onFechar(false)} className={`${BOTAO_PEQUENO} size-9 px-0`}>
           <X aria-hidden className="size-4" />
         </button>
       </div>

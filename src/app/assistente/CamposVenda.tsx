@@ -2,7 +2,7 @@
 
 // 14/12: o campo de morada (o Google) e o número com − e +, partilhados pelo «Fechar a venda» e pelo orçamento rápido.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { useGoogleMaps } from "@/hooks/useGoogleMaps";
 import { CAMPOS_GOOGLE, ehAeroporto, escolhaDoSitio, procurarSitio, type SitioGoogle } from "@/lib/reserva/google";
@@ -37,6 +37,7 @@ export function LugarCampo({
   onEscolher: (l: LugarVenda | null, aeroporto: boolean) => void;
   erro?: string;
 }) {
+  const idCampo = useId(); // 22/12: pode haver mais de um formulário aberto na página
   const google = useGoogleMaps();
   const el = useRef<HTMLInputElement>(null);
   const [texto, setTexto] = useState(valor?.texto || "");
@@ -80,7 +81,7 @@ export function LugarCampo({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={`venda-${id}`} className="text-sm font-semibold">
+        <label htmlFor={idCampo} className="text-sm font-semibold">
           {rotulo}
         </label>
         {!semAtalho && <button type="button" data-testid={`pastilha-aeroporto-${id}`} onClick={aeroporto} className={`${BOTAO_PEQUENO} h-8 text-xs`}>
@@ -89,7 +90,7 @@ export function LugarCampo({
       </div>
       <input
         ref={el}
-        id={`venda-${id}`}
+        id={idCampo}
         data-testid={`lugar-${id}`}
         value={texto}
         autoComplete="off"

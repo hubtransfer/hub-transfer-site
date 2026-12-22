@@ -2,7 +2,7 @@
 // Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/crm-jantar.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chavePreco, chaveRecolha, corpoVenda, destinoDoPasseio, faltaNaVenda, minutosAntes, mudarServico, textoCampo } from "../src/lib/crm/venda.ts";
+import { chavePreco, chaveRecolha, corpoVenda, destinoDoPasseio, faltaNaVenda, foraDaTabela, minutosAntes, mudarServico, opcoesDoTipo, textoCampo, tipoDe } from "../src/lib/crm/venda.ts";
 import { textoErro } from "../src/lib/crm/crm.ts";
 
 const S = Object.fromEntries([["TRANSFER", "Transfer", 1, true], ["MESA", "Marcação de mesa", 0], ["MESA_IDA", "Mesa com ida", 1], ["MESA_IDA_VOLTA", "Mesa com ida e volta", 2],
@@ -37,7 +37,7 @@ test("transfers e passeios não enviam a hora da mesa", () => {
 });
 
 test("passeio: o destino entra sozinho, e vazio não impede a venda", () => {
-  assert.equal(destinoDoPasseio("PASSEIO_SINTRA"), "Sintra");
+  assert.equal(destinoDoPasseio("PASSEIO_SINTRA"), "Sintra e Cascais");
   assert.equal(destinoDoPasseio("PASSEIO_FATIMA_OBIDOS"), "Fátima e Óbidos");
   assert.equal(destinoDoPasseio("PASSEIO_ARRABIDA", S.PASSEIO_ARRABIDA.nome), "Arrábida");
   assert.equal(destinoDoPasseio("TRANSFER", "Transfer"), "");
@@ -55,7 +55,7 @@ test("mudar de serviço: nada do serviço anterior fica no sítio errado", () =>
   const cheia = { ...mesa, destino: REST, horaMesa: "20:00", hora: "19:00", recolhaManual: true };
   const outra = mudarServico(cheia, S.MESA);
   assert.deepEqual([outra.destino, outra.horaMesa, outra.recolhaManual], [REST, "20:00", true], "entre jantares fica tudo");
-  assert.deepEqual([mudarServico(cheia, S.PASSEIO_SINTRA).destino, mudarServico(cheia, S.PASSEIO_SINTRA).hora], [{ texto: "Sintra" }, ""]);
+  assert.deepEqual([mudarServico(cheia, S.PASSEIO_SINTRA).destino, mudarServico(cheia, S.PASSEIO_SINTRA).hora], [{ texto: "Sintra e Cascais" }, ""]);
   assert.equal(mudarServico(mudarServico(base, S.PASSEIO_SINTRA), S.PASSEIO_FATIMA_OBIDOS).destino.texto, "Fátima e Óbidos");
   assert.equal(mudarServico(mudarServico(base, S.PASSEIO_SINTRA), S.TRANSFER).destino, null);
   assert.deepEqual(mudarServico({ ...aero, servico: "" }, S.TRANSFER).destino, aero.destino, "o que veio preenchido da fila fica");
@@ -68,7 +68,20 @@ test("a sugestão e o preço só valem para o que foi perguntado", () => {
   assert.equal(chaveRecolha(f), chaveRecolha({ ...f, pessoas: 3, nome: "Outro" }));
   assert.notEqual(chavePreco(f), chavePreco({ ...f, pessoas: 3 }));
   assert.equal(chavePreco(f), chavePreco({ ...f, nome: "Outro" }));
+  const tr = { ...base, destino: REST };
+  assert.notEqual(chavePreco(tr), chavePreco({ ...tr, destino: HOTEL }), "num transfer, o destino muda o preço");
+  assert.equal(chavePreco(tr), chavePreco({ ...tr, hora: "10:00", voo: "TP1", nome: "Outro" }), "a hora e o nome não");
   assert.deepEqual([minutosAntes("19:15", "20:00"), minutosAntes("", "20:00")], [45, null]);
+});
+
+test("os quatro botões: cada serviço num só, as escolhas combinadas mesmo que faltem na tabela, e o resto em «Outro»", () => {
+  assert.deepEqual(["TRANSFER", "TRANSFER_IDA", "MESA", "MESA_IDA", "PASSEIO_SINTRA", "TOUR"].map(tipoDe), ["transfer", "transfer", "jantar", "jantar", "passeio", "outro"]);
+  const o = opcoesDoTipo("passeio", [S.PASSEIO_SINTRA, S.PASSEIO_ARRABIDA]);
+  assert.deepEqual(o.map((x) => [x.texto, !!x.servico]), [["Sintra e Cascais", true], ["Fátima e Óbidos", false], ["Passeio à Arrábida", true]]);
+  assert.deepEqual(opcoesDoTipo("jantar", LISTA).map((x) => x.texto), ["Ida e volta", "Só ida", "Só marcação de mesa"]);
+  assert.deepEqual(opcoesDoTipo("outro", LISTA), []);
+  assert.deepEqual([1, 2, 4, 5].map((n) => foraDaTabela("PASSEIO_SINTRA", n)), [true, false, false, true]);
+  assert.deepEqual([1, 4, 5].map((n) => foraDaTabela("MESA_IDA", n)), [false, false, true]);
 });
 
 test("os erros novos do servidor em português", () => {

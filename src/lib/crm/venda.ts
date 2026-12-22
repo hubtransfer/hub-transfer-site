@@ -213,8 +213,8 @@ export const ehJantar = (servico: string) => servico === "MESA" || servico === "
 /** PURA: um passeio com destino certo. */
 export const ehPasseio = (servico: string) => servico.startsWith("PASSEIO_");
 
-const DESTINO_PASSEIO: Record<string, string> = { PASSEIO_SINTRA: "Sintra", PASSEIO_FATIMA_OBIDOS: "Fátima e Óbidos" };
-/** PURA: o destino que o passeio já traz (os mesmos textos do HUB-Central); um passeio novo usa o nome dele, sem «Passeio a». */
+const DESTINO_PASSEIO: Record<string, string> = { PASSEIO_SINTRA: "Sintra e Cascais", PASSEIO_FATIMA_OBIDOS: "Fátima e Óbidos" };
+/** PURA: o destino que o passeio já traz (22/12: «Sintra e Cascais», para o motorista ver o que se vendeu); um passeio novo usa o nome dele, sem «Passeio a». */
 export function destinoDoPasseio(servico: string, nome = ""): string {
   if (!ehPasseio(servico)) return "";
   return DESTINO_PASSEIO[servico] || nome.replace(/^passeio\s+(ao|aos|às|à|a)\s+/i, "").trim();
@@ -235,8 +235,45 @@ export function mudarServico(f: FormVenda, para: Servico): FormVenda {
 /** PURA: de que depende a recolha sugerida; se mudar, a sugestão anterior deixa de valer. */
 export const chaveRecolha = (f: FormVenda) => JSON.stringify([f.servico, f.horaMesa, f.origem?.texto.trim() || "", f.destino?.texto.trim() || ""]);
 
-/** PURA: de que depende o preço de um jantar ou passeio (a tabela é por serviço, dia, pessoas e viatura). */
-export const chavePreco = (f: FormVenda) => JSON.stringify([f.servico, f.data, f.pessoas, f.malasGrandes]);
+/** PURA: de que depende o preço: o serviço, o dia, as pessoas e as malas; num transfer, também as moradas. O preço de outra chave não serve. */
+export const chavePreco = (f: FormVenda) => {
+  const lugar = (l: LugarVenda | null) => (l ? { ...l, texto: l.texto.trim() } : null);
+  const semMoradas = ehJantar(f.servico) || ehPasseio(f.servico);
+  return JSON.stringify([f.servico, f.data, f.pessoas, f.malasGrandes, ...(semMoradas ? [] : [lugar(f.origem), lugar(f.destino), f.origemAero, f.destinoAero])]);
+};
+
+// ── Os quatro botões do orçamento rápido (22/12) ──
+export type Tipo = "transfer" | "jantar" | "passeio" | "outro";
+export const TIPOS: { tipo: Tipo; texto: string }[] = [
+  { tipo: "transfer", texto: "Transfer" },
+  { tipo: "jantar", texto: "Jantar" },
+  { tipo: "passeio", texto: "Passeio" },
+  { tipo: "outro", texto: "Outro" },
+];
+/** PURA: em que botão cabe um serviço (TRANSFER_IDA/VOLTA são transfers). */
+export const tipoDe = (servico: string): Tipo => (ehJantar(servico) ? "jantar" : ehPasseio(servico) ? "passeio" : servico.startsWith("TRANSFER") ? "transfer" : "outro");
+
+/** servico = null: ainda não está na tabela do HUB-Central (não se vende). */
+export interface Opcao {
+  codigo: string;
+  texto: string;
+  servico: Servico | null;
+}
+const FIXAS: Partial<Record<Tipo, [string, string][]>> = {
+  jantar: [["MESA_IDA_VOLTA", "Ida e volta"], ["MESA_IDA", "Só ida"], ["MESA", "Só marcação de mesa"]],
+  passeio: [["PASSEIO_SINTRA", "Sintra e Cascais"], ["PASSEIO_FATIMA_OBIDOS", "Fátima e Óbidos"]],
+};
+/** PURA: as escolhas de um botão: as combinadas (mesmo que faltem na tabela) e o que a tabela tiver a mais. */
+export function opcoesDoTipo(tipo: Tipo, servicos: Servico[]): Opcao[] {
+  const fixas = FIXAS[tipo] || [];
+  return [
+    ...fixas.map(([codigo, texto]) => ({ codigo, texto, servico: servicos.find((s) => s.codigo === codigo) || null })),
+    ...servicos.filter((s) => tipoDe(s.codigo) === tipo && !fixas.some(([c]) => c === s.codigo)).map((s) => ({ codigo: s.codigo, texto: s.nome, servico: s })),
+  ];
+}
+
+/** PURA: um grupo que a tabela não cobre de propósito: sem preço, o pedido segue para o HUB Preços. (Passeios: 2 a 4 pessoas; o resto: até 4.) */
+export const foraDaTabela = (servico: string, pessoas: number) => pessoas > 4 || (ehPasseio(servico) && pessoas < 2);
 
 const minutos = (h: string) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(h) ? Number(h.slice(0, 2)) * 60 + Number(h.slice(3)) : null);
 /** PURA: quantos minutos a recolha é antes da mesa; null se faltar uma das horas. */

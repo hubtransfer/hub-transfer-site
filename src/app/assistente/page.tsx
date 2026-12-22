@@ -7,7 +7,7 @@
 // O telefone só existe no href do botão Ligar; o nome só aparece pelo primeiro nome.
 // O crachá vive só no sessionStorage e acaba ao fim de 12 h (ou no botão «Sair»).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
   Ban,
@@ -90,6 +90,21 @@ import { telefoneComIndicativo, type RespostaServicos } from "@/lib/crm/venda";
 import { novaChave } from "@/lib/hotel/portal";
 import { avisosJaTem, preenchidoDoCliente } from "@/lib/crm/orcamentoCliente";
 import { BotoesGoogle, SeloGoogle } from "./AvaliacaoGoogle";
+
+// 22/12: «Voltar» — cada camada aberta dentro de um ecrã (o orçamento, a venda, a gravação) diz como se fecha; devolve o «já fechou»
+interface Camada {
+  texto: string;
+  fechar: () => void;
+}
+type AbrirCamada = (c: Camada) => () => void;
+/** Um cartão em que a assistente já mexeu: fica montado (escondido) para nada do que escreveu se perder. */
+interface Aberto {
+  cartao: Cartao;
+  /** muda quando o servidor recusou a gravação e o cartão reabre com o que ela tinha */
+  chave: string;
+  corpo?: Record<string, unknown>;
+}
+const ABERTOS_MAX = 15;
 
 // ── Peças de estilo (as do /login) ──────────────────────────────
 
@@ -294,9 +309,27 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
   const [rascunho, setRascunho] = useState<PorGuardar | null>(null);
   const [aMais, setAMais] = useState(false);
   const [novoAberto, setNovoAberto] = useState(false);
+  /** 22/12: o «Novo cliente» fica montado ao voltar atrás; o número muda quando se começa outro (0 = nunca aberto) */
+  const [novoN, setNovoN] = useState(0);
+  const [abertos, setAbertos] = useState<Aberto[]>([]);
+  const [camadas, setCamadas] = useState<Camada[]>([]);
+  const abrirCamada = useCallback<AbrirCamada>((c) => {
+    setCamadas((l) => [...l, c]);
+    return () => setCamadas((l) => l.filter((x) => x !== c));
+  }, []);
+  /** 22/12: onde a lista de cada dia ficou, e para onde rolar no próximo desenho */
+  const posLista = useRef<Record<string, number>>({});
+  const rolarPara = useRef<number | null>(null);
   const abrirNovo = () => {
+    guardarPos();
+    setNovoN((n) => n || 1);
     setNovoAberto(true);
-    window.scrollTo({ top: 0 });
+    rolarPara.current = 0;
+  };
+  const fecharNovo = (temVenda: boolean) => {
+    setNovoAberto(false);
+    if (temVenda) setNovoN((n) => n + 1); // a venda já está feita: o próximo começa em branco
+    if (vista === "lista") rolarPara.current = posLista.current[diaSel || ""] ?? 0;
   };
   // 06/12 (2): «Por ligar» e «Feitas» (só hoje). As feitas vêm do backend (toda a equipa) e as gravadas neste aparelho juntam-se logo.
   const [aba, setAba] = useState<"por-ligar" | "feitas">("por-ligar");
@@ -304,6 +337,16 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
   const pedidoAtual = useRef(0);
   const ehHoje = diaSel === null;
   const diaVisto = diaSel || hoje;
+  function guardarPos() {
+    if (vista === "lista" && !novoAberto && aba === "por-ligar") posLista.current[diaSel || ""] = window.scrollY;
+  }
+  useLayoutEffect(() => {
+    if (rolarPara.current === null) return;
+    window.scrollTo(0, rolarPara.current);
+    rolarPara.current = null;
+  });
+  /** o cliente que estava à frente na fila de hoje quando ela foi ver outro dia */
+  const deHoje = useRef<string | null>(null);
 
   // 05/12: o backend manda páginas de 50. «silencioso» (depois de gravar) pede de uma vez os que já estavam à vista (até 200);
   // «fresco» (Procurar outra vez) pede ao backend que refaça a ordem em vez de a ler da memória de 5 min.
@@ -387,13 +430,16 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
 
   const escolherDia = (d: string | null) => {
     const novo = d === null || d >= hoje ? null : d;
+    setNovoAberto(false);
     if (novo === diaSel) return;
+    guardarPos();
+    if (diaSel === null) deHoje.current = atual?.ref ?? null;
     setDados(null);
     setDeMemoria(null);
     setErro("");
     setAncora(null);
     setRascunho(null);
-    setEscolhido(null);
+    setEscolhido(novo ? null : deHoje.current);
     setSaltados([]);
     setAba("por-ligar");
     setDiaSel(novo);
@@ -401,15 +447,10 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
     window.scrollTo({ top: 0 });
   };
 
-  // O botão «voltar» do telemóvel: hoje fecha a lista; noutro dia fecha o cartão e volta à lista.
-  useEffect(() => {
-    const voltar = () => setVista(diaSel ? "lista" : "proxima");
-    window.addEventListener("popstate", voltar);
-    return () => window.removeEventListener("popstate", voltar);
-  }, [diaSel]);
 
   // A fila: hoje, sem quem já foi ligado neste aparelho; os saltados vão para o fim; o escolhido na lista vai à frente.
-  const fila = useMemo(() => {
+  // 22/12: na lista ninguém muda de lugar por ter sido aberto (senão, ao voltar, a posição já não era a mesma)
+  const { fila, naLista } = useMemo(() => {
     const lista = dados?.clientes || [];
     const todos = ancora && !lista.some((c) => c.ref === ancora.ref) ? [ancora, ...lista] : lista;
     // 22/12: a chamada a guardar por trás já saiu da fila (se falhar, a faixa em baixo avisa e deixa voltar ao cliente)
@@ -417,7 +458,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
     const ord = [...base.filter((c) => !saltados.includes(c.ref)), ...saltados.map((r) => base.find((c) => c.ref === r)).filter((c): c is Cartao => !!c)];
     const frente = ancora?.ref || escolhido;
     const i = frente ? ord.findIndex((c) => c.ref === frente) : -1;
-    return i > 0 ? [ord[i], ...ord.slice(0, i), ...ord.slice(i + 1)] : ord;
+    return { fila: i > 0 ? [ord[i], ...ord.slice(0, i), ...ord.slice(i + 1)] : ord, naLista: ord };
   }, [dados, dia.refs, saltados, escolhido, ehHoje, porGuardar, ancora, rascunho]);
 
   // 06/12 (2): as «Feitas» de hoje — as do backend e as gravadas neste aparelho (a mais recente de cada cliente), da mais recente para trás
@@ -526,18 +567,24 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
     const chave = novaChave();
     const x: PorGuardar = { chave, quem: sessao.nome, cartao: c, resultado, corpo: { ...corpo, chave }, em: agoraLisboa(), estado: "a-guardar", saiuEm: 0 };
     mudarLista((l) => [...l.filter((y) => !(y.cartao.ref === c.ref && y.estado === "erro")), x]);
+    setAbertos((l) => l.filter((y) => y.cartao.ref !== c.ref)); // guardou-se: o próximo cartão deste cliente começa limpo
     setEscolhido(null);
     setAncora(null);
     setRascunho(null);
     noCartao.current = null;
-    if (diaSel) setVista("lista");
-    window.scrollTo({ top: 0 });
+    rolarPara.current = 0;
+    if (diaSel) {
+      setVista("lista");
+      rolarPara.current = posLista.current[diaSel] ?? 0;
+    }
     void correr(x);
   };
 
   /** O servidor recusou: volta a abrir o cliente com o que ela tinha escrito. */
   const voltarAoCliente = (x: PorGuardar) => {
     mudarLista((l) => l.filter((y) => y.chave !== x.chave));
+    guardarPos();
+    setAbertos((l) => [...l.filter((y) => y.cartao.ref !== x.cartao.ref), { cartao: x.cartao, chave: x.chave, corpo: x.corpo }]);
     setRascunho(x);
     setAncora(x.cartao);
     setNovoAberto(false);
@@ -573,33 +620,66 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
   }, [guardadas]);
 
   // 15/12: o cliente cujo «Fazer orçamento» foi tocado na lista (o cartão abre com o orçamento aberto)
-  const [orcamentoDe, setOrcamentoDe] = useState("");
+  const [orcamentoDe, setOrcamentoDe] = useState({ ref: "", n: 0 });
   const abrirLista = () => {
-    window.history.pushState({ lista: 1 }, "");
     setVista("lista");
-    window.scrollTo(0, 0);
+    rolarPara.current = posLista.current[diaSel || ""] ?? 0;
   };
-  const fecharLista = () => {
-    if (window.history.state?.lista) window.history.back();
-    else setVista("proxima");
-  };
-  // Noutro dia: a lista é o ecrã principal; tocar num cliente abre o cartão dele.
   const abrirCartao = (ref: string) => {
-    setOrcamentoDe("");
+    guardarPos();
+    setOrcamentoDe((o) => ({ ref: "", n: o.n }));
     setAncora(null);
     setRascunho(null);
     setEscolhido(ref);
-    setSaltados((s) => s.filter((x) => x !== ref));
-    if (diaSel) {
-      window.history.pushState({ cartao: 1 }, "");
+    setVista("proxima");
+    rolarPara.current = 0;
+  };
+
+  // 22/12: o «Voltar» — um só caminho para o botão da barra, o do navegador e o do telemóvel: fecha o que estiver aberto por cima; do
+  // «Novo cliente» e das «Feitas» volta ao que estava por baixo; do cartão, à lista; da lista de outro dia, a hoje; da de hoje, à chamada.
+  const emFeitas = ehHoje && aba === "feitas";
+  const camada = camadas[camadas.length - 1];
+  const voltar = () => {
+    if (camada) camada.fechar();
+    else if (novoAberto) fecharNovo(false);
+    else if (emFeitas) {
+      setAba("por-ligar");
+      rolarPara.current = vista === "lista" ? posLista.current[""] ?? 0 : 0;
+    } else if (vista === "proxima") abrirLista();
+    else if (diaSel) escolherDia(null);
+    else {
+      guardarPos();
       setVista("proxima");
-      window.scrollTo(0, 0);
-    } else fecharLista();
+      rolarPara.current = 0;
+    }
   };
-  const voltarALista = () => {
-    if (window.history.state?.cartao) window.history.back();
-    else setVista("lista");
-  };
+  const textoVoltar = camada ? camada.texto : novoAberto || emFeitas ? "Voltar" : vista === "proxima" ? "Voltar às viagens" : diaSel ? "Voltar a hoje" : "Voltar à próxima chamada";
+  const voltarRef = useRef(voltar);
+  useEffect(() => {
+    voltarRef.current = voltar;
+  });
+  // O voltar do navegador: há uma entrada «guarda» por cima da página; ao sair dela faz-se o «Voltar» e avança-se outra vez para a guarda.
+  // Assim nunca se sai do CRM. A guarda entra com um toque (o Chrome salta as entradas criadas sem a pessoa tocar na página).
+  useEffect(() => {
+    const antes = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    const porGuarda = () => {
+      if (!window.history.state?.crmGuarda) window.history.pushState({ crmGuarda: 1 }, "");
+    };
+    if (navigator.userActivation?.isActive) porGuarda();
+    const aoVoltar = (e: PopStateEvent) => {
+      if (e.state?.crmGuarda) return;
+      window.history.forward();
+      voltarRef.current();
+    };
+    window.addEventListener("click", porGuarda, true);
+    window.addEventListener("popstate", aoVoltar);
+    return () => {
+      window.removeEventListener("click", porGuarda, true);
+      window.removeEventListener("popstate", aoVoltar);
+      window.history.scrollRestoration = antes;
+    };
+  }, []);
 
   const atual = fila[0];
   const seguinte = fila[1];
@@ -635,6 +715,13 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
     if (ehHoje && dados && !deMemoria && !erro && fila.length <= 5 && haMais && !aMais) verMais();
   }, [ehHoje, dados, deMemoria, erro, fila.length, haMais, aMais, verMais]);
   const nomeAssistente = primeiroNome(sessao.nome) || "assistente";
+  const tocar = (c: Cartao) => {
+    setAncora((a) => (a?.ref === c.ref ? a : c));
+    setAbertos((l) => (l.some((x) => x.cartao.ref === c.ref) ? l : [...l.slice(1 - ABERTOS_MAX), { cartao: c, chave: "" }]));
+  };
+  // o cartão à frente e, escondidos, os outros em que ela já mexeu (com tudo o que lá escreveu)
+  const montados: Aberto[] = atual && !abertos.some((x) => x.cartao.ref === atual.ref) ? [...abertos, { cartao: atual, chave: "" }] : abertos;
+  const cartaoAVista = !!dados && vista === "proxima" && !emFeitas && !novoAberto;
 
   return (
     <div className="flex flex-col gap-4 pt-1">
@@ -655,7 +742,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
         {saudacao()}, {nomeAssistente}
       </p>
 
-      <BarraDia hoje={hoje} dia={diaVisto} ehHoje={ehHoje} onEscolher={escolherDia} />
+      <BarraDia hoje={hoje} dia={diaVisto} ehHoje={ehHoje} onEscolher={escolherDia} textoVoltar={textoVoltar} onVoltar={voltar} />
 
       {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do painel admin */}
       <EquipaBotao cracha={sessao.cracha} tema="escuro" />
@@ -663,9 +750,20 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
       {ehHoje && <Progresso feitas={feitas} meta={meta} {...contadores} pronto={!!dados} />}
 
       {/* 07/12: «+ Novo cliente» — nome, telefone com indicativo, língua, e logo a venda */}
-      {novoAberto ? (
-        <NovoCliente pedir={pedir} onFechar={() => setNovoAberto(false)} />
-      ) : (
+      {novoN > 0 && (
+        <Activity mode={novoAberto ? "visible" : "hidden"}>
+          <NovoCliente
+            key={novoN}
+            pedir={pedir}
+            onFechar={fecharNovo}
+            onOutro={() => {
+              setNovoN((n) => n + 1);
+              rolarPara.current = 0;
+            }}
+          />
+        </Activity>
+      )}
+      {!novoAberto && (
         <>
       {ehHoje && dados && (
         <div role="tablist" aria-label="Chamadas de hoje" data-testid="abas" className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--linha)] bg-[var(--cartao)] p-1.5">
@@ -682,9 +780,10 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
               data-testid={`aba-${a.id}`}
               aria-selected={aba === a.id}
               onClick={() => {
+                if (aba === a.id) return;
+                guardarPos();
                 setAba(a.id);
-                if (a.id === "feitas" && vista === "lista") fecharLista();
-                window.scrollTo({ top: 0 });
+                rolarPara.current = a.id === "por-ligar" && vista === "lista" ? (posLista.current[""] ?? 0) : 0;
               }}
               className={`h-10 cursor-pointer rounded-lg text-[15px] font-semibold ${aba === a.id ? "bg-[var(--ouro)] text-[#0a0a0a]" : "text-[var(--fraco)] hover:text-[var(--texto)]"}`}
             >
@@ -722,7 +821,8 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
 
       {dados && vista === "lista" && !(ehHoje && aba === "feitas") && (
         <Lista
-          fila={fila}
+          fila={naLista}
+          aSeguir={atual?.ref}
           hoje={hoje}
           ehHoje={ehHoje}
           titulo={
@@ -732,39 +832,43 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
           haMais={haMais}
           aMais={aMais}
           onVerMais={verMais}
-          onVoltar={ehHoje ? fecharLista : undefined}
           onEscolher={abrirCartao}
           onNovo={abrirNovo}
           onOrcamento={(ref) => {
             abrirCartao(ref);
-            setOrcamentoDe(ref);
+            setOrcamentoDe((o) => ({ ref, n: o.n + 1 }));
           }}
         />
       )}
 
-      {dados && vista === "proxima" && !(ehHoje && aba === "feitas") && (
-        <>
-          {!ehHoje && (
-            <button type="button" data-testid="voltar-lista" onClick={voltarALista} className={`${BOTAO_PEQUENO} self-start`}>
-              <ChevronLeft aria-hidden className="size-4" /> Voltar à lista
-            </button>
-          )}
-          {atual ? (
+        </>
+      )}
+
+      {montados.map((x) => {
+        const c = x.cartao.ref === atual?.ref ? atual : x.cartao;
+        return (
+          <Activity key={x.cartao.ref + x.chave} mode={cartaoAVista && x.cartao.ref === atual?.ref ? "visible" : "hidden"}>
             <ProximaChamada
-              key={atual.ref + (rascunho?.cartao.ref === atual.ref ? rascunho.chave : "")}
-              cliente={atual}
+              cliente={c}
               hoje={hoje}
               ehHoje={ehHoje}
               consultora={nomeAssistente}
               pedir={pedir}
-              onGravar={(res, corpo) => gravar(atual, res, corpo)}
-              onTocar={() => setAncora((a) => (a?.ref === atual.ref ? a : atual))}
-              rascunho={rascunho?.cartao.ref === atual.ref ? rascunho.corpo : undefined}
+              onGravar={(res, corpo) => gravar(c, res, corpo)}
+              onTocar={() => tocar(c)}
+              rascunho={x.corpo}
               aviso={saiuDaLista ? "Este cliente saiu da lista entretanto: talvez outra pessoa já lhe tenha ligado." : ""}
-              abrirOrcamento={orcamentoDe === atual.ref}
+              abrirOrcamento={orcamentoDe.ref === c.ref ? orcamentoDe.n : 0}
+              abrirCamada={abrirCamada}
               onGoogle={contouGoogle}
             />
-          ) : haMais ? (
+          </Activity>
+        );
+      })}
+
+      {cartaoAVista && (
+        <>
+          {atual ? null : haMais ? (
             <div className={`${CARTAO} flex h-48 items-center justify-center text-sm text-[var(--fraco)]`} aria-label="A carregar">
               <span className="mr-2 size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />
               A carregar os clientes seguintes…
@@ -808,8 +912,6 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
           )}
         </>
       )}
-        </>
-      )}
 
       <FaixaGuardar
         porGuardar={porGuardar}
@@ -824,7 +926,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
 
 // ── O dia escolhido (sempre visível no topo) ─────────────────────
 
-function BarraDia({ hoje, dia, ehHoje, onEscolher }: { hoje: string; dia: string; ehHoje: boolean; onEscolher: (d: string | null) => void }) {
+function BarraDia({ hoje, dia, ehHoje, onEscolher, textoVoltar, onVoltar }: { hoje: string; dia: string; ehHoje: boolean; onEscolher: (d: string | null) => void; textoVoltar: string; onVoltar: () => void }) {
   const calendario = useRef<HTMLInputElement>(null);
   const atalhos = [
     { id: "dia-hoje", t: "Hoje", d: hoje },
@@ -848,6 +950,10 @@ function BarraDia({ hoje, dia, ehHoje, onEscolher }: { hoje: string; dia: string
       aria-label="O dia da lista"
       className="sticky top-0 z-30 -mx-4 border-b border-[var(--linha)] bg-[var(--fundo)]/95 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-3 backdrop-blur"
     >
+      {/* 22/12: o «Voltar», sempre aqui (a barra fica presa ao topo) */}
+      <button type="button" data-testid="voltar" onClick={onVoltar} className={`${BOTAO_LINHA} mb-2.5 h-10 border-[var(--ouro)]/60 pr-4 pl-2.5 text-[var(--ouro)]`}>
+        <ChevronLeft aria-hidden className="size-5" /> {textoVoltar}
+      </button>
       <div className="flex items-center justify-between gap-2">
         <button type="button" aria-label="Dia anterior" data-testid="dia-anterior" onClick={() => onEscolher(diaMais(dia, -1))} className={`${BOTAO_PEQUENO} w-9 px-0`}>
           <ChevronLeft aria-hidden className="size-4" />
@@ -1105,7 +1211,8 @@ function ProximaChamada({
   onTocar,
   rascunho,
   aviso = "",
-  abrirOrcamento = false,
+  abrirOrcamento = 0,
+  abrirCamada,
   onGoogle,
 }: {
   cliente: Cartao;
@@ -1120,8 +1227,9 @@ function ProximaChamada({
   /** 22/12: o que ela tinha preenchido quando o servidor recusou */
   rascunho?: Record<string, unknown>;
   aviso?: string;
-  /** 15/12: veio do «Fazer orçamento» da lista — o orçamento já aberto */
-  abrirOrcamento?: boolean;
+  /** 15/12: veio do «Fazer orçamento» da lista — o orçamento já aberto (22/12: um número novo de cada vez) */
+  abrirOrcamento?: number;
+  abrirCamada: AbrirCamada;
   /** 16/12: uma avaliação no Google pedida / feita (para os números do dia) */
   onGoogle?: (tipo: "pedida" | "feita") => void;
 }) {
@@ -1144,15 +1252,29 @@ function ProximaChamada({
   const resultadosRef = useRef<HTMLElement>(null);
   const dias = textoDias(diasDesde(c.ultimaViagem, hoje));
   // 15/12: «Fazer orçamento» — o «Fechar a venda» (Rápido) deste cliente, já preenchido; não mexe no resultado da chamada
-  const [orcamento, setOrcamento] = useState(abrirOrcamento);
+  const [orcamento, setOrcamento] = useState(!!abrirOrcamento);
+  const [orcMontado, setOrcMontado] = useState(!!abrirOrcamento);
+  const [pedidoOrc, setPedidoOrc] = useState(abrirOrcamento);
+  if (abrirOrcamento !== pedidoOrc) {
+    setPedidoOrc(abrirOrcamento);
+    if (abrirOrcamento) setOrcamento(true);
+  }
+  if (orcamento && !orcMontado) setOrcMontado(true);
   const preenchido = useMemo(() => preenchidoDoCliente(c), [c]);
   const orcamentoRef = useRef<HTMLDivElement>(null);
+  const jaRolou = useRef(false);
   useEffect(() => {
-    if (orcamento) orcamentoRef.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    if (!orcamento) return;
+    return abrirCamada({ texto: "Voltar ao cliente", fechar: () => (setOrcamento(false), window.scrollTo(0, 0)) });
+  }, [orcamento, abrirCamada]);
+  useEffect(() => {
+    const rolar = orcamento && !jaRolou.current;
+    jaRolou.current = orcamento;
+    if (rolar) orcamentoRef.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }, [orcamento]);
 
   return (
-    <article data-testid="proxima" data-ref={c.ref} className="crm-cartao-entra flex flex-col gap-3" onPointerDownCapture={onTocar} onKeyDownCapture={onTocar}>
+    <article data-testid="proxima" data-ref={c.ref} className="crm-cartao-entra flex flex-col gap-3" onPointerDownCapture={onTocar} onKeyDownCapture={onTocar} onInput={onTocar}>
       {aviso && (
         <p data-testid="saiu-da-lista" role="status" className="rounded-lg border-l-2 border-[var(--ouro)] bg-[var(--ouro-suave)] px-4 py-3 text-[15px]">
           {aviso}
@@ -1221,8 +1343,9 @@ function ProximaChamada({
         />
       </div>
 
-      {orcamento && (
-        <div ref={orcamentoRef} data-testid="orcamento-cliente" className="scroll-mt-4">
+      {orcMontado && (
+        <Activity mode={orcamento ? "visible" : "hidden"}>
+        <div ref={orcamentoRef} data-testid="orcamento-cliente" className="scroll-mt-40">
           <FecharVenda
             cliente={{ ref: c.ref, nome: c.nome, telefone: c.telefone, lingua: String(c.lingua || "") }}
             preenchido={preenchido}
@@ -1230,6 +1353,7 @@ function ProximaChamada({
             onFechar={() => setOrcamento(false)}
           />
         </div>
+        </Activity>
       )}
 
       <section data-testid="guiao" className={`${CARTAO} p-4 sm:p-5`} aria-labelledby="t-guiao">
@@ -1280,6 +1404,7 @@ function ProximaChamada({
         pedir={pedir}
         onGravar={onGravar}
         rascunho={rascunho}
+        abrirCamada={abrirCamada}
       />
 
       <Historico refCliente={c.ref} pedir={pedir} versao={versaoHist} />
@@ -1299,6 +1424,7 @@ function Registar({
   pedir,
   onGravar,
   rascunho,
+  abrirCamada,
 }: {
   ref: React.Ref<HTMLElement>;
   cliente: Cartao;
@@ -1309,6 +1435,7 @@ function Registar({
   pedir: Pedir;
   onGravar: (resultado: string, corpo: Record<string, unknown>) => void;
   rascunho?: Record<string, unknown>;
+  abrirCamada: AbrirCamada;
 }) {
   const antes = (k: string) => String(rascunho?.[k] ?? "");
   const [resultado, setResultado] = useState(() => antes("resultado"));
@@ -1328,6 +1455,11 @@ function Registar({
   const hoje = hojeLisboa();
   const atendeu = !!resultado && resultado !== "NAO_ATENDEU" && resultado !== "NUMERO_ERRADO";
   const falaProduto = resultado === "COMPROU" || resultado === "INTERESSADO";
+  const [vendaMontada, setVendaMontada] = useState(false);
+  const vendaAVista = vendaAberta && falaProduto;
+  useEffect(() => {
+    if (vendaAVista) return abrirCamada({ texto: "Voltar ao cliente", fechar: () => setVendaAberta(false) });
+  }, [vendaAVista, abrirCamada]);
 
   // a gravar ou a transcrever a nota por voz: espera (senão a nota perdia-se ao passar ao cliente seguinte)
   const podeEnviar = !!resultado && (resultado !== "LIGAR_DEPOIS" || !!ligarEm) && !aEnviar && !vozOcupada;
@@ -1371,7 +1503,7 @@ function Registar({
       ref={ref}
       data-testid="registar"
       aria-labelledby="t-registar"
-      className={`${CARTAO} scroll-mt-28 p-4 transition-colors sm:p-5 ${destaque ? "border-[var(--ouro)]/60" : ""}`}
+      className={`${CARTAO} scroll-mt-40 p-4 transition-colors sm:p-5 ${destaque ? "border-[var(--ouro)]/60" : ""}`}
     >
       <h2 id="t-registar" className={ROTULO}>
         Como correu a chamada?
@@ -1501,14 +1633,16 @@ function Registar({
           )}
 
           {/* 07/12: fechar a venda durante a chamada (o link sai daqui, sem passar pelo posto) */}
-          {falaProduto &&
-            (vendaAberta ? (
+          {vendaMontada && (
+            <Activity mode={vendaAVista ? "visible" : "hidden"}>
               <FecharVenda cliente={{ ref: c.ref, nome: c.nome, telefone: c.telefone }} pedir={pedir} onFechar={() => setVendaAberta(false)} />
-            ) : (
-              <button type="button" data-testid="fechar-venda-abrir" onClick={() => setVendaAberta(true)} className={`${BOTAO_OURO} self-start`}>
-                💳 Fechar a venda agora
-              </button>
-            ))}
+            </Activity>
+          )}
+          {falaProduto && !vendaAberta && (
+            <button type="button" data-testid="fechar-venda-abrir" onClick={() => (setVendaMontada(true), setVendaAberta(true))} className={`${BOTAO_OURO} self-start`}>
+              💳 Fechar a venda agora
+            </button>
+          )}
         </div>
       )}
 
@@ -1520,6 +1654,7 @@ function Registar({
         pedir={pedir}
         onDitado={() => setUsouVoz(true)}
         onOcupada={setVozOcupada}
+        abrirCamada={abrirCamada}
       />
 
       {resultado && (
@@ -1545,6 +1680,7 @@ function NotaCaixa({
   pedir,
   onDitado,
   onOcupada,
+  abrirCamada,
 }: {
   valor: string;
   onValor: (t: string) => void;
@@ -1552,6 +1688,7 @@ function NotaCaixa({
   pedir: Pedir;
   onDitado?: () => void;
   onOcupada?: (b: boolean) => void;
+  abrirCamada: AbrirCamada;
 }) {
   const [aTranscrever, setATranscrever] = useState<{ feitas: number; total: number } | null>(null);
   const [erro, setErro] = useState("");
@@ -1597,6 +1734,15 @@ function NotaCaixa({
   useEffect(() => {
     onOcupada?.(ocupada);
   }, [ocupada, onOcupada]);
+
+  // 22/12: a gravar, o «Voltar» pára a gravação (e passa-a a texto) em vez de sair e perder o que foi dito
+  const pararRef = useRef(g.parar);
+  useEffect(() => {
+    pararRef.current = g.parar;
+  });
+  useEffect(() => {
+    if (aGravar) return abrirCamada({ texto: "Parar a gravação", fechar: () => void pararRef.current() });
+  }, [aGravar, abrirCamada]);
 
   const comecar = async () => {
     setErro("");
@@ -1772,7 +1918,7 @@ function Lista({
   haMais = false,
   aMais = false,
   onVerMais,
-  onVoltar,
+  aSeguir,
   onEscolher,
   onNovo,
   onOrcamento,
@@ -1785,7 +1931,7 @@ function Lista({
   haMais?: boolean;
   aMais?: boolean;
   onVerMais?: () => void;
-  onVoltar?: () => void;
+  aSeguir?: string;
   onEscolher: (ref: string) => void;
   onNovo?: () => void;
   /** 15/12: «Fazer orçamento» — abre o cartão deste cliente com o orçamento já aberto */
@@ -1794,11 +1940,6 @@ function Lista({
   const fora = Object.entries(foraDaFila || {}).filter(([, n]) => n > 0);
   return (
     <section className="flex flex-col gap-3" aria-labelledby="t-lista">
-      {onVoltar && (
-        <button type="button" data-testid="voltar" onClick={onVoltar} className={`${BOTAO_PEQUENO} self-start`}>
-          <ChevronLeft aria-hidden className="size-4" /> A próxima chamada
-        </button>
-      )}
       <div className="flex items-center justify-between gap-3">
         <h1 id="t-lista" data-testid="titulo-lista" className="text-lg font-semibold tracking-tight">
           {titulo}
@@ -1815,7 +1956,7 @@ function Lista({
         </p>
       )}
       <ol data-testid="lista" className="flex flex-col gap-2.5">
-        {fila.map((c, i) => {
+        {fila.map((c) => {
           const nome = primeiroNome(c.nome) || "Cliente sem nome";
           return (
             <li key={c.ref} data-testid="item-lista" data-ref={c.ref} className={`${CARTAO} p-4`}>
@@ -1823,8 +1964,9 @@ function Lista({
                 <button type="button" data-testid="abrir-cliente" onClick={() => onEscolher(c.ref)} className="min-w-0 cursor-pointer text-left">
                   <span className="block truncate text-base font-semibold hover:text-[var(--ouro)]">
                     {nome} <span aria-hidden>{bandeiraDoCartao(c).bandeira}</span>
+                    {/* na mesma linha: a etiqueta muda de cliente e não pode empurrar a lista (a posição ao voltar) */}
+                    {ehHoje && c.ref === aSeguir && <span className="ml-2 text-xs font-normal text-[var(--fraco)]">a seguir</span>}
                   </span>
-                  {ehHoje && i === 0 && <span className="text-xs text-[var(--fraco)]">a seguir</span>}
                 </button>
                 <Temperatura etiqueta={c.etiqueta} />
               </div>
