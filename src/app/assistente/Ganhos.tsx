@@ -134,7 +134,7 @@ export default function Ganhos({ pedir }: { pedir: Pedir }) {
               </li>
             ))}
           </ul>
-          <p className="text-sm text-[var(--fraco)]">Conta quando o cliente paga. O dia é o da venda.</p>
+          <p className="text-sm text-[var(--fraco)]">Conta quando o cliente paga. O dia é o da venda. A ida e volta conta 2.</p>
         </div>
       )}
     </section>
@@ -194,7 +194,7 @@ function Equipa({ pessoas }: { pessoas: GanhosPessoa[] }) {
           </tbody>
         </table>
       )}
-      <p className="text-sm text-[var(--fraco)]">«Faltam»: vendas para o prémio do dia. Conta quando o cliente paga.</p>
+      <p className="text-sm text-[var(--fraco)]">«Faltam»: trajetos para o prémio do dia. Conta quando o cliente paga.</p>
     </section>
   );
 }

@@ -12,7 +12,9 @@ const daqui = (n) => new Date(Date.parse(`${HOJE}T12:00:00Z`) + n * 86400e3).toI
 const cli = { ref: "C-101", nome: "Marta", lingua: "PT", telefone: "351910010000", viagens: 1, ultimaViagem: `${daqui(-1)} 09:00`, canal: "DIRECTO", tipoViagem: "PARTIDA", viagemEm: `${daqui(-1)} 09:00`, etiqueta: "QUENTE", nota: null, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas: [], presente: { pct: 10 } } };
 const meta = (o) => ({ meta: 10, feitas: 0, faltam: 10, premio: 10, ganho: 0, ...o });
 const lista = [
-  { id: "V-1", tipo: "transfer", nome: "Transfer", comissao: 2, contaMeta: true, motivoMeta: "" },
+  { id: "V-1", tipo: "transfer", nome: "Transfer", comissao: 2, contaMeta: true, conta: 1, motivoMeta: "" },
+  { id: "V-5", tipo: "jantar", nome: "Jantar ida e volta", comissao: 4, contaMeta: true, conta: 2, motivoMeta: "" },
+  { id: "V-6", tipo: "mesa", nome: "Marcação de mesa", comissao: 0, contaMeta: false, conta: 0, motivoMeta: "outro_tipo" },
   { id: "V-2", tipo: "transfer", nome: "Transfer", comissao: 2, contaMeta: false, motivoMeta: "desconto" },
   { id: "V-3", tipo: "passeio", nome: "Passeio · 2 pessoas", comissao: 10, contaMeta: false, motivoMeta: "outro_tipo" },
   { id: "V-4", tipo: "jantar", nome: "Jantar só ida", comissao: null, contaMeta: false, motivoMeta: "por_definir" },
@@ -82,12 +84,12 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
         await texto("ganho-premio", /A ver os ganhos/);
         await texto("ganho-hoje", /^14 €$/);
         assert.equal(await altura(), antes, "ao chegar, não empurra o resto");
-        await texto("ganho-premio", /Faltam 9 vendas para o prémio de 10 €/);
+        await texto("ganho-premio", /Faltam 9 trajetos para o prémio de 10 €/);
         await texto("ganhos", /14 € de comissões.*24 €.*Passeios: 1 de 10 \(\+75 €\).*Por definir: Jantar só ida \(1\)/);
         assert.deepEqual(B.acoes.find((x) => x.action === "crmGanhos"), { action: "crmGanhos", cracha: "cracha-falso" });
         await foto(page, "1-ganhos");
         await g("ganhos-abrir").click();
-        await texto("ganhos-lista", /Transfer 2 €.*Com desconto: não conta para o prémio.*Não conta para o prémio do dia 10 €.*Jantar só ida Comissão por definir por definir.*Conta quando o cliente paga/);
+        await texto("ganhos-lista", /Transfer Conta 1 2 €.*Jantar ida e volta Conta 2 4 €.*Marcação de mesa Não conta para o prémio do dia 0 €.*Com desconto: não conta para o prémio.*Não conta para o prémio do dia 10 €.*Jantar só ida Comissão por definir por definir.*Conta quando o cliente paga. O dia é o da venda. A ida e volta conta 2/);
         await foto(page, "2-ganhos-aberto");
         await g("voltar").click();
         await g("lista").waitFor();

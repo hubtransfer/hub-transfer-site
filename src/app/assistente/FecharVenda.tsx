@@ -57,6 +57,7 @@ import {
 } from "@/lib/crm/venda";
 import { BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CAMPO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
 import { LugarCampo, Numero, SeletorHora } from "./CamposVenda";
+import { MesaCortesia, ResumoMesa } from "./MesaCortesia";
 import { OpcoesServico } from "./OpcoesServico";
 import { AEROPORTO, OrcamentoRapido, notaParaLink, type NotaRapida } from "./OrcamentoRapido";
 import type { Preenchido } from "@/lib/crm/orcamentoCliente";
@@ -104,6 +105,7 @@ const formVazio = (nome: string): FormVenda => ({
   nome,
   preco: "",
   nota: "",
+  cortesia: null,
 });
 
 interface LinkVenda {
@@ -228,7 +230,7 @@ export function FecharVenda({
   const corpoAgora = useRef<Record<string, unknown>>({});
   const precoAMao = useRef(false);
   useEffect(() => {
-    corpoAgora.current = corpoVenda({ ...f, preco: "" }, servicos);
+    corpoAgora.current = corpoVenda({ ...f, preco: "", cortesia: null }, servicos);
     precoAMao.current = precoEditado;
   });
   useEffect(() => {
@@ -273,6 +275,9 @@ export function FecharVenda({
     return e ? textoCampo(e, f.servico) : undefined;
   };
 
+  // 22/12: a mesa de cortesia, nos dois modos (só nos serviços em que o HUB-Central a permite)
+  const mesaCortesia = serv?.cortesia === true ? <MesaCortesia f={f} hoje={hoje} muda={muda} erroDe={erroDe} /> : null;
+
   const confirmar = async () => {
     if (falta.length || ocupado || precoPorVer || semPreco) return;
     setOcupado(true);
@@ -287,7 +292,7 @@ export function FecharVenda({
       if (ehSessaoRecusada(e)) return;
       const erros = e instanceof CrmErro && Array.isArray(e.resposta.erros) ? (e.resposta.erros as ErroCampoVenda[]) : [];
       if (erros.length) setErrosCampo(erros);
-      setErro(jantar && erros.length ? erros.map((x) => textoCampo(x, f.servico)).join(" ") : msgErro(e));
+      setErro(erros.length && (jantar || erros.some((x) => x.campo.startsWith("cortesia"))) ? erros.map((x) => textoCampo(x, f.servico)).join(" ") : msgErro(e));
     } finally {
       setOcupado(false);
     }
@@ -568,6 +573,7 @@ export function FecharVenda({
           precoPorVer={precoPorVer}
           cotFalhou={cotFalhou}
           tentarPreco={tentarPreco}
+          mesaCortesia={mesaCortesia}
         />
       )}
 
@@ -725,6 +731,8 @@ export function FecharVenda({
                 )}
               </div>
 
+              {mesaCortesia}
+
               <label className="flex flex-col gap-1 text-sm font-semibold">
                 Nome completo do cliente
                 <input data-testid="venda-nome" value={f.nome} maxLength={80} onChange={(e) => muda({ nome: e.target.value })} className={`${CAMPO} h-11`} />
@@ -797,6 +805,7 @@ export function FecharVenda({
               {venda.desconto > 0 && <span className="ml-2 text-sm font-normal text-[var(--fraco)]">({String(venda.desconto).replace(".", ",")} % de desconto)</span>}
             </p>
             {venda.id !== "ENSAIO" && <p className="crm-mono text-xs text-[var(--fraco)]">{venda.id}{link?.carrinho ? ` · ${link.carrinho}` : ""}</p>}
+            <ResumoMesa venda={venda} />
           </div>
 
           <p data-testid="venda-estado" role="status" aria-live="polite" className={`text-base font-semibold ${venda.estado === "paga" ? "text-[var(--ouro)]" : ""}`}>

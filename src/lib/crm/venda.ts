@@ -17,6 +17,24 @@ export interface Servico {
   nome: string;
   viagens: number;
   transfer: boolean;
+  /** 22/12: pode levar a mesa de cortesia (só quando o HUB-Central o diz; nunca pelo código do serviço) */
+  cortesia?: boolean;
+}
+
+/** 22/12: a mesa de cortesia no formulário. data e pessoas = null: seguem as da viagem até a assistente lhes mexer. */
+export interface MesaForm {
+  restaurante: LugarVenda | null;
+  data: string | null;
+  horaMesa: string;
+  pessoas: number | null;
+}
+export const MESA_VAZIA: MesaForm = { restaurante: null, data: null, horaMesa: "", pessoas: null };
+/** A mesa que o HUB-Central guardou com a venda. */
+export interface MesaVenda {
+  restaurante: string;
+  data: string;
+  horaMesa: string;
+  pessoas: number;
 }
 
 export interface RespostaServicos extends RespostaBase {
@@ -64,6 +82,8 @@ export interface Venda {
   pagamento: string;
   enviado: boolean;
   reenvios: number;
+  /** 22/12: a mesa de cortesia (null = sem ela) */
+  cortesia?: MesaVenda | null;
   /** 08/12: o link curto que saiu do site (https://hubtransfer.pt/p/XXXXXX) e a sessão da Stripe */
   curto?: string;
   sessao?: string;
@@ -155,6 +175,8 @@ export interface FormVenda {
   /** o preço escrito (€, «45» ou «45,50»); vazio = o da tabela */
   preco: string;
   nota: string;
+  /** 22/12: a mesa de cortesia (null = não foi escolhida) */
+  cortesia: MesaForm | null;
 }
 
 /** O ecrã pergunta o estado de 5 em 5 s (o servidor só pergunta à Stripe de 20 em 20 s). */
@@ -224,13 +246,19 @@ export function destinoDoPasseio(servico: string, nome = ""): string {
  *  (um aeroporto não é um restaurante, e Sintra não é o destino de um transfer). */
 export function mudarServico(f: FormVenda, para: Servico): FormVenda {
   const tipo = (c: string) => (ehJantar(c) ? "jantar" : ehPasseio(c) ? c : "outro");
-  const g = { ...f, servico: para.codigo };
+  const g = { ...f, servico: para.codigo, cortesia: para.cortesia === true ? f.cortesia : null };
   if (tipo(f.servico) === tipo(para.codigo)) return g;
   const d = destinoDoPasseio(para.codigo, para.nome);
   Object.assign(g, { destino: d ? { texto: d } : null, destinoAero: false });
   if (ehJantar(f.servico) || ehJantar(para.codigo)) Object.assign(g, { hora: "", horaMesa: "", recolhaManual: false });
   return g;
 }
+
+// ── A mesa de cortesia (22/12, _pedidos/2026-12-22-mesa-de-cortesia.md) ──
+export const diaDaMesa = (f: FormVenda) => f.cortesia?.data ?? f.data;
+export const pessoasDaMesa = (f: FormVenda) => f.cortesia?.pessoas ?? f.pessoas;
+/** PURA: «Restaurante Exemplo · 29/12/2026 às 20:30 · 2 pessoas». */
+export const textoMesa = (m: MesaVenda) => `${m.restaurante} · ${m.data.split("-").reverse().join("/")} às ${m.horaMesa} · ${m.pessoas} ${m.pessoas === 1 ? "pessoa" : "pessoas"}`;
 
 /** PURA: de que depende a recolha sugerida; se mudar, a sugestão anterior deixa de valer. */
 export const chaveRecolha = (f: FormVenda) => JSON.stringify([f.servico, f.horaMesa, f.origem?.texto.trim() || "", f.destino?.texto.trim() || ""]);
@@ -310,6 +338,7 @@ export function corpoVenda(f: FormVenda, servicos: Servico[]): Record<string, un
   const p = lerEuros(f.preco);
   if (p !== null) o.preco = p;
   if (f.nota.trim()) o.nota = f.nota.trim().slice(0, 300);
+  if (f.cortesia && s?.cortesia === true) o.cortesia = { restaurante: f.cortesia.restaurante, data: diaDaMesa(f), horaMesa: f.cortesia.horaMesa, pessoas: pessoasDaMesa(f) };
   return o;
 }
 
@@ -336,6 +365,13 @@ export function faltaNaVenda(f: FormVenda, servicos: Servico[], hoje: string): s
   if (f.criancas.length >= f.pessoas) out.push("menos crianças que pessoas");
   if (f.nome.trim().length < 2) out.push("o nome");
   if (f.preco.trim() && lerEuros(f.preco) === null) out.push("um preço válido");
+  if (f.cortesia && s.cortesia === true) {
+    const m = f.cortesia, dia = diaDaMesa(f), n = pessoasDaMesa(f);
+    if (!m.restaurante || m.restaurante.texto.trim().length < 3) out.push("o restaurante da mesa");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || dia < hoje) out.push("o dia da mesa");
+    if (minutos(m.horaMesa) === null) out.push("a hora da mesa");
+    if (!(n >= 1 && n <= MAX_PAX)) out.push("as pessoas da mesa");
+  }
   return out;
 }
 
@@ -366,6 +402,11 @@ export function textoCampo(e: ErroCampoVenda, servico = ""): string {
     criancas: e.motivo === "mais_que_pessoas" ? "Há mais crianças do que pessoas." : "A idade de cada criança: 0 a 17.",
     nome: "Escreva o nome do cliente (sem números).",
     preco: "O preço não é válido.",
+    "cortesia.restaurante": "Escolha o restaurante da mesa de cortesia.",
+    "cortesia.data": e.motivo === "passado" ? "O dia e a hora da mesa já passaram." : e.motivo === "longe" ? "A mesa está a mais de um ano." : "Escolha o dia da mesa.",
+    "cortesia.horaMesa": "Escolha a hora da mesa.",
+    "cortesia.pessoas": "Quantas pessoas na mesa? (1 a 16)",
+    cortesia: e.motivo === "servico" ? "Este serviço não leva mesa de cortesia." : "Confirme os dados da mesa.",
     telefone: "O telefone tem de ter o indicativo (ex.: +44…).",
   };
   return C[e.campo] || "Confirme este campo.";

@@ -26,7 +26,7 @@ export function LugarCampo({
   exemplo = "Hotel, morada ou restaurante",
   dica = "Escolha uma sugestão do Google para o preço automático.",
 }: {
-  id: "origem" | "destino";
+  id: "origem" | "destino" | "mesa";
   /** 14/12: no orçamento rápido o «Aeroporto» é um botão grande por baixo; o pequeno sai */
   semAtalho?: boolean;
   /** 22/12: o texto de exemplo e a dica por baixo (o preço de um jantar ou passeio não depende da morada) */
