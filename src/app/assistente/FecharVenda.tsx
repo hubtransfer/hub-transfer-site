@@ -17,14 +17,20 @@ import {
   MAX_PAX,
   SENTIDO_TXT,
   VENDA_POLL_MS,
+  chavePreco,
+  chaveRecolha,
   corpoVenda,
   descontoPct,
+  ehJantar,
+  ehPasseio,
   eur,
   faltaNaVenda,
   lerEuros,
   juntarVenda,
   linkAPreparar,
   linkSiteIndisponivel,
+  minutosAntes,
+  mudarServico,
   sentidoDe,
   telefoneComIndicativo,
   textoCampo,
@@ -40,6 +46,7 @@ import {
   type RespostaNovoCliente,
   type RespostaServicos,
   type RespostaVenda,
+  type Servico,
   type Venda,
 } from "@/lib/crm/venda";
 import { BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CAMPO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
@@ -76,6 +83,8 @@ const formVazio = (nome: string): FormVenda => ({
   servico: "",
   data: "",
   hora: "",
+  horaMesa: "",
+  recolhaManual: false,
   origem: null,
   origemAero: false,
   destino: null,
@@ -130,6 +139,9 @@ export function FecharVenda({
   const [f, setF] = useState<FormVenda>(() => formPreenchido(c.nome || "", preenchido));
   const [precoEditado, setPrecoEditado] = useState(false);
   const [cot, setCot] = useState<RespostaCotar | null>(null);
+  // 22/12: a que formulário respondeu a última cotação (o preço e a recolha sugerida não servem para outro)
+  const [cotDe, setCotDe] = useState({ preco: "", recolha: "", falhou: "" });
+  const [tentativa, setTentativa] = useState(0);
   const [errosCampo, setErrosCampo] = useState<ErroCampoVenda[]>([]);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -163,16 +175,21 @@ export function FecharVenda({
 
   const servicos = useMemo(() => cat?.servicos || [], [cat]);
   const servTransfer = servicos.find((s) => s.transfer);
+  const escolherServico = useCallback((s: Servico) => {
+    setF((x) => mudarServico(x, s));
+    setPrecoEditado(false);
+    setCot(null);
+    setCotDe({ preco: "", recolha: "", falhou: "" });
+    setErrosCampo([]);
+  }, []);
   useEffect(() => {
-    if (modo === "rapido" && servTransfer && f.servico !== servTransfer.codigo && !venda) {
-      setF((x) => ({ ...x, servico: servTransfer.codigo }));
-      setPrecoEditado(false);
-      setCot(null);
-    }
-  }, [modo, servTransfer, f.servico, venda]);
+    if (modo === "rapido" && servTransfer && f.servico !== servTransfer.codigo && !venda) escolherServico(servTransfer);
+  }, [modo, servTransfer, f.servico, venda, escolherServico]);
   const serv = servicos.find((s) => s.codigo === f.servico);
   const comMoradas = !!serv && (serv.transfer || serv.viagens > 0);
   const sentido = sentidoDe(f.origemAero, f.destinoAero);
+  const jantar = ehJantar(f.servico);
+  const passeio = ehPasseio(f.servico);
   const comVoo = !!serv?.transfer && sentido !== "entre_moradas";
 
   // a cotação (o preço da tabela): sem o preço escrito, para que o preço posto pela tabela não volte a pedir outra
@@ -181,6 +198,8 @@ export function FecharVenda({
     const o = corpoVenda(precoEditado ? f : { ...f, preco: "" }, servicos);
     return JSON.stringify(o);
   }, [f, precoEditado, servicos]);
+  const precoDe = chavePreco(f);
+  const recolhaDe = chaveRecolha(f);
   useEffect(() => {
     if (!corpoCotar || venda) return;
     let vivo = true;
@@ -189,41 +208,51 @@ export function FecharVenda({
         .then((r) => {
           if (!vivo) return;
           setCot(r);
+          setCotDe({ preco: precoDe, recolha: recolhaDe, falhou: "" });
           if (!precoEditado) setF((x) => ({ ...x, preco: r.sugerido === null ? "" : String(r.sugerido).replace(".", ",") }));
         })
-        .catch(() => {});
+        .catch(() => vivo && setCotDe((x) => ({ ...x, falhou: corpoCotar })));
     }, 600);
     return () => {
       vivo = false;
       clearTimeout(t);
     };
-  }, [corpoCotar, pedir, precoEditado, venda]);
+  }, [corpoCotar, precoDe, recolhaDe, pedir, precoEditado, venda, tentativa]);
+
+  // 22/12: a recolha do jantar segue a sugerida até a assistente a mudar; uma sugestão para outra hora ou outra morada não conta
+  const cotFalhou = !!corpoCotar && cotDe.falhou === corpoCotar;
+  const recolhaSugerida = jantar && f.horaMesa && cotDe.recolha === recolhaDe ? cot?.horaRecolhaSugerida || "" : "";
+  const final: FormVenda = jantar && !f.recolhaManual ? { ...f, hora: recolhaSugerida } : f;
+  const antesDaMesa = minutosAntes(final.hora, f.horaMesa);
+  // 22/12: num jantar ou passeio, com o preço de outro número de pessoas ainda no ecrã, não se confirma (229 € de 2 passava por desconto em 3)
+  const precoPorVer = !!serv && !serv.transfer && cotDe.preco !== precoDe;
 
   const valor = lerEuros(f.preco);
   const sugerido = cot?.sugerido ?? null;
   const pct = descontoPct(sugerido, valor);
   const max = cat?.descontoMax ?? 15;
   const vaiAoGrupo = valor !== null && (sugerido === null || (!cat?.admin && pct > max));
-  const falta = faltaNaVenda(f, servicos, hoje);
+  const falta = faltaNaVenda(final, servicos, hoje);
   const erroDe = (campo: string) => {
     const e = errosCampo.find((x) => x.campo === campo);
-    return e ? textoCampo(e) : undefined;
+    return e ? textoCampo(e, f.servico) : undefined;
   };
 
   const confirmar = async () => {
-    if (falta.length || ocupado) return;
+    if (falta.length || ocupado || precoPorVer) return;
     setOcupado(true);
     setErro("");
     setErrosCampo([]);
     try {
-      const r = await pedir<RespostaVenda>({ action: "crmVendaCriar", ref: c.ref, telefone, ...(c.lingua ? { lingua: c.lingua } : {}), ...corpoVenda(f, servicos) });
+      const r = await pedir<RespostaVenda>({ action: "crmVendaCriar", ref: c.ref, telefone, ...(c.lingua ? { lingua: c.lingua } : {}), ...corpoVenda(final, servicos) });
       bilhete.current = r.bilhete || "";
       setVenda(r.venda);
       setEnsaio(!!r.ensaio);
     } catch (e) {
       if (ehSessaoRecusada(e)) return;
-      if (e instanceof CrmErro && Array.isArray(e.resposta.erros)) setErrosCampo(e.resposta.erros as ErroCampoVenda[]);
-      setErro(msgErro(e));
+      const erros = e instanceof CrmErro && Array.isArray(e.resposta.erros) ? (e.resposta.erros as ErroCampoVenda[]) : [];
+      if (erros.length) setErrosCampo(erros);
+      setErro(jantar && erros.length ? erros.map((x) => textoCampo(x, f.servico)).join(" ") : msgErro(e));
     } finally {
       setOcupado(false);
     }
@@ -432,7 +461,11 @@ export function FecharVenda({
       {cat && !venda && servTransfer && (
         <div role="group" aria-label="O modo" className="grid grid-cols-2 gap-1 rounded-full border border-[var(--linha)] bg-white/[0.03] p-1 text-sm font-bold">
           {(["rapido", "completo"] as const).map((m) => (
-            <button key={m} type="button" data-testid={`venda-modo-${m}`} aria-pressed={modo === m} onClick={() => setModo(m)} className={`h-9 rounded-full ${modo === m ? "bg-[var(--ouro)] text-[#0a0a0a]" : "text-[var(--fraco)]"}`}>
+            <button key={m} type="button" data-testid={`venda-modo-${m}`} aria-pressed={modo === m} onClick={() => {
+                // 22/12: o serviço muda já com o modo, para o «Para» do rápido não abrir com o restaurante ou o destino do passeio
+                if (m === "rapido" && f.servico !== servTransfer.codigo) escolherServico(servTransfer);
+                setModo(m);
+              }} className={`h-9 rounded-full ${modo === m ? "bg-[var(--ouro)] text-[#0a0a0a]" : "text-[var(--fraco)]"}`}>
               {m === "rapido" ? "Rápido" : "Completo"}
             </button>
           ))}
@@ -469,11 +502,7 @@ export function FecharVenda({
                   type="button"
                   data-testid={`servico-${s.codigo}`}
                   aria-pressed={f.servico === s.codigo}
-                  onClick={() => {
-                    muda({ servico: s.codigo });
-                    setPrecoEditado(false);
-                    setCot(null);
-                  }}
+                  onClick={() => f.servico !== s.codigo && escolherServico(s)}
                   className={`${BOTAO_LINHA} justify-start border text-left text-sm font-medium ${ESCOLHA(f.servico === s.codigo)}`}
                 >
                   {f.servico === s.codigo && <Check aria-hidden className="size-4" />}
@@ -485,10 +514,28 @@ export function FecharVenda({
 
           {serv && (
             <>
-              {comMoradas && (
+              {(comMoradas || jantar) && (
                 <div className="flex flex-col gap-3">
-                  <LugarCampo id="origem" rotulo="Recolha" valor={f.origem} onEscolher={(l, a) => muda({ origem: l, origemAero: a })} erro={erroDe("origem")} />
-                  <LugarCampo id="destino" rotulo="Destino" valor={f.destino} onEscolher={(l, a) => muda({ destino: l, destinoAero: a })} erro={erroDe("destino")} />
+                  {comMoradas && (
+                    <LugarCampo
+                      id="origem"
+                      rotulo="Recolha"
+                      valor={f.origem}
+                      onEscolher={(l, a) => muda({ origem: l, origemAero: a })}
+                      erro={erroDe("origem")}
+                      {...(serv.transfer ? {} : { exemplo: "Hotel ou morada", dica: "Escolha a sugestão do Google, se aparecer." })}
+                    />
+                  )}
+                  <LugarCampo
+                    key={jantar ? "restaurante" : passeio ? f.servico : "destino"}
+                    id="destino"
+                    rotulo={jantar ? "Restaurante" : "Destino"}
+                    semAtalho={jantar || passeio}
+                    valor={f.destino}
+                    onEscolher={(l, a) => muda({ destino: l, destinoAero: a })}
+                    erro={erroDe("destino")}
+                    {...(jantar ? { exemplo: "Nome do restaurante", dica: "Escolha a sugestão do Google, se aparecer." } : passeio ? { dica: "Preenchido pelo passeio." } : {})}
+                  />
                   {serv.transfer && (
                     <p data-testid="venda-sentido" className="text-sm text-[var(--fraco)]">
                       {SENTIDO_TXT[sentido]}
@@ -503,10 +550,49 @@ export function FecharVenda({
                   <input type="date" data-testid="venda-data" min={hoje} value={f.data} onChange={(e) => muda({ data: e.target.value })} className={`${CAMPO} h-11`} />
                 </label>
                 <label className="flex flex-col gap-1 text-sm font-semibold">
-                  {sentido === "chegada" && serv.transfer ? "Hora de aterragem" : "Hora de recolha"}
-                  <SeletorHora valor={f.hora} onValor={(h) => muda({ hora: h })} testid="venda-hora" />
+                  {jantar ? "Hora da mesa" : sentido === "chegada" && serv.transfer ? "Hora de aterragem" : "Hora de recolha"}
+                  {jantar ? (
+                    <SeletorHora valor={f.horaMesa} onValor={(h) => muda({ horaMesa: h })} testid="venda-hora-mesa" />
+                  ) : (
+                    <SeletorHora valor={f.hora} onValor={(h) => muda({ hora: h })} testid="venda-hora" />
+                  )}
                 </label>
               </div>
+              {erroDe("horaMesa") && (
+                <p role="alert" className="text-xs text-[var(--erro)]">
+                  {erroDe("horaMesa")}
+                </p>
+              )}
+              {jantar && comMoradas && (
+                <div className="flex flex-col gap-1">
+                  <label className="flex flex-col gap-1 text-sm font-semibold">
+                    Hora de recolha
+                    <SeletorHora valor={final.hora} onValor={(h) => muda({ hora: h, recolhaManual: !!h })} testid="venda-hora" />
+                  </label>
+                  {antesDaMesa !== null && antesDaMesa <= 0 ? (
+                    <p role="alert" data-testid="venda-recolha-dica" className="text-xs text-[var(--erro)]">
+                      {textoCampo({ campo: "hora", motivo: "depois_da_mesa" })}
+                    </p>
+                  ) : (
+                    <p data-testid="venda-recolha-dica" className="text-xs text-[var(--fraco)]">
+                      {f.recolhaManual
+                        ? `Escolhida por si: ${antesDaMesa === null ? "falta a hora da mesa" : `${antesDaMesa} minutos antes da mesa`}.`
+                        : antesDaMesa !== null
+                          ? `Sugerida: ${antesDaMesa} minutos antes da mesa. Pode mudar.`
+                          : !f.horaMesa
+                            ? "Escolha primeiro a hora da mesa."
+                            : cotDe.recolha !== recolhaDe && !cotFalhou
+                              ? "A calcular a hora de recolha…"
+                              : "Escolha a hora de recolha."}
+                    </p>
+                  )}
+                </div>
+              )}
+              {erroDe("hora") && !(antesDaMesa !== null && antesDaMesa <= 0) && (
+                <p role="alert" className="text-xs text-[var(--erro)]">
+                  {erroDe("hora")}
+                </p>
+              )}
               {erroDe("data") && (
                 <p role="alert" className="text-xs text-[var(--erro)]">
                   {erroDe("data")}
@@ -567,14 +653,19 @@ export function FecharVenda({
 
               <div data-testid="venda-preco-caixa" className="flex flex-col gap-2 rounded-lg bg-[var(--elevado)] p-3">
                 <p data-testid="venda-tabela" className="text-sm text-[var(--fraco)]">
-                  {sugerido !== null ? `Preço da tabela: ${eur(sugerido)}${cot?.regra && cot.regra !== "tabela" ? ` (${cot.regra})` : ""}` : cot ? "Sem preço na tabela: escreva o preço (vai ao grupo HUB Preços)." : "A procurar o preço…"}
+                  {precoPorVer ? (cotFalhou ? "Não consegui ver o preço da tabela." : "A procurar o preço…") : sugerido !== null ? `Preço da tabela: ${eur(sugerido)}${cot?.regra && cot.regra !== "tabela" ? ` (${cot.regra})` : ""}` : cot ? "Sem preço na tabela: escreva o preço (vai ao grupo HUB Preços)." : "A procurar o preço…"}
                 </p>
+                {precoPorVer && cotFalhou && (
+                  <button type="button" data-testid="venda-preco-outra-vez" onClick={() => (setCotDe((x) => ({ ...x, falhou: "" })), setTentativa((n) => n + 1))} className={`${BOTAO_PEQUENO} self-start`}>
+                    Tentar outra vez
+                  </button>
+                )}
                 <label className="flex items-center gap-2 text-sm font-semibold">
                   Preço
                   <input
                     data-testid="venda-preco"
                     inputMode="decimal"
-                    value={f.preco}
+                    value={precoPorVer && !precoEditado ? "" : f.preco}
                     onChange={(e) => {
                       muda({ preco: e.target.value });
                       setPrecoEditado(!!e.target.value.trim());
@@ -583,12 +674,12 @@ export function FecharVenda({
                   />
                   €
                 </label>
-                {pct > 0 && (
+                {pct > 0 && !precoPorVer && (
                   <p data-testid="venda-desconto" className="text-sm">
                     Desconto: {String(pct).replace(".", ",")} % <span className="text-[var(--fraco)]">(o seu máximo: {max} %)</span>
                   </p>
                 )}
-                {vaiAoGrupo && (
+                {vaiAoGrupo && !precoPorVer && (
                   <p data-testid="venda-aviso-aprovacao" className="text-sm text-[var(--ouro)]">
                     {sugerido === null ? "Sem preço na tabela" : "Acima do seu máximo"}: o pedido vai ao grupo HUB Preços e o link só sai depois de aprovado.
                   </p>
@@ -607,7 +698,7 @@ export function FecharVenda({
                   Falta: {falta.join(", ")}.
                 </p>
               )}
-              <button type="button" data-testid="venda-confirmar" disabled={!!falta.length || ocupado || valor === null} onClick={confirmar} className={`${BOTAO_OURO} h-12 w-full font-bold`}>
+              <button type="button" data-testid="venda-confirmar" disabled={!!falta.length || ocupado || precoPorVer || valor === null} onClick={confirmar} className={`${BOTAO_OURO} h-12 w-full font-bold`}>
                 {ocupado ? "A confirmar…" : vaiAoGrupo ? "Pedir aprovação" : "Confirmar a venda"}
               </button>
             </>

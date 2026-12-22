@@ -1429,6 +1429,8 @@ for (const ecra of ECRAS) {
         try {
           await page.reload();
           await proxima(page);
+          // 22/12: ao recarregar aparece logo a lista guardada; os números do servidor chegam a seguir
+          for (let i = 0; i < 40 && (await cont()).join() !== "2,2"; i++) await page.waitForTimeout(100);
           assert.deepEqual(await cont(), ["2", "2"], "os do backend (toda a equipa)");
           await page.getByTestId("ver-lista").click();
           await page.getByTestId("lista").waitFor();
