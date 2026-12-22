@@ -1,6 +1,7 @@
 "use client";
 // As chamadas do portal do hotel à rota /api/hotel (que fala com o HUB-Central e cria o link da Stripe).
 import { crachaAtual } from "@/lib/cracha";
+import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import type { ReservaHotel } from "@/lib/hotel/portal";
 
 export type RespostaApi = {
@@ -27,7 +28,10 @@ export async function chamarHotel(action: string, extra: Record<string, unknown>
       body: JSON.stringify({ ...extra, action, cracha: crachaAtual() }),
       cache: "no-store",
     });
-    return (await r.json()) as RespostaApi;
+    const j = (await r.json()) as RespostaApi;
+    // 22/12: nas acções «hotel…» a sessão acabada vem como «cracha»: o portal vai para a entrada com o aviso
+    if (j?.ok === false && (j.motivo === "cracha" || j.motivo === "sessao")) avisarSeRecusada({ ok: false, motivo: "sessao" });
+    return j;
   } catch {
     return { ok: false, motivo: "rede" };
   }

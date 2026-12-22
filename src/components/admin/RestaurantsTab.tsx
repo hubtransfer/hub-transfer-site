@@ -1,5 +1,7 @@
 "use client";
 
+import { TEXTO_SEM_ACESSO, semAcesso } from "@/lib/sessaoPainel";
+import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
 import { crachaParam, crachaCampo } from "@/lib/cracha";
@@ -78,10 +80,12 @@ export default function RestaurantsTab() {
     toastTimer.current = setTimeout(() => setToast(""), 4000);
   }, []);
 
+  const [recusado, setRecusado] = useState(false);
   const fetchRestaurantes = useCallback(async () => {
     try {
       const res = await fetch(`${HUB_CENTRAL_URL}?action=getRestaurantes&t=${Date.now()}${crachaParam()}`, { redirect: "follow" });
       const data = await res.json();
+      if (avisarSeRecusada(data)) return;
       if (data?.success && Array.isArray(data.restaurantes)) {
         setRestaurantes(data.restaurantes);
       }
@@ -95,6 +99,8 @@ export default function RestaurantsTab() {
     try {
       const res = await fetch(`${HUB_CENTRAL_URL}?action=getReservasRestaurantes&t=${Date.now()}${crachaParam()}`, { redirect: "follow" });
       const data = await res.json();
+      if (avisarSeRecusada(data)) return;
+      setRecusado(semAcesso(data));
       if (data?.success && Array.isArray(data.reservas)) {
         setReservas(data.reservas);
       } else {
@@ -153,7 +159,7 @@ export default function RestaurantsTab() {
       ) : reservas.length === 0 ? (
         <div className="text-center py-16">
           <div className="text-4xl mb-3 opacity-30">🍽️</div>
-          <p className="text-zinc-500 text-sm font-mono">Nenhuma reserva este mês</p>
+          <p className="text-zinc-500 text-sm font-mono">{recusado ? TEXTO_SEM_ACESSO : "Nenhuma reserva este mês"}</p>
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -307,6 +313,7 @@ function NewReservationModal({ restaurantes, onClose, onSuccess }: ModalProps) {
       const url = `${HUB_CENTRAL_URL}?${params.toString()}`;
       const res = await fetch(url, { redirect: "follow" });
       const json = await res.json();
+      if (avisarSeRecusada(json)) return;
 
       if (json?.success) {
         setSuccess({

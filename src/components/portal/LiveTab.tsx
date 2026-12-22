@@ -1,5 +1,7 @@
 "use client";
 
+import { SessaoRecusadaErro } from "@/lib/motoristaSessao";
+import { SemAcessoErro, TEXTO_SEM_ACESSO, conferirLista } from "@/lib/sessaoPainel";
 import { CircleX, CircleCheck } from "lucide-react";
 import Icone from "@/components/shared/Icone";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
@@ -62,6 +64,7 @@ export default function LiveTab({ services, onRefresh, hotelName, hotelCode }: L
   // HUB Central flight data (separate fetch)
   const [hubViagens, setHubViagens] = useState<HubViagem[]>([]);
   const [hubLoading, setHubLoading] = useState(true);
+  const [recusado, setRecusado] = useState(false);
 
   // Tick for flight progress recalc
   const [tick, setTick] = useState(0);
@@ -78,6 +81,8 @@ export default function LiveTab({ services, onRefresh, hotelName, hotelCode }: L
       const url = `${HUB_CENTRAL_URL}?action=viagens&t=${Date.now()}${crachaParam()}`;
       const res = await fetch(url, { redirect: "follow" });
       const data = await res.json();
+      conferirLista(data);
+      setRecusado(false);
       let viagens: HubViagem[] = [];
       if (Array.isArray(data)) viagens = data;
       else if (data?.viagens && Array.isArray(data.viagens)) viagens = data.viagens;
@@ -92,6 +97,13 @@ export default function LiveTab({ services, onRefresh, hotelName, hotelCode }: L
       }
       return false;
     } catch (err) {
+      if (err instanceof SessaoRecusadaErro) return false; // a página vai para a entrada
+      if (err instanceof SemAcessoErro) {
+        setRecusado(true);
+        prevDataRef.current = "";
+        setHubViagens([]);
+        return false;
+      }
       console.error("[LiveTab] HUB Central fetch error:", err);
       return false;
     }
@@ -223,6 +235,8 @@ export default function LiveTab({ services, onRefresh, hotelName, hotelCode }: L
         <h3 className="text-[#D4A017] uppercase tracking-wider text-xs font-bold mb-3 font-mono">✈️ Voos — {hotelFlights.length}</h3>
         {hubLoading ? (
           <div className="space-y-2">{[1,2].map(i => <div key={i} className="h-24 bg-[#1A1A1A] rounded-xl animate-pulse" />)}</div>
+        ) : recusado ? (
+          <p role="status" data-testid="sem-acesso" className="py-6 text-center text-base font-semibold text-white">{TEXTO_SEM_ACESSO}</p>
         ) : hotelFlights.length === 0 ? (
           <p className="text-[#666] text-sm font-mono text-center py-6">Nenhum voo para hoje</p>
         ) : (

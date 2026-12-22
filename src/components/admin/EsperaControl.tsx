@@ -1,5 +1,6 @@
 "use client";
 
+import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Hourglass, X, CircleHelp, Link as IconeLink, TriangleAlert, Phone, CircleCheck, Euro, FileText, ChevronUp, ChevronDown, CircleX, ClipboardList, Siren, BellOff, AlarmClock, Ban, Flag } from "lucide-react";
@@ -84,6 +85,7 @@ export default function EsperaControl({ viagem, onRefresh, variant = "card" }: E
       const url = `${HUB_CENTRAL_URL}?action=${action}&rowIndex=${encodeURIComponent(rowIndex)}&valor=${valor}&t=${Date.now()}${crachaParam()}`;
       const res = await fetch(url, { redirect: "follow" });
       const data = await res.json().catch(() => null);
+      avisarSeRecusada(data);
       if (!res.ok || (data && data.success === false)) {
         setErro(String(data?.message || data?.error || `Erro ${res.status}`));
       } else {

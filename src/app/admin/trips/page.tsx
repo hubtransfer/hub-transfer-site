@@ -1,5 +1,7 @@
 "use client";
 
+import { avisarSeRecusada } from "@/lib/motoristaSessao";
+import { TEXTO_SEM_ACESSO } from "@/lib/sessaoPainel";
 import { corDeTexto } from "@/lib/coresTexto";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -76,6 +78,15 @@ function syncDot(status: string) {
   return "bg-red-500";
 }
 
+function SemAcesso() {
+  return (
+    <div role="status" data-testid="sem-acesso" className="py-16 text-center">
+      <p className="text-base font-semibold text-white">{TEXTO_SEM_ACESSO}</p>
+      <p className="mt-1 text-sm text-texto-2">O seu acesso não dá para ver estas viagens. Fale com a gestão.</p>
+    </div>
+  );
+}
+
 /* ================================================================== */
 /*  PAGE                                                               */
 /* ================================================================== */
@@ -149,6 +160,7 @@ export default function TripsPage() {
       const url = `${HUB_CENTRAL_URL}?action=resetTrip&rowIndex=${encodeURIComponent(resetTrip.rowIndex || "")}&t=${Date.now()}${crachaParam()}`;
       const res = await fetch(url, { redirect: "follow" });
       const data = await res.json();
+      if (avisarSeRecusada(data)) return;
       if (data.success) {
         setResetToast("Viagem reactivada com sucesso");
         setResetTrip(null);
@@ -577,6 +589,7 @@ export default function TripsPage() {
                       const t = detectTipo(v.origin || "", v.flight || "", v.type, v.tipoViagem);
                       return grupoTipo(t) === filtroTipo;
                     });
+                if (store.semAcesso) return <SemAcesso />;
                 if (store.diaActiveList.length === 0 && store.diaDoneList.length === 0) return (
                   <div className="text-center py-16">
                     <div className="mb-3 flex justify-center text-texto-2"><Icone de={CalendarDays} tamanho={32} /></div>
@@ -681,7 +694,9 @@ export default function TripsPage() {
             {/* Fetched past viagens for selected date */}
             {store.pastDate && !store.pastLoading && (
               <>
-                {pastPlano.length === 0 ? (
+                {store.semAcesso ? (
+                  <SemAcesso />
+                ) : pastPlano.length === 0 ? (
                   <div className="text-center py-10">
                     <p className="text-texto-2 text-sm">Nenhuma viagem para {store.pastDate}</p>
                   </div>
@@ -742,7 +757,9 @@ export default function TripsPage() {
         {/* ── CANCELLED TAB — canceladas (fora do plano e das contas) + no-shows ── */}
         {store.currentTab === "cancelled" && (
           <div className="px-4 sm:px-6 space-y-2 pb-4">
-            {store.diaCanceladaList.length === 0 && store.diaNoShowList.length === 0 ? (
+            {store.semAcesso ? (
+              <SemAcesso />
+            ) : store.diaCanceladaList.length === 0 && store.diaNoShowList.length === 0 ? (
               <div className="text-center py-16">
                 <div className="mb-3 flex justify-center text-texto-2"><Icone de={CircleX} tamanho={32} /></div>
                 <p className="text-texto-2 text-sm">Nenhuma viagem cancelada / no-show</p>
@@ -795,7 +812,9 @@ export default function TripsPage() {
         {/* ── OTHER TABS (chegadas, recolhas) ── */}
         {store.currentTab !== "dia" && store.currentTab !== "past" && store.currentTab !== "cancelled" && (
           <div className="px-4 sm:px-6 space-y-3 pb-4">
-            {(store.currentList as TripService[]).length === 0 ? (
+            {store.semAcesso && (store.currentList as TripService[]).length === 0 ? (
+              <SemAcesso />
+            ) : (store.currentList as TripService[]).length === 0 ? (
               <div className="text-center py-16">
                 <div className="mb-3 flex justify-center text-texto-2"><Icone de={Zap} tamanho={32} /></div>
                 <p className="text-texto-2 text-sm">Nenhuma viagem activa</p>

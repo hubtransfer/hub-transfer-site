@@ -1,4 +1,5 @@
 import Script from "next/script";
+import GuardaSessao from "@/components/shared/GuardaSessao";
 
 export const metadata = {
   title: "Portal Hotéis — HUB Transfer",
@@ -20,6 +21,7 @@ export default function PortalLayout({
         src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/intlTelInput.min.js"
         strategy="lazyOnload"
       />
+      <GuardaSessao />
       {children}
     </>
   );

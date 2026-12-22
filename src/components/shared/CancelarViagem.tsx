@@ -1,5 +1,6 @@
 "use client";
 
+import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { DESFECHO_CORES, type Desfecho } from "@/lib/trips";
@@ -96,6 +97,7 @@ export default function CancelarViagemModal({ alvo, inicial, onClose, onFeito }:
         })),
       });
       const data = (await res.json().catch(() => null)) as ResultadoCancelar | null;
+      avisarSeRecusada(data);
       if (!data) {
         setErro("Resposta inválida do servidor");
       } else if (data.ok || data.naoConfirmado) {

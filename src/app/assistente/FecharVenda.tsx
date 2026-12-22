@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CarFront, Check, Copy, CreditCard, Ellipsis, MapPinned, Send, UserPlus, UtensilsCrossed, X } from "lucide-react";
 import { CrmErro, ehSessaoRecusada, hojeLisboa, type RespostaBase } from "@/lib/crm/crm";
+import { EVENTO_VENDA_PAGA } from "@/lib/crm/ganhos";
 import {
   ESTADO_TXT,
   LINK_TENTATIVAS,
@@ -450,6 +451,14 @@ export function FecharVenda({
     }, VENDA_POLL_MS);
     return () => clearInterval(t);
   }, [ensaio, vendaId, estadoAgora, perguntar, perguntarPago]);
+
+  // 22/12: a venda ficou paga → o quadro dos ganhos volta a pedir (uma vez por venda)
+  const pagaAvisada = useRef("");
+  useEffect(() => {
+    if (ensaio || !vendaId || estadoAgora !== "paga" || pagaAvisada.current === vendaId) return;
+    pagaAvisada.current = vendaId;
+    window.dispatchEvent(new Event(EVENTO_VENDA_PAGA));
+  }, [ensaio, vendaId, estadoAgora]);
 
   // 08/12: o link expirou (a página curta avisou, ou passou a validade): fora com ele — o botão «Gerar outro link» pede o seguinte
   useEffect(() => {

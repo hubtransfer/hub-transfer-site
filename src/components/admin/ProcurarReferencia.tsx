@@ -1,5 +1,6 @@
 "use client";
 
+import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import { Phone } from "lucide-react";
 import Icone from "@/components/shared/Icone";
 import { useState } from "react";
@@ -97,7 +98,9 @@ export default function ProcurarReferencia() {
       });
       const texto = await res.text();
       try {
-        resposta = respostaReferencia(JSON.parse(texto));
+        const j = JSON.parse(texto);
+        avisarSeRecusada(j);
+        resposta = respostaReferencia(j);
       } catch {
         resposta = { ok: false, estado: "indisponivel" };
       }

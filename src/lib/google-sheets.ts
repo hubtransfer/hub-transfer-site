@@ -10,6 +10,7 @@ import {
 } from "./transfers";
 import { getSession, ehHubCentral, crachaPara } from "./auth";
 import { comCracha, crachaCampo } from "./cracha";
+import { conferirLista } from "./sessaoPainel";
 import { urlDoPortal } from "./portalHotelUrl";
 
 function getWebAppUrl(): string {
@@ -124,6 +125,8 @@ export async function loadTransfersFromSheets(): Promise<{
       throw new Error("Resposta do servidor não é JSON válido");
     }
 
+    // 22/12: sessão acabada → a página vai para a entrada; sem acesso → diz-se, nunca uma lista vazia
+    if (ehHubCentral(url)) conferirLista(data);
     if (!data.success && !data.sucesso) {
       throw new Error(
         (data.error as string) || (data.erro as string) || "Erro ao carregar dados"
