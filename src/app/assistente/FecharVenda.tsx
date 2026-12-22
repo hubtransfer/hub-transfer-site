@@ -61,6 +61,13 @@ export interface ClienteVenda {
   lingua?: string;
 }
 
+/** 22/12: os últimos serviços conhecidos nesta sessão — o orçamento abre logo com eles e confirma-os por trás (o preço e a venda são
+ *  sempre conferidos no servidor). O «ensaio» é de cada cliente: só aparece com a resposta dele. */
+let ultimosServicos: RespostaServicos | null = null;
+export const lembrarServicos = (r: RespostaServicos | null) => {
+  ultimosServicos = r;
+};
+
 const msgErro = (e: unknown) => (e instanceof CrmErro ? e.message : "Erro no sistema.");
 
 // ── Fechar a venda ───────────────────────────────────────────────
@@ -118,7 +125,7 @@ export function FecharVenda({
   preenchido?: Preenchido | null;
 }) {
   const hoje = hojeLisboa();
-  const [cat, setCat] = useState<RespostaServicos | null>(null);
+  const [cat, setCat] = useState<RespostaServicos | null>(() => (ultimosServicos ? { ...ultimosServicos, ensaio: false } : null));
   const [erroCat, setErroCat] = useState("");
   const [f, setF] = useState<FormVenda>(() => formPreenchido(c.nome || "", preenchido));
   const [precoEditado, setPrecoEditado] = useState(false);
@@ -144,7 +151,10 @@ export function FecharVenda({
   useEffect(() => {
     let vivo = true;
     pedir<RespostaServicos>({ action: "crmVendaServicos", ref: c.ref, telefone })
-      .then((r) => vivo && setCat(r))
+      .then((r) => {
+        lembrarServicos(r);
+        if (vivo) setCat(r);
+      })
       .catch((e) => vivo && !ehSessaoRecusada(e) && setErroCat(msgErro(e)));
     return () => {
       vivo = false;
@@ -335,31 +345,48 @@ export function FecharVenda({
   // «À espera…»: o estado de 5 em 5 s (a aprovação do grupo e o pagamento). Em ensaio não há nada para perguntar.
   const estadoAgora = venda?.estado;
   const vendaId = venda?.id;
+  // 22/12: um pedido de cada vez (o servidor leva mais de 5 s a responder e as perguntas amontoavam-se)
+  const aPerguntar = useRef(false);
   const perguntar = useCallback(async () => {
-    if (!vendaId) return;
+    if (!vendaId || aPerguntar.current) return;
+    aPerguntar.current = true;
     try {
       const r = await pedir<RespostaEstado>({ action: "crmVendaEstado", venda: vendaId });
       bilhete.current = r.bilhete || "";
       const l = linkAgora.current;
-      if (r.venda) setVenda(juntarVenda(r.venda, l?.sessao, l?.url));
-      // 08/12: o link do site — o «✅ Pago» vem já da Stripe (o servidor sabe-o pelo aviso, uns segundos depois)
-      if (r.venda && !r.pago && l?.sessao && bilhete.current && (r.venda.estado === "link" || r.venda.estado === "aprovada")) {
-        try {
-          const p = await pedir<RespostaPagoSite>({ action: "crmLinkPago", bilhete: bilhete.current, sessao: l.sessao });
-          if (p.pago) setVenda((v) => (v && v.id === vendaId ? { ...v, estado: "paga" } : v));
-        } catch {
-          /* fica para a próxima volta */
-        }
-      }
+      // uma resposta que saiu antes do pagamento nunca apaga o «✅ Pago» que a Stripe já confirmou
+      const nova = r.venda;
+      if (nova) setVenda((v) => (v && v.id === vendaId && v.estado === "paga" ? v : juntarVenda(nova, l?.sessao, l?.url)));
     } catch {
       /* a próxima volta tenta outra vez */
+    } finally {
+      aPerguntar.current = false;
+    }
+  }, [pedir, vendaId]);
+  // 08/12: o link do site — o «✅ Pago» vem já da Stripe (o servidor sabe-o pelo aviso, uns segundos depois). 22/12: ao mesmo tempo que a
+  // pergunta ao servidor, sem esperar por ela
+  const aPerguntarPago = useRef(false);
+  const perguntarPago = useCallback(async () => {
+    const l = linkAgora.current;
+    if (!vendaId || !l?.sessao || !bilhete.current || aPerguntarPago.current) return;
+    aPerguntarPago.current = true;
+    try {
+      const p = await pedir<RespostaPagoSite>({ action: "crmLinkPago", bilhete: bilhete.current, sessao: l.sessao });
+      if (p.pago) setVenda((v) => (v && v.id === vendaId ? { ...v, estado: "paga" } : v));
+    } catch {
+      /* fica para a próxima volta */
+    } finally {
+      aPerguntarPago.current = false;
     }
   }, [pedir, vendaId]);
   useEffect(() => {
     if (ensaio || !vendaId || (estadoAgora !== "espera" && estadoAgora !== "link" && estadoAgora !== "desconto_expirado")) return;
-    const t = setInterval(perguntar, VENDA_POLL_MS);
+    const t = setInterval(() => {
+      void perguntar();
+      if (estadoAgora === "link") void perguntarPago();
+    }, VENDA_POLL_MS);
     return () => clearInterval(t);
-  }, [ensaio, vendaId, estadoAgora, perguntar]);
+  }, [ensaio, vendaId, estadoAgora, perguntar, perguntarPago]);
 
   // 08/12: o link expirou (a página curta avisou, ou passou a validade): fora com ele — o botão «Gerar outro link» pede o seguinte
   useEffect(() => {

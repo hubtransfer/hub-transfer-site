@@ -5,6 +5,8 @@
 //  e o placar do dia.
 // ───────────────────────────────────────────────────────────────
 
+import { apagarListas } from "./rapidez";
+
 export type Etiqueta = "QUENTE" | "RECUPERAR" | "AVALIAR_CHAMADA" | "MORNO" | "";
 export type Lingua = "PT" | "EN" | "ES" | "FR" | "IT";
 
@@ -166,6 +168,7 @@ export function lerSessao(agora = Date.now()): Sessao | null {
     const s = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO) || "null") as Sessao | null;
     if (!s || typeof s.cracha !== "string" || !s.cracha || typeof s.fim !== "number" || agora >= s.fim) {
       sessionStorage.removeItem(CHAVE_SESSAO);
+      apagarListas();
       return null;
     }
     return s;
@@ -187,6 +190,7 @@ export function gravarSessao(cracha: string, nome: string, expiraEm: unknown, ag
 }
 
 export function apagarSessao() {
+  apagarListas(); // 22/12: a última lista conhecida acaba com a sessão
   try {
     sessionStorage.removeItem(CHAVE_SESSAO);
   } catch {

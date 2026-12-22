@@ -9,6 +9,7 @@ if (process.env.STRIPE_FALSA === "1") {
   globalThis.fetch = async function (entrada, init = {}) {
     const url = typeof entrada === "string" ? entrada : entrada instanceof URL ? entrada.href : entrada.url;
     if (!String(url).startsWith("https://api.stripe.com/")) return original(entrada, init);
+    if (Number(process.env.STRIPE_FALSA_MS) > 0) await new Promise((r) => setTimeout(r, Number(process.env.STRIPE_FALSA_MS))); // medições: a demora de cada pedido
     const metodo = String(init.method || "GET").toUpperCase();
     if (url.endsWith("/v1/customers") && metodo === "POST") return resp(200, { id: "cus_falso_" + ++n });
     if (url.endsWith("/v1/checkout/sessions") && metodo === "POST") {

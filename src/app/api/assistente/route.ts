@@ -39,8 +39,12 @@ export const dynamic = "force-dynamic";
 // 05/12: o crmFila pode levar mais de 30 s; a função espera até 60 s (o pedido ao Apps Script corta aos 55 s).
 export const maxDuration = 60;
 
-const responder = (o: unknown, status = 200) =>
-  Response.json(o, { status, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
+// 22/12: quanto demorou o HUB-Central (ms) — no cabeçalho Server-Timing e nos registos: só a acção e o tempo, nunca dados do pedido
+const responder = (o: unknown, status = 200, backendMs?: number) =>
+  Response.json(o, {
+    status,
+    headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", ...(backendMs === undefined ? {} : { "Server-Timing": `backend;dur=${backendMs}` }) },
+  });
 
 export async function POST(req: Request) {
   let corpo: Record<string, unknown>;
@@ -78,6 +82,7 @@ export async function POST(req: Request) {
   }
   if (!ACCOES.has(String(corpo.action))) return responder({ ok: false, motivo: "pedido_invalido" }, 400);
 
+  const t0 = Date.now();
   try {
     // text/plain como o resto do site; o Apps Script responde 302 antes do JSON — seguir.
     const res = await fetch(GAS_URL, {
@@ -89,8 +94,10 @@ export async function POST(req: Request) {
       signal: AbortSignal.timeout(55_000),
     });
     const texto = await res.text();
+    const ms = Date.now() - t0;
+    console.log(`[assistente] ${String(corpo.action)}: ${ms} ms no HUB-Central`);
     try {
-      return responder(JSON.parse(texto));
+      return responder(JSON.parse(texto), 200, ms);
     } catch {
       console.error(`[assistente] ${String(corpo.action)}: o HUB-Central não respondeu JSON (HTTP ${res.status})`);
       return responder({ ok: false, motivo: "rede" }, 502);

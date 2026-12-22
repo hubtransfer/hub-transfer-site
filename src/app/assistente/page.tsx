@@ -83,7 +83,11 @@ import {
 } from "@/lib/crm/crm";
 import { VOZ_MAX_S, audioParaEnviar, juntarTexto, podeGravarVoz, relogioTxt, useGravador } from "@/lib/crm/voz";
 import { BOTAO, BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
-import { FecharVenda, NovoCliente } from "./FecharVenda";
+import { FecharVenda, NovoCliente, lembrarServicos } from "./FecharVenda";
+import FaixaGuardar, { type AvisoGuardado } from "./FaixaGuardar";
+import { comPreparacao, ficouEmDuvida, gravarPorGuardar, guardarChamada, guardarLista, lerLista, lerPorGuardar, type PorGuardar } from "@/lib/crm/rapidez";
+import { telefoneComIndicativo, type RespostaServicos } from "@/lib/crm/venda";
+import { novaChave } from "@/lib/hotel/portal";
 import { avisosJaTem, preenchidoDoCliente } from "@/lib/crm/orcamentoCliente";
 import { BotoesGoogle, SeloGoogle } from "./AvaliacaoGoogle";
 
@@ -263,15 +267,9 @@ function Entrada({ aviso, onEntrar }: { aviso: string; onEntrar: (s: Sessao) => 
 
 // ── Painel: o dia escolhido + a próxima chamada (hoje) ou a lista (outros dias) ──
 
-interface Festa {
-  resultado: string;
-  ensaio: boolean;
-  meta: boolean;
-  link: string;
-  avisos: string[];
-}
-
-function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSair: () => void }) {
+function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir: Pedir; onSair: () => void }) {
+  // 22/12: as leituras do próximo cliente pedem-se antes; abrir o histórico ou o orçamento usa o que já veio
+  const { pedir, preparar, esquecer } = useMemo(() => comPreparacao(pedirDireto), [pedirDireto]);
   const [hoje, setHoje] = useState(() => hojeLisboa());
   /** o dia escolhido; null = hoje (a fila) */
   const [diaSel, setDiaSel] = useState<string | null>(null);
@@ -286,7 +284,14 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   const [saltados, setSaltados] = useState<string[]>([]);
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [vista, setVista] = useState<"proxima" | "lista">("proxima");
-  const [festa, setFesta] = useState<Festa | null>(null);
+  /** 22/12: a hora da lista guardada que está no ecrã enquanto a nova não chega (null = a lista é a do servidor) */
+  const [deMemoria, setDeMemoria] = useState<number | null>(null);
+  /** 22/12: as chamadas a guardar por trás (ou que falharam) e as acabadas de guardar */
+  const [porGuardar, setPorGuardar] = useState<PorGuardar[]>([]);
+  const [guardadas, setGuardadas] = useState<AvisoGuardado[]>([]);
+  /** o cliente em que a assistente já mexeu: uma atualização da lista nunca lho tira da frente */
+  const [ancora, setAncora] = useState<Cartao | null>(null);
+  const [rascunho, setRascunho] = useState<PorGuardar | null>(null);
   const [aMais, setAMais] = useState(false);
   const [novoAberto, setNovoAberto] = useState(false);
   const abrirNovo = () => {
@@ -303,16 +308,26 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   // 05/12: o backend manda páginas de 50. «silencioso» (depois de gravar) pede de uma vez os que já estavam à vista (até 200);
   // «fresco» (Procurar outra vez) pede ao backend que refaça a ordem em vez de a ler da memória de 5 min.
   const jaVistos = useRef(0);
+  /** o cliente que está à frente dela (null na lista) */
+  const noCartao = useRef<string | null>(null);
   const carregar = useCallback(
     async (silencioso = false, fresco = false) => {
       const n = ++pedidoAtual.current;
       if (!silencioso) setACarregar(true);
       setErro("");
+      // 22/12: a última lista conhecida aparece já; a nova substitui-a quando chegar
+      const antiga = !silencioso && !fresco ? lerLista(sessao.cracha, hojeLisboa(), diaSel) : null;
+      if (antiga) {
+        jaVistos.current = antiga.r.clientes.length;
+        if (antiga.r.hoje) setHoje(antiga.r.hoje);
+        setDados(antiga.r);
+        setDeMemoria(antiga.em);
+      }
       try {
         const corpo: Record<string, unknown> = { action: "crmFila" };
         if (diaSel) corpo.dia = diaSel;
         if (fresco) corpo.fresco = 1;
-        if (silencioso && jaVistos.current > 50) corpo.max = Math.min(200, jaVistos.current);
+        if ((silencioso || antiga) && jaVistos.current > 50) corpo.max = Math.min(200, jaVistos.current);
         const r = await pedir<RespostaFila>(corpo);
         if (n !== pedidoAtual.current) return; // entretanto escolheu outro dia
         if (r.hoje) setHoje(r.hoje);
@@ -323,6 +338,9 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
           return;
         }
         jaVistos.current = r.clientes?.length || 0;
+        guardarLista(sessao.cracha, hojeLisboa(), diaSel, r);
+        setDeMemoria(null);
+        if (noCartao.current) setEscolhido((x) => x ?? noCartao.current); // o cliente à frente dela não muda sozinho
         // o «Ver mais» não traz as feitas: um pedido sem elas guarda as que já havia
         setDados((d) => (r.feitas === undefined && d?.feitas && r.modo !== "dia" ? { ...r, feitas: d.feitas } : r));
       } catch (e) {
@@ -332,7 +350,7 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
         if (n === pedidoAtual.current) setACarregar(false);
       }
     },
-    [pedir, diaSel],
+    [pedir, diaSel, sessao.cracha],
   );
 
   // 05/12: «Ver mais» — a página seguinte junta-se à lista (sem repetir ninguém)
@@ -371,7 +389,10 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
     const novo = d === null || d >= hoje ? null : d;
     if (novo === diaSel) return;
     setDados(null);
+    setDeMemoria(null);
     setErro("");
+    setAncora(null);
+    setRascunho(null);
     setEscolhido(null);
     setSaltados([]);
     setAba("por-ligar");
@@ -389,12 +410,15 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
 
   // A fila: hoje, sem quem já foi ligado neste aparelho; os saltados vão para o fim; o escolhido na lista vai à frente.
   const fila = useMemo(() => {
-    const todos = dados?.clientes || [];
-    const base = ehHoje ? todos.filter((c) => !dia.refs.includes(c.ref)) : todos;
+    const lista = dados?.clientes || [];
+    const todos = ancora && !lista.some((c) => c.ref === ancora.ref) ? [ancora, ...lista] : lista;
+    // 22/12: a chamada a guardar por trás já saiu da fila (se falhar, a faixa em baixo avisa e deixa voltar ao cliente)
+    const base = ehHoje ? todos.filter((c) => (c.ref === rascunho?.cartao.ref || !dia.refs.includes(c.ref)) && !porGuardar.some((x) => x.cartao.ref === c.ref)) : todos;
     const ord = [...base.filter((c) => !saltados.includes(c.ref)), ...saltados.map((r) => base.find((c) => c.ref === r)).filter((c): c is Cartao => !!c)];
-    const i = escolhido ? ord.findIndex((c) => c.ref === escolhido) : -1;
+    const frente = ancora?.ref || escolhido;
+    const i = frente ? ord.findIndex((c) => c.ref === frente) : -1;
     return i > 0 ? [ord[i], ...ord.slice(0, i), ...ord.slice(i + 1)] : ord;
-  }, [dados, dia.refs, saltados, escolhido, ehHoje]);
+  }, [dados, dia.refs, saltados, escolhido, ehHoje, porGuardar, ancora, rascunho]);
 
   // 06/12 (2): as «Feitas» de hoje — as do backend e as gravadas neste aparelho (a mais recente de cada cliente), da mais recente para trás
   const feitasHoje = useMemo(() => {
@@ -408,7 +432,7 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   const p = dados?.placar ?? dados?.resumo; // 05/12: o resumo do crmFila (a meta de 30 e as chamadas da equipa hoje)
   const feitas = p?.chamadas ?? Math.max(dia.chamadas, Number(dados?.foraDaFila?.JA_CHAMADO_HOJE) || 0);
   const porMostrar = Math.max(0, (dados?.total || 0) - (dados?.mostrados || 0));
-  const meta = p?.meta ?? Math.max(1, Math.min(META_DIARIA, feitas + fila.length + porMostrar));
+  const meta = p?.meta ?? Math.max(1, Math.min(META_DIARIA, feitas + fila.length + porMostrar + (ehHoje ? porGuardar.length : 0)));
   // 16/12: as avaliações no Google — as do backend (toda a equipa) + as deste aparelho desde a última leitura; sem backend, as deste aparelho
   const contadores = {
     atendidas: p?.atendidas ?? dia.atendidas,
@@ -422,43 +446,131 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
     setDeltaGoogle((d) => (tipo === "pedida" ? { ...d, pedidas: d.pedidas + 1 } : { ...d, feitas: d.feitas + 1 }));
   };
 
-  const gravado = (c: Cartao, resultado: string, r: RespostaRegistar) => {
-    let novo = dia;
-    if (!r.ensaio) {
-      novo = contarChamada(c.ref, resultado, hoje);
-      setDia(novo);
-      setSemana(vendasSemana(hoje));
-      // 06/12 (2): passa logo para as «Feitas», com a hora e o resultado
-      setFeitasLocais((f) => [
-        ...f.filter((x) => x.ref !== c.ref),
-        { ...c, ultimaChamada: agoraLisboa(), resultadoChamada: resultado, chamadaPor: primeiroNome(sessao.nome), etiqueta: r.etiqueta || c.etiqueta },
+  // ── 22/12: guardar por trás ──
+  // O toque passa logo ao cliente seguinte; a faixa em baixo diz «A guardar…» e só diz «Guardado» com a resposta do servidor.
+  const agora = useRef({ feitas, meta, ehHoje, hoje, chamadas: p?.chamadas, diaSel });
+  const lista = useRef<PorGuardar[]>([]);
+  const carregarRef = useRef(carregar);
+  useEffect(() => {
+    agora.current = { feitas, meta, ehHoje, hoje, chamadas: p?.chamadas, diaSel };
+    carregarRef.current = carregar;
+  });
+  const mudarLista = useCallback(
+    (f: (l: PorGuardar[]) => PorGuardar[]) => {
+      lista.current = f(lista.current);
+      gravarPorGuardar(sessao.nome, lista.current);
+      setPorGuardar(lista.current);
+    },
+    [sessao.nome],
+  );
+
+  const gravado = useCallback(
+    (x: PorGuardar, r: RespostaRegistar) => {
+      const c = x.cartao, a = agora.current;
+      let festa = false, novo: Dia | null = null;
+      if (!r.ensaio) {
+        novo = contarChamada(c.ref, x.resultado, a.hoje);
+        setDia(novo);
+        setSemana(vendasSemana(a.hoje));
+        // 06/12 (2): passa logo para as «Feitas», com a hora e o resultado
+        setFeitasLocais((f) => [
+          ...f.filter((y) => y.ref !== c.ref),
+          { ...c, ultimaChamada: agoraLisboa(), resultadoChamada: x.resultado, chamadaPor: primeiroNome(sessao.nome), etiqueta: r.etiqueta || c.etiqueta },
+        ]);
+        const depois = a.chamadas !== undefined ? a.chamadas + 1 : Math.max(novo.chamadas, a.feitas + 1);
+        festa = a.ehHoje && a.feitas < a.meta && depois >= a.meta;
+      } else if (a.ehHoje) {
+        setSaltados((s) => [...s.filter((y) => y !== c.ref), c.ref]); // ensaio: nada gravado, vai para o fim
+      }
+      mudarLista((l) => l.filter((y) => y.chave !== x.chave));
+      setGuardadas((g) => [
+        ...g.slice(-1),
+        {
+          chave: x.chave,
+          nome: primeiroNome(c.nome),
+          resultado: x.resultado,
+          ensaio: !!r.ensaio,
+          meta: festa,
+          link: r.link ? (r.link.ok ? "O link do Google vai pelo WhatsApp." : "O link do Google não saiu.") : "",
+          avisos: r.avisos || [],
+        },
       ]);
-    } else if (ehHoje) {
-      setSaltados((s) => [...s.filter((x) => x !== c.ref), c.ref]); // ensaio: nada gravado, vai para o fim
-    }
-    const feitasDepois = p?.chamadas !== undefined ? p.chamadas + 1 : Math.max(novo.chamadas, feitas + (r.ensaio ? 0 : 1));
+      void carregarRef.current(true);
+    },
+    [mudarLista, sessao.nome],
+  );
+
+  const correr = useCallback(
+    async (x: PorGuardar) => {
+      const muda = (o: Partial<PorGuardar>) => mudarLista((l) => l.map((y) => (y.chave === x.chave ? { ...y, ...o } : y)));
+      try {
+        const r = await guardarChamada(x, {
+          pedir: pedirDireto,
+          motivo: (e) => (e instanceof CrmErro ? e.motivo : "erro"),
+          muda,
+        });
+        gravado(x, r);
+      } catch (e) {
+        // a sessão acabou: fica na lista e segue sozinha quando ela voltar a entrar
+        // recusa certa (não gravou nada): a próxima tentativa sai logo, sem esperar para confirmar
+        const certa = e instanceof CrmErro && !ficouEmDuvida(e.motivo);
+        if (!ehSessaoRecusada(e)) muda({ estado: "erro", erro: e instanceof CrmErro ? e.message : "Erro no sistema.", ...(certa ? { saiuEm: 0 } : {}) });
+      } finally {
+        esquecer(x.cartao.ref);
+      }
+    },
+    [mudarLista, gravado, pedirDireto, esquecer],
+  );
+
+  const gravar = (c: Cartao, resultado: string, corpo: Record<string, unknown>) => {
+    const chave = novaChave();
+    const x: PorGuardar = { chave, quem: sessao.nome, cartao: c, resultado, corpo: { ...corpo, chave }, em: agoraLisboa(), estado: "a-guardar", saiuEm: 0 };
+    mudarLista((l) => [...l.filter((y) => !(y.cartao.ref === c.ref && y.estado === "erro")), x]);
     setEscolhido(null);
-    setFesta({
-      resultado,
-      ensaio: !!r.ensaio,
-      meta: ehHoje && !r.ensaio && feitas < meta && feitasDepois >= meta,
-      link: r.link ? (r.link.ok ? "O link do Google vai pelo WhatsApp." : "O link do Google não saiu.") : "",
-      avisos: r.avisos || [],
-    });
+    setAncora(null);
+    setRascunho(null);
+    noCartao.current = null;
+    if (diaSel) setVista("lista");
+    window.scrollTo({ top: 0 });
+    void correr(x);
   };
 
-  // A festa dura pouco e depois segue sozinha (hoje: o cliente seguinte; outro dia: volta à lista).
+  /** O servidor recusou: volta a abrir o cliente com o que ela tinha escrito. */
+  const voltarAoCliente = (x: PorGuardar) => {
+    mudarLista((l) => l.filter((y) => y.chave !== x.chave));
+    setRascunho(x);
+    setAncora(x.cartao);
+    setNovoAberto(false);
+    setAba("por-ligar");
+    setVista("proxima");
+    window.scrollTo({ top: 0 });
+  };
+
+  // As que ficaram a meio (a página foi recarregada ou a sessão acabou): confirma no servidor e segue
+  const retomado = useRef(false);
   useEffect(() => {
-    if (!festa) return;
-    const ms = festa.meta ? 2600 : festa.resultado === "COMPROU" ? 2200 : 1300;
-    const t = setTimeout(() => {
-      setFesta(null);
-      if (diaSel) setVista("lista");
-      carregar(true);
-      window.scrollTo({ top: 0 });
-    }, ms);
+    if (retomado.current) return;
+    retomado.current = true;
+    const l = lerPorGuardar(sessao.nome);
+    if (!l.length) return;
+    mudarLista(() => l);
+    l.filter((x) => x.estado !== "erro").forEach((x) => void correr(x));
+  }, [sessao.nome, mudarLista, correr]);
+
+  // Fechar a página com chamadas por guardar: o navegador pergunta
+  useEffect(() => {
+    if (!porGuardar.length) return;
+    const avisar = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", avisar);
+    return () => window.removeEventListener("beforeunload", avisar);
+  }, [porGuardar.length]);
+
+  // «Guardado» passa sozinho
+  useEffect(() => {
+    if (!guardadas.length) return;
+    const t = setTimeout(() => setGuardadas((g) => g.slice(1)), guardadas[0].meta || guardadas[0].resultado === "COMPROU" ? 4000 : 2500);
     return () => clearTimeout(t);
-  }, [festa, carregar, diaSel]);
+  }, [guardadas]);
 
   // 15/12: o cliente cujo «Fazer orçamento» foi tocado na lista (o cartão abre com o orçamento aberto)
   const [orcamentoDe, setOrcamentoDe] = useState("");
@@ -474,6 +586,8 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   // Noutro dia: a lista é o ecrã principal; tocar num cliente abre o cartão dele.
   const abrirCartao = (ref: string) => {
     setOrcamentoDe("");
+    setAncora(null);
+    setRascunho(null);
     setEscolhido(ref);
     setSaltados((s) => s.filter((x) => x !== ref));
     if (diaSel) {
@@ -488,12 +602,38 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
   };
 
   const atual = fila[0];
+  const seguinte = fila[1];
+  useEffect(() => {
+    noCartao.current = vista === "proxima" && atual ? atual.ref : null;
+  });
+  const saiuDaLista = !!ancora && !rascunho && atual?.ref === ancora.ref && !!dados && !deMemoria && !dados.clientes.some((c) => c.ref === ancora.ref);
+
+  // 22/12: preparar — os serviços da venda ao abrir o ecrã (ao mesmo tempo que a fila) e, depois, o histórico e os serviços do cliente
+  // à frente e do seguinte. Só leituras.
+  useEffect(() => {
+    lembrarServicos(null);
+    pedir<RespostaServicos>({ action: "crmVendaServicos" }).then(lembrarServicos, () => {});
+  }, [pedir]);
+  useEffect(() => {
+    if (vista !== "proxima" || !atual) return;
+    let vivo = true;
+    const doCliente = (c: Cartao) => [
+      { action: "crmVendaServicos", ref: c.ref, telefone: telefoneComIndicativo(c.telefone) },
+      { action: "crmCliente", ref: c.ref },
+    ];
+    const t = setTimeout(() => void preparar([doCliente(atual), ...(seguinte ? [doCliente(seguinte)] : [])], () => vivo), 300);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vista, atual?.ref, seguinte?.ref, preparar]);
   const haMais = dados?.seguinte !== null && dados?.seguinte !== undefined;
 
-  // Hoje: acabaram os desta página mas o backend tem mais → vai buscá-los sozinho (não dizer «não há mais ninguém»)
+  // Hoje: estão a acabar os desta página mas o backend tem mais → vai buscá-los antes de fazerem falta (22/12: com 5 ou menos)
   useEffect(() => {
-    if (ehHoje && dados && !fila.length && haMais && !aMais) verMais();
-  }, [ehHoje, dados, fila.length, haMais, aMais, verMais]);
+    if (ehHoje && dados && !deMemoria && !erro && fila.length <= 5 && haMais && !aMais) verMais();
+  }, [ehHoje, dados, deMemoria, erro, fila.length, haMais, aMais, verMais]);
   const nomeAssistente = primeiroNome(sessao.nome) || "assistente";
 
   return (
@@ -502,7 +642,10 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
         <Logo />
         <div className="flex items-center gap-3">
           <span className="hidden text-sm text-[var(--fraco)] sm:inline">{nomeAssistente}</span>
-          <button type="button" data-testid="sair" onClick={onSair} className={BOTAO_PEQUENO}>
+          <button type="button" data-testid="sair"
+            onClick={() => {
+              if (!porGuardar.length || window.confirm("Ainda há chamadas por guardar. Se sair, guardam-se quando voltar a entrar nesta página. Quer sair?")) onSair();
+            }} className={BOTAO_PEQUENO}>
             Sair
           </button>
         </div>
@@ -562,6 +705,14 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
         </div>
       )}
 
+      {dados && deMemoria !== null && (
+        <p data-testid="lista-de-memoria" role="status" className="flex items-center gap-2 px-1 text-sm text-[var(--fraco)]">
+          {!erro && <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />}
+          Lista das {agoraLisboa(new Date(deMemoria)).slice(11)}
+          {erro ? " (por atualizar)" : " · a atualizar…"}
+        </p>
+      )}
+
       {!dados && aCarregar && !erro && (
         <div className={`${CARTAO} flex h-48 items-center justify-center text-sm text-[var(--fraco)]`} aria-label="A carregar">
           <span className="mr-2 size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)]" />
@@ -600,13 +751,16 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
           )}
           {atual ? (
             <ProximaChamada
-              key={atual.ref}
+              key={atual.ref + (rascunho?.cartao.ref === atual.ref ? rascunho.chave : "")}
               cliente={atual}
               hoje={hoje}
               ehHoje={ehHoje}
               consultora={nomeAssistente}
               pedir={pedir}
-              onGravado={(res, r) => gravado(atual, res, r)}
+              onGravar={(res, corpo) => gravar(atual, res, corpo)}
+              onTocar={() => setAncora((a) => (a?.ref === atual.ref ? a : atual))}
+              rascunho={rascunho?.cartao.ref === atual.ref ? rascunho.corpo : undefined}
+              aviso={saiuDaLista ? "Este cliente saiu da lista entretanto: talvez outra pessoa já lhe tenha ligado." : ""}
               abrirOrcamento={orcamentoDe === atual.ref}
               onGoogle={contouGoogle}
             />
@@ -640,7 +794,11 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
                 <button
                   type="button"
                   data-testid="saltar"
-                  onClick={() => setSaltados((s) => [...s.filter((x) => x !== atual.ref), atual.ref])}
+                  onClick={() => {
+                    setEscolhido(null);
+                    setAncora(null);
+                    setSaltados((s) => [...s.filter((x) => x !== atual.ref), atual.ref]);
+                  }}
                   className="h-9 cursor-pointer text-[var(--fraco)] hover:text-[var(--texto)]"
                 >
                   Ligar a este mais tarde
@@ -653,7 +811,13 @@ function Painel({ sessao, pedir, onSair }: { sessao: Sessao; pedir: Pedir; onSai
         </>
       )}
 
-      {festa && <Celebracao festa={festa} onSeguir={() => setFesta(null)} />}
+      <FaixaGuardar
+        porGuardar={porGuardar}
+        guardadas={guardadas}
+        onTentar={(x) => void correr(x)}
+        onVoltar={voltarAoCliente}
+        onFechar={(chave) => setGuardadas((g) => g.filter((x) => x.chave !== chave))}
+      />
     </div>
   );
 }
@@ -937,7 +1101,10 @@ function ProximaChamada({
   ehHoje,
   consultora,
   pedir,
-  onGravado,
+  onGravar,
+  onTocar,
+  rascunho,
+  aviso = "",
   abrirOrcamento = false,
   onGoogle,
 }: {
@@ -946,7 +1113,13 @@ function ProximaChamada({
   ehHoje: boolean;
   consultora: string;
   pedir: Pedir;
-  onGravado: (resultado: string, r: RespostaRegistar) => void;
+  /** 22/12: guarda por trás e passa logo ao seguinte */
+  onGravar: (resultado: string, corpo: Record<string, unknown>) => void;
+  /** 22/12: mexeu neste cartão — uma atualização da lista não lho tira da frente */
+  onTocar: () => void;
+  /** 22/12: o que ela tinha preenchido quando o servidor recusou */
+  rascunho?: Record<string, unknown>;
+  aviso?: string;
   /** 15/12: veio do «Fazer orçamento» da lista — o orçamento já aberto */
   abrirOrcamento?: boolean;
   /** 16/12: uma avaliação no Google pedida / feita (para os números do dia) */
@@ -979,7 +1152,12 @@ function ProximaChamada({
   }, [orcamento]);
 
   return (
-    <article data-testid="proxima" data-ref={c.ref} className="crm-cartao-entra flex flex-col gap-3">
+    <article data-testid="proxima" data-ref={c.ref} className="crm-cartao-entra flex flex-col gap-3" onPointerDownCapture={onTocar} onKeyDownCapture={onTocar}>
+      {aviso && (
+        <p data-testid="saiu-da-lista" role="status" className="rounded-lg border-l-2 border-[var(--ouro)] bg-[var(--ouro-suave)] px-4 py-3 text-[15px]">
+          {aviso}
+        </p>
+      )}
       <div className={`${CARTAO} flex flex-col gap-4 p-4 sm:p-5`}>
         <div className="flex items-center justify-between gap-3">
           <p className={ROTULO}>{ehHoje ? "A próxima chamada" : "Cliente"}</p>
@@ -1100,7 +1278,8 @@ function ProximaChamada({
         produto={produto}
         setProduto={setProduto}
         pedir={pedir}
-        onGravado={onGravado}
+        onGravar={onGravar}
+        rascunho={rascunho}
       />
 
       <Historico refCliente={c.ref} pedir={pedir} versao={versaoHist} />
@@ -1118,7 +1297,8 @@ function Registar({
   produto,
   setProduto,
   pedir,
-  onGravado,
+  onGravar,
+  rascunho,
 }: {
   ref: React.Ref<HTMLElement>;
   cliente: Cartao;
@@ -1127,17 +1307,18 @@ function Registar({
   produto: string;
   setProduto: (p: string) => void;
   pedir: Pedir;
-  onGravado: (resultado: string, r: RespostaRegistar) => void;
+  onGravar: (resultado: string, corpo: Record<string, unknown>) => void;
+  rascunho?: Record<string, unknown>;
 }) {
-  const [resultado, setResultado] = useState("");
-  const [ligarEm, setLigarEm] = useState("");
-  const [avaliacao, setAvaliacao] = useState(0);
-  const [motivo, setMotivo] = useState("");
-  const [nota, setNota] = useState("");
-  const [usouVoz, setUsouVoz] = useState(false);
+  const antes = (k: string) => String(rascunho?.[k] ?? "");
+  const [resultado, setResultado] = useState(() => antes("resultado"));
+  const [ligarEm, setLigarEm] = useState(() => antes("ligarEm"));
+  const [avaliacao, setAvaliacao] = useState(() => Number(rascunho?.avaliacao) || 0);
+  const [motivo, setMotivo] = useState(() => antes("motivo"));
+  const [nota, setNota] = useState(() => antes("notaVoz") || antes("nota"));
+  const [usouVoz, setUsouVoz] = useState(() => !!antes("notaVoz"));
   const [vozOcupada, setVozOcupada] = useState(false);
   const [aEnviar, setAEnviar] = useState(false);
-  const [erro, setErro] = useState("");
   const [carrinho, setCarrinho] = useState<RespostaCarrinho | null>(null);
   const [erroCarrinho, setErroCarrinho] = useState("");
   const [aCriar, setACriar] = useState(false);
@@ -1151,10 +1332,9 @@ function Registar({
   // a gravar ou a transcrever a nota por voz: espera (senão a nota perdia-se ao passar ao cliente seguinte)
   const podeEnviar = !!resultado && (resultado !== "LIGAR_DEPOIS" || !!ligarEm) && !aEnviar && !vozOcupada;
 
-  const enviar = async () => {
+  const enviar = () => {
     if (!podeEnviar) return;
-    setAEnviar(true);
-    setErro("");
+    setAEnviar(true); // um toque, uma chamada
     const corpo: Record<string, unknown> = { action: "crmRegistar", ref: c.ref, resultado };
     if (resultado === "LIGAR_DEPOIS") corpo.ligarEm = ligarEm;
     if (produto && falaProduto) corpo.produto = produto;
@@ -1168,13 +1348,7 @@ function Registar({
       corpo.avaliacao = avaliacao;
       if (avaliacao < 5 && motivo.trim()) corpo.motivo = motivo.trim();
     }
-    try {
-      const r = await pedir<RespostaRegistar>(corpo);
-      onGravado(resultado, r);
-    } catch (e) {
-      if (!ehSessaoRecusada(e)) setErro(e instanceof CrmErro ? e.message : "Erro no sistema.");
-      setAEnviar(false);
-    }
+    onGravar(resultado, corpo);
   };
 
   const criarCarrinho = async () => {
@@ -1350,13 +1524,8 @@ function Registar({
 
       {resultado && (
         <div className="mt-4 flex flex-col gap-3">
-          {erro && (
-            <p role="alert" data-testid="erro-registar" className="text-sm text-[var(--erro)]">
-              {erro}
-            </p>
-          )}
           <button type="button" data-testid="gravar" disabled={!podeEnviar} onClick={enviar} className={`${BOTAO_OURO} h-12 w-full font-bold`}>
-            {aEnviar ? "A gravar…" : "Gravar e seguir"}
+            Gravar e seguir
           </button>
         </div>
       )}
@@ -1728,60 +1897,5 @@ function Feitas({ feitas, hoje }: { feitas: Cartao[]; hoje: string }) {
         </ol>
       )}
     </section>
-  );
-}
-
-// ── Celebração ───────────────────────────────────────────────────
-
-const CORES_CONFETE = ["#f0d030", "#ffffff", "#f0d030", "#34d399", "#d4b828"];
-
-function Celebracao({ festa, onSeguir }: { festa: Festa; onSeguir: () => void }) {
-  const venda = festa.resultado === "COMPROU" && !festa.ensaio;
-  const confetes = useMemo(
-    () =>
-      venda || festa.meta
-        ? Array.from({ length: 36 }, (_, i) => ({
-            left: `${(i * 97) % 100}%`,
-            cor: CORES_CONFETE[i % CORES_CONFETE.length],
-            atraso: `${(i % 9) * 0.06}s`,
-            dx: `${((i * 37) % 120) - 60}px`,
-            rot: `${360 + ((i * 53) % 540)}deg`,
-          }))
-        : [],
-    [venda, festa.meta],
-  );
-  const titulo = festa.ensaio ? "Ensaio: nada foi gravado" : festa.meta ? "Meta cumprida 🎉" : venda ? "Venda feita! 🎉" : "Chamada gravada";
-  const sub = festa.ensaio ? "Passamos ao cliente seguinte." : festa.meta ? "Cumpriu a meta do dia. Excelente trabalho!" : venda ? "Muito bem. Vamos à próxima." : "Vamos à próxima.";
-  return (
-    <div
-      data-testid="celebracao"
-      data-resultado={festa.resultado}
-      role="status"
-      aria-live="assertive"
-      onClick={onSeguir}
-      className="crm-celebrar fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/85 p-6 backdrop-blur-sm"
-    >
-      {confetes.map((c, i) => (
-        <span
-          key={i}
-          aria-hidden
-          className="crm-confete"
-          style={{ left: c.left, background: c.cor, animationDelay: c.atraso, ["--dx" as string]: c.dx, ["--rot" as string]: c.rot }}
-        />
-      ))}
-      <div className={`${CARTAO} crm-selo-ok relative flex w-full max-w-sm flex-col items-center gap-3 p-8 text-center ${venda || festa.meta ? "border-[var(--ouro)]/60" : ""}`}>
-        <span className={`flex size-14 items-center justify-center rounded-full ${festa.ensaio ? "bg-[var(--elevado)]" : "bg-[var(--ouro)]"}`}>
-          {festa.ensaio ? <span className="text-2xl">⚠️</span> : <Check aria-hidden className="size-8 text-[#0a0a0a]" strokeWidth={3} />}
-        </span>
-        <p className="text-2xl leading-tight font-bold">{titulo}</p>
-        <p className="text-sm text-[var(--fraco)]">{sub}</p>
-        {festa.link && <p className="text-sm">{festa.link}</p>}
-        {festa.avisos.map((a, i) => (
-          <p key={i} className="text-sm text-[var(--fraco)]">
-            {a}
-          </p>
-        ))}
-      </div>
-    </div>
   );
 }

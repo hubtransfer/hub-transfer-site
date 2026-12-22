@@ -89,6 +89,7 @@ export interface HubViagem {
   appTalixo?: boolean;              // marca própria do backend (pedido de 14/12): os passos fazem-se na app da Talixo — ver src/lib/talixo.ts
   precoPadraoMotorista?: number;    // o valor a mostrar quando a comissao vem vazia (substitui a regra pela platform)
   semVoo?: boolean;                 // a reserva não tem número de voo → selo vermelho «SEM VOO» (gestor: «a pedir ao cliente»)
+  cadeirinha?: import("./cadeirinha").CadeirinhaViagem | null; // 22/12: cadeirinha pedida (gestor e motorista) — ver src/lib/cadeirinha.ts
   categoria?: string;      // NORMAL / MPV / EXECUTIVA / LUXO (HUB-Central v329+)
   categoriaNome?: string;  // nome a mostrar: Sedan / MPV / Business / Luxo — ver src/lib/rotuloViagem.ts
   comissao?: string | number;     // valor ao motorista, calculado pelo motor de comissões
