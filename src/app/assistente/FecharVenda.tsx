@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CarFront, Check, Copy, CreditCard, Ellipsis, MapPinned, Send, UserPlus, UtensilsCrossed, X } from "lucide-react";
 import { CrmErro, ehSessaoRecusada, hojeLisboa, type RespostaBase } from "@/lib/crm/crm";
-import { EVENTO_VENDA_PAGA } from "@/lib/crm/ganhos";
+import { EVENTO_VENDA_PAGA, type ServicoAbrir } from "@/lib/crm/ganhos";
 import {
   ESTADO_TXT,
   LINK_TENTATIVAS,
@@ -117,6 +117,9 @@ interface LinkVenda {
   sessao?: string;
 }
 
+/** 22/12: «Volta ao aeroporto» a quem não tem mais nada preenchido. */
+const VOLTA: Preenchido = { deTexto: "", paraAeroporto: true, pessoas: 1 };
+
 /** 15/12: o formulário já com o que o sistema sabe do cliente da fila (a volta ao aeroporto); a assistente muda tudo. */
 const formPreenchido = (nome: string, p: Preenchido | null | undefined): FormVenda => {
   const f = formVazio(nome);
@@ -134,7 +137,8 @@ export function FecharVenda({
   cliente: c,
   pedir,
   onFechar,
-  preenchido,
+  preenchido: doCliente,
+  abrirServico,
 }: {
   cliente: ClienteVenda;
   pedir: Pedir;
@@ -142,7 +146,10 @@ export function FecharVenda({
   onFechar?: (temVenda: boolean) => void;
   /** 15/12: «Fazer orçamento» na fila — o que vem preenchido (null = em branco) */
   preenchido?: Preenchido | null;
+  /** 22/12: abrir já no Transfer (a volta), no jantar com ida e volta ou nos passeios; n muda a cada toque */
+  abrirServico?: { servico: ServicoAbrir; n: number } | null;
 }) {
+  const preenchido = doCliente ?? (abrirServico?.servico === "TRANSFER" ? VOLTA : null);
   const hoje = hojeLisboa();
   const [cat, setCat] = useState<RespostaServicos | null>(() => (ultimosServicos ? { ...ultimosServicos, ensaio: false } : null));
   const [erroCat, setErroCat] = useState("");
@@ -215,6 +222,26 @@ export function FecharVenda({
     }
     if (t === "transfer" && servTransfer) escolherServico(servTransfer);
   };
+  // 22/12: «O que pode ganhar com esta chamada». Uma venda por acabar fica como está; depois de uma paga, começa outra.
+  const abertoEm = useRef(0);
+  useEffect(() => {
+    if (!abrirServico || abertoEm.current === abrirServico.n || !servicos.length) return;
+    abertoEm.current = abrirServico.n;
+    if (venda && venda.estado !== "paga") return;
+    if (venda) {
+      voltarAoFormulario();
+      bilhete.current = "";
+      setPrecoEditado(false);
+    }
+    setModo("rapido");
+    const t: Tipo = abrirServico.servico === "TRANSFER" ? "transfer" : abrirServico.servico === "PASSEIO" ? "passeio" : "jantar";
+    escolherTipo(t);
+    const jantarIV = servicos.find((s) => s.codigo === abrirServico.servico);
+    if (t === "jantar" && jantarIV && f.servico !== jantarIV.codigo) escolherServico(jantarIV);
+    // vinda de um jantar ou passeio, a volta precisa outra vez do aeroporto
+    if (t === "transfer" && tipo !== "transfer") setF((x) => (x.destino ? x : { ...x, destino: { texto: AEROPORTO }, destinoAero: true }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirServico, servicos]);
   const serv = servicos.find((s) => s.codigo === f.servico);
   const comMoradas = !!serv && (serv.transfer || serv.viagens > 0);
   const sentido = sentidoDe(f.origemAero, f.destinoAero);

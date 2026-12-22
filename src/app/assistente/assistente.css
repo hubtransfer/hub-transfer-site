@@ -89,6 +89,45 @@ html:has(.crm) ::selection {
   border-radius: 2px;
   animation: crm-cai 1.6s cubic-bezier(0.3, 0.6, 0.4, 1) forwards;
 }
+/* 22/12: as bolinhas da meta: brancas; o dourado cresce por cima (só transform: não pesa na página) */
+.crm-bola {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f4f4f2;
+}
+.crm-bola::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 999px;
+  background: var(--ouro);
+  transform: scale(0);
+}
+.crm-bola[data-pintada="1"]::after {
+  transform: scale(1);
+  transition: transform var(--dura) cubic-bezier(0.2, 0.7, 0.2, 1) var(--atraso);
+}
+.crm-meta-batida {
+  animation: crm-meta 4.5s ease both;
+}
+@keyframes crm-meta {
+  0% {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  10%,
+  90% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 .crm-cartao-entra {
   animation: crm-desliza 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
@@ -118,12 +157,14 @@ html:has(.crm) ::selection {
 @media (prefers-reduced-motion: reduce) {
   .crm-celebrar,
   .crm-selo-ok,
+  .crm-meta-batida,
   .crm-cartao-entra {
     animation: none;
   }
   .crm-confete {
     display: none;
   }
+  .crm-bola[data-pintada="1"]::after,
   .crm-estrada-feito {
     transition: none;
   }

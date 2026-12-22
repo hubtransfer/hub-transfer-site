@@ -2,7 +2,7 @@
 // Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/crm-ganhos.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { euros, ganhoHoje, ganhoMes, textoMotivoMeta, textoPasseios, textoPorDefinir, textoPremioHoje } from "../src/lib/crm/ganhos.ts";
+import { euros, ganhoHoje, ganhoMes, textoMotivoMeta, textoPasseios, textoPorDefinir, bolinhas, fraseCurta, fraseMeta, opcoesDaChamada } from "../src/lib/crm/ganhos.ts";
 import { SemAcessoErro, conferirLista, semAcesso } from "../src/lib/sessaoPainel.ts";
 import { SessaoRecusadaErro } from "../src/lib/motoristaSessao.ts";
 
@@ -17,14 +17,29 @@ test("os valores: null é «por definir», nunca 0 €", () => {
   assert.equal(ganhoMes(P({}, { vendas: 2 }, [{ nome: "Jantar só ida", vendas: 2 }])), "por definir");
   assert.equal(ganhoMes(P({}, { vendas: 3, ganho: 2 }, [{ nome: "Jantar só ida", vendas: 2 }])), "2\u00a0€");
 });
-test("o prémio do dia e a meta dos passeios, com os números da resposta", () => {
-  assert.equal(textoPremioHoje(M({ faltam: 3 })), "Faltam 3 trajetos para o prémio de 10\u00a0€");
-  assert.equal(textoPremioHoje(M({ faltam: 1, premio: 15 })), "Falta 1 trajeto para o prémio de 15\u00a0€");
-  assert.equal(textoPremioHoje(M({ faltam: 0, ganho: 10 })), "Prémio de hoje ganho: +10\u00a0€");
-  assert.equal(textoPremioHoje(M({ meta: null, faltam: null })), "Prémio do dia por definir");
-  assert.equal(textoPremioHoje(M({ faltam: 2, premio: null })), "Faltam 2 trajetos para o prémio (valor por definir)");
-  assert.equal(textoPasseios(M({ feitas: 1, premio: 75 })), "Passeios: 1 de 10 (+75\u00a0€)");
+test("a frase da meta, com os números da resposta", () => {
+  const f = (faltam, o) => fraseMeta(M({ faltam, feitas: 10 - faltam, ...o }));
+  assert.deepEqual([f(10), f(3), f(2), f(1), f(0, { ganho: 10 }), f(0, { feitas: 12, ganho: 10 })],
+    ["Faltam 10 trajetos para ganhar +10\u00a0€", "Faltam 3 trajetos para ganhar +10\u00a0€", "Um jantar com ida e volta e ganha +10\u00a0€", "Só mais 1 trajeto e ganha +10\u00a0€", "Meta batida! Prémio de 10\u00a0€ ganho", "Meta batida! Prémio de 10\u00a0€ ganho"]);
+  assert.equal(f(4, { premio: 15 }), "Faltam 4 trajetos para ganhar +15\u00a0€");
+  assert.equal(fraseMeta(M({ meta: null, faltam: null })), "Prémio do dia por definir");
+  assert.equal(f(2, { premio: null }), "Faltam 2 trajetos para o prémio (valor por definir)");
+  assert.deepEqual([fraseCurta(M({ faltam: 3 })), fraseCurta(M({ faltam: 1 })), fraseCurta(M({ faltam: 0, ganho: 10 }))], ["faltam 3", "falta 1", "meta batida"]);
+  assert.equal(textoPasseios(M({ feitas: 4, premio: 75 })), "Passeios: 4 de 10 (+75\u00a0€)");
   assert.equal(textoPasseios(M({ feitas: 10, premio: 75, ganho: 75 })), "Passeios: 10. Prémio do mês ganho: +75\u00a0€");
+});
+test("as bolinhas: uma por trajeto da meta, qualquer que ela seja", () => {
+  assert.deepEqual([0, 7, 8, 9, 10, 12].map((feitas) => bolinhas(M({ feitas })).pintadas), [0, 7, 8, 9, 10, 10]);
+  assert.deepEqual([M({ meta: 6, feitas: 2 }), M({ meta: null, faltam: null }), M({ meta: 500 })].map((m) => bolinhas(m).total), [6, 0, 0]);
+});
+test("o que pode ganhar com a chamada: valores só do HUB-Central, e sem volta a quem já a tem", () => {
+  const S = [{ servico: "TRANSFER", comissao: 2, conta: 1 }, { servico: "MESA_IDA_VOLTA", comissao: 4, conta: 2 }, ...[[1, null], [2, 10], [4, 35]].map(([pessoas, comissao]) => ({ servico: "PASSEIO", pessoas, comissao, conta: 0 }))];
+  const c = { tipoViagem: "CHEGADA" }, ver = (x, s) => opcoesDaChamada(x, s).map((o) => [o.servico, o.comissao, o.conta]);
+  assert.deepEqual(ver(c, S), [["TRANSFER", "2\u00a0€", "Conta 1 trajeto"], ["MESA_IDA_VOLTA", "4\u00a0€", "Conta 2 trajetos"], ["PASSEIO", "10 a 35\u00a0€", "Conta para os passeios do mês"]]);
+  assert.deepEqual(ver(c), [["TRANSFER", "", ""], ["MESA_IDA_VOLTA", "", ""], ["PASSEIO", "", ""]], "sem o campo, nenhum valor inventado");
+  assert.equal(ver(c, [{ servico: "TRANSFER", comissao: null, conta: 1 }])[0][1], "por definir");
+  for (const x of [{ ...c, voltaEm: "2026-12-30 10:00" }, { ...c, reservadas: [{ tipo: "PARTIDA", em: "2026-12-30 10:00" }] }, { tipoViagem: "PARTIDA" }]) assert.deepEqual(ver(x, S).map((o) => o[0]), ["MESA_IDA_VOLTA", "PASSEIO"]);
+  assert.equal(ver({ ...c, reservadas: [{ tipo: "TOUR", em: "2026-12-30 10:00" }] }, S).length, 3);
 });
 test("porque é que uma venda não conta, e o que está por definir", () => {
   const v = (motivoMeta, contaMeta = false) => textoMotivoMeta({ contaMeta, motivoMeta });

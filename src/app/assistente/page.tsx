@@ -31,7 +31,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import EquipaBotao from "@/components/shared/EquipaBotao";
-import Ganhos from "./Ganhos";
+import { FaixaMeta, GanhosProvider, MetaDoDia, PodeGanhar } from "./Ganhos";
 import {
   CrmErro,
   META_DIARIA,
@@ -84,6 +84,7 @@ import {
 } from "@/lib/crm/crm";
 import { VOZ_MAX_S, audioParaEnviar, juntarTexto, podeGravarVoz, relogioTxt, useGravador } from "@/lib/crm/voz";
 import { BOTAO, BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
+import type { ServicoAbrir } from "@/lib/crm/ganhos";
 import { FecharVenda, NovoCliente, lembrarServicos } from "./FecharVenda";
 import FaixaGuardar, { type AvisoGuardado } from "./FaixaGuardar";
 import { comPreparacao, ficouEmDuvida, gravarPorGuardar, guardarChamada, guardarLista, lerLista, lerPorGuardar, type PorGuardar } from "@/lib/crm/rapidez";
@@ -300,6 +301,8 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
   const [saltados, setSaltados] = useState<string[]>([]);
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [vista, setVista] = useState<"proxima" | "lista">("proxima");
+  /** 22/12: o cartão foi aberto por ela (na lista): a meta grande dá lugar à faixa pequena, no topo */
+  const [cartaoAberto, setCartaoAberto] = useState(false);
   /** 22/12: a hora da lista guardada que está no ecrã enquanto a nova não chega (null = a lista é a do servidor) */
   const [deMemoria, setDeMemoria] = useState<number | null>(null);
   /** 22/12: as chamadas a guardar por trás (ou que falharam) e as acabadas de guardar */
@@ -445,6 +448,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
     setAba("por-ligar");
     setDiaSel(novo);
     setVista(novo ? "lista" : "proxima");
+    setCartaoAberto(false);
     window.scrollTo({ top: 0 });
   };
 
@@ -573,6 +577,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
     setAncora(null);
     setRascunho(null);
     noCartao.current = null;
+    setCartaoAberto(false);
     rolarPara.current = 0;
     if (diaSel) {
       setVista("lista");
@@ -591,6 +596,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
     setNovoAberto(false);
     setAba("por-ligar");
     setVista("proxima");
+    setCartaoAberto(true);
     window.scrollTo({ top: 0 });
   };
 
@@ -624,6 +630,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
   const [orcamentoDe, setOrcamentoDe] = useState({ ref: "", n: 0 });
   const abrirLista = () => {
     setVista("lista");
+    setCartaoAberto(false);
     rolarPara.current = posLista.current[diaSel || ""] ?? 0;
   };
   const abrirCartao = (ref: string) => {
@@ -633,6 +640,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
     setRascunho(null);
     setEscolhido(ref);
     setVista("proxima");
+    setCartaoAberto(true);
     rolarPara.current = 0;
   };
 
@@ -725,6 +733,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
   const cartaoAVista = !!dados && vista === "proxima" && !emFeitas && !novoAberto;
 
   return (
+    <GanhosProvider pedir={pedirDireto}>
     <div className="flex flex-col gap-4 pt-1">
       <header className="flex items-center justify-between gap-3">
         <Logo />
@@ -743,10 +752,10 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
         {saudacao()}, {nomeAssistente}
       </p>
 
-      <BarraDia hoje={hoje} dia={diaVisto} ehHoje={ehHoje} onEscolher={escolherDia} textoVoltar={textoVoltar} onVoltar={voltar} />
+      <BarraDia hoje={hoje} dia={diaVisto} ehHoje={ehHoje} onEscolher={escolherDia} textoVoltar={textoVoltar} onVoltar={voltar} faixa={cartaoAVista || novoAberto ? <FaixaMeta /> : null} />
 
-      {/* 22/12: os ganhos — sempre à vista; não esperam pela fila nem a fazem esperar */}
-      <Ganhos pedir={pedirDireto} />
+      {/* 22/12: a meta do dia — não espera pela fila nem a faz esperar; num cliente aberto fica a faixa pequena, no topo */}
+      {!novoAberto && !(cartaoAberto && cartaoAVista) && <MetaDoDia />}
 
       {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do painel admin */}
       <EquipaBotao cracha={sessao.cracha} tema="escuro" />
@@ -925,12 +934,13 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
         onFechar={(chave) => setGuardadas((g) => g.filter((x) => x.chave !== chave))}
       />
     </div>
+    </GanhosProvider>
   );
 }
 
 // ── O dia escolhido (sempre visível no topo) ─────────────────────
 
-function BarraDia({ hoje, dia, ehHoje, onEscolher, textoVoltar, onVoltar }: { hoje: string; dia: string; ehHoje: boolean; onEscolher: (d: string | null) => void; textoVoltar: string; onVoltar: () => void }) {
+function BarraDia({ hoje, dia, ehHoje, onEscolher, textoVoltar, onVoltar, faixa }: { hoje: string; dia: string; ehHoje: boolean; onEscolher: (d: string | null) => void; textoVoltar: string; onVoltar: () => void; faixa?: React.ReactNode }) {
   const calendario = useRef<HTMLInputElement>(null);
   const atalhos = [
     { id: "dia-hoje", t: "Hoje", d: hoje },
@@ -955,9 +965,12 @@ function BarraDia({ hoje, dia, ehHoje, onEscolher, textoVoltar, onVoltar }: { ho
       className="sticky top-0 z-30 -mx-4 border-b border-[var(--linha)] bg-[var(--fundo)]/95 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-3 backdrop-blur"
     >
       {/* 22/12: o «Voltar», sempre aqui (a barra fica presa ao topo) */}
-      <button type="button" data-testid="voltar" onClick={onVoltar} className={`${BOTAO_LINHA} mb-2.5 h-10 border-[var(--ouro)]/60 pr-4 pl-2.5 text-[var(--ouro)]`}>
-        <ChevronLeft aria-hidden className="size-5" /> {textoVoltar}
-      </button>
+      <div className="mb-2.5 flex items-center justify-between gap-3">
+        <button type="button" data-testid="voltar" onClick={onVoltar} className={`${BOTAO_LINHA} h-10 shrink-0 border-[var(--ouro)]/60 pr-4 pl-2.5 text-[var(--ouro)]`}>
+          <ChevronLeft aria-hidden className="size-5" /> {textoVoltar}
+        </button>
+        {faixa}
+      </div>
       <div className="flex items-center justify-between gap-2">
         <button type="button" aria-label="Dia anterior" data-testid="dia-anterior" onClick={() => onEscolher(diaMais(dia, -1))} className={`${BOTAO_PEQUENO} w-9 px-0`}>
           <ChevronLeft aria-hidden className="size-4" />
@@ -1266,16 +1279,22 @@ function ProximaChamada({
   if (orcamento && !orcMontado) setOrcMontado(true);
   const preenchido = useMemo(() => preenchidoDoCliente(c), [c]);
   const orcamentoRef = useRef<HTMLDivElement>(null);
+  // 22/12: «O que pode ganhar com esta chamada» — o orçamento rápido já nesse serviço (um número novo de cada vez)
+  const [abrirServico, setAbrirServico] = useState<{ servico: ServicoAbrir; n: number } | null>(null);
   const jaRolou = useRef(false);
   useEffect(() => {
     if (!orcamento) return;
     return abrirCamada({ texto: "Voltar ao cliente", fechar: () => (setOrcamento(false), window.scrollTo(0, 0)) });
   }, [orcamento, abrirCamada]);
+  const irAoOrcamento = () => orcamentoRef.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   useEffect(() => {
     const rolar = orcamento && !jaRolou.current;
     jaRolou.current = orcamento;
-    if (rolar) orcamentoRef.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    if (rolar) irAoOrcamento();
   }, [orcamento]);
+  useEffect(() => {
+    if (abrirServico && jaRolou.current) irAoOrcamento(); // já estava aberto
+  }, [abrirServico]);
 
   return (
     <article data-testid="proxima" data-ref={c.ref} className="crm-cartao-entra flex flex-col gap-3" onPointerDownCapture={onTocar} onKeyDownCapture={onTocar} onInput={onTocar}>
@@ -1336,6 +1355,13 @@ function ProximaChamada({
         />
         {!telHref(c.telefone) && <p className="text-sm text-[var(--fraco)]">Sem número. Registe «Número errado».</p>}
         <BotaoOrcamento grande aberto={orcamento} onClick={() => setOrcamento((x) => !x)} />
+        <PodeGanhar
+          cliente={c}
+          onAbrir={(servico) => {
+            setAbrirServico((x) => ({ servico, n: (x?.n || 0) + 1 }));
+            setOrcamento(true);
+          }}
+        />
         <BotoesGoogle
           cliente={cg}
           pedir={pedir}
@@ -1353,6 +1379,7 @@ function ProximaChamada({
           <FecharVenda
             cliente={{ ref: c.ref, nome: c.nome, telefone: c.telefone, lingua: String(c.lingua || "") }}
             preenchido={preenchido}
+            abrirServico={abrirServico}
             pedir={pedir}
             onFechar={() => setOrcamento(false)}
           />

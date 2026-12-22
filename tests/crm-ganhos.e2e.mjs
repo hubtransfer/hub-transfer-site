@@ -73,30 +73,31 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
       await page.getByTestId("codigo").fill("ABCD-EFGH-JKLM");
       await page.getByTestId("entrar").click();
       const g = (id) => page.locator(`[data-testid="${id}"]:visible`);
-      const texto = async (id, re) => { for (let i = 0; i < 80 && !re.test(await g(id).innerText().catch(() => "")); i++) await page.waitForTimeout(100); assert.match((await g(id).innerText()).replace(/\s+/g, " "), re); };
+      const texto = async (id, re) => { for (let i = 0; i < 80 && !re.test((await g(id).innerText().catch(() => "")).replace(/\s+/g, " ")); i++) await page.waitForTimeout(100); assert.match((await g(id).innerText()).replace(/\s+/g, " "), re); };
       await g("proxima").waitFor();
       try { await f({ page, g, texto }); } finally { await page.context().close(); }
     });
     try {
       await caso("o quadro: hoje, o que falta para o prémio, o mês; ao tocar, as vendas e porque não contam", () => { B.msGanhos = 1500; }, async ({ page, g, texto }) => {
-        const altura = async () => Math.round((await g("ganhos-abrir").boundingBox()).height);
+        const altura = async () => Math.round((await g("ganhos").boundingBox()).height);
         const antes = await altura(); // a fila já está à vista e os ganhos ainda não chegaram
         await texto("ganho-premio", /A ver os ganhos/);
         await texto("ganho-hoje", /^14 €$/);
         assert.equal(await altura(), antes, "ao chegar, não empurra o resto");
-        await texto("ganho-premio", /Faltam 9 trajetos para o prémio de 10 €/);
-        await texto("ganhos", /14 € de comissões.*24 €.*Passeios: 1 de 10 \(\+75 €\).*Por definir: Jantar só ida \(1\)/);
+        await texto("ganho-premio", /Faltam 9 trajetos para ganhar \+10 €/);
+        await texto("ganhos", /14 €.*Este mês: 24 €.*Passeios: 1 de 10 \(\+75 €\).*Ver as vendas de hoje \(6\)/);
         assert.deepEqual(B.acoes.find((x) => x.action === "crmGanhos"), { action: "crmGanhos", cracha: "cracha-falso" });
         await foto(page, "1-ganhos");
         await g("ganhos-abrir").click();
-        await texto("ganhos-lista", /Transfer Conta 1 2 €.*Jantar ida e volta Conta 2 4 €.*Marcação de mesa Não conta para o prémio do dia 0 €.*Com desconto: não conta para o prémio.*Não conta para o prémio do dia 10 €.*Jantar só ida Comissão por definir por definir.*Conta quando o cliente paga. O dia é o da venda. A ida e volta conta 2/);
+        await texto("ganhos-lista", /Transfer Conta 1 2 €.*Jantar ida e volta Conta 2 4 €.*Marcação de mesa Não conta para o prémio do dia 0 €.*Com desconto: não conta para o prémio.*Não conta para o prémio do dia 10 €.*Jantar só ida Comissão por definir por definir.*Por definir: Jantar só ida \(1\).*Conta quando o cliente paga. O dia é o da venda. A ida e volta conta 2/);
         await foto(page, "2-ganhos-aberto");
         await g("voltar").click();
         await g("lista").waitFor();
         assert.equal(await g("ganhos").count(), 1, "sempre à vista");
       });
       await caso("prémio ganho", () => { B.ganhos = { ...certo(), ...pessoa("Rita", { ganho: 30, comissoes: 20, premio: 10, meta: meta({ feitas: 10, faltam: 0, ganho: 10 }) }) }; }, async ({ page, texto }) => {
-        await texto("ganho-premio", /Prémio de hoje ganho: \+10 €/);
+        await texto("ganho-premio", /Meta batida! Prémio de 10 € ganho/);
+        await page.locator('[data-testid="ganhos-abrir"]:visible').click();
         await texto("ganhos", /20 € de comissões \+ 10 € de prémio/);
         await foto(page, "3-ganhos-premio");
       });
