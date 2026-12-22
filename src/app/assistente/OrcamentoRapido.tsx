@@ -547,8 +547,13 @@ export function OrcamentoRapido({
         </p>
       )}
       <button type="button" data-testid="rapido-gerar" disabled={!pode} onClick={confirmar} className={`${BOTAO_OURO} h-14 w-full text-lg font-extrabold`}>
-        {ocupado ? "A confirmar…" : bloqueio || (vaiAoGrupo ? "Pedir aprovação ao HUB Preços" : vaiSemNota ? "Gerar o link (sem a nota) ›" : "Gerar o link ›")}
+        {ocupado ? "A registar a venda…" : bloqueio || (vaiAoGrupo ? "Pedir aprovação ao HUB Preços" : vaiSemNota ? "Gerar o link (sem a nota) ›" : "Gerar o link ›")}
       </button>
+      {ocupado && (
+        <p data-testid="rapido-espera" role="status" className="text-center text-sm text-[var(--fraco)]">
+          Já recebemos o pedido. O link aparece aqui quando estiver criado (uns 10 segundos).
+        </p>
+      )}
       {f.data && (
         <p className="sr-only" data-testid="rapido-dia-texto">
           {diaTexto(f.data, hoje)}

@@ -229,6 +229,18 @@ export interface LinkCriado {
   expiraMs: number;
 }
 
+/** O cliente da Stripe (nome e telefone já escritos na página); "" se falhar. Nunca lança. */
+async function criarCliente(b: Bilhete, o: { chave: string; busca: Busca }): Promise<string> {
+  try {
+    const fc = new URLSearchParams({ name: b.nc || b.n || "", phone: "+" + b.t, "metadata[venda]": b.v });
+    const rc = await o.busca(`${API}/customers`, { method: "POST", headers: cab(o.chave, { "Idempotency-Key": `crm-cus-${b.v}-${b.k}` }), body: fc.toString(), cache: "no-store", signal: AbortSignal.timeout(8000) });
+    const jc = await json(rc);
+    return rc.ok && typeof jc.id === "string" ? jc.id : "";
+  } catch {
+    return "";
+  }
+}
+
 /** Cria (ou reaproveita) a sessão da Stripe desta venda e versão. Lança se a Stripe recusar. */
 export async function criarLink(b: Bilhete, o: { chave: string; segredo: string; busca: Busca; agoraMs: number; memoria?: Memoria; nota?: string }): Promise<LinkCriado & { nova: boolean }> {
   const curto = codigoCurto(o.segredo, b.v, b.k);
@@ -237,6 +249,9 @@ export async function criarLink(b: Bilhete, o: { chave: string; segredo: string;
   // 1. já existe? (o mesmo link pedido duas vezes, ou outra instância)
   const mem = o.memoria?.get(chaveMem, o.agoraMs);
   if (mem && mem.status === "open") return daSessao(mem, false);
+  // 22/12: o cliente da Stripe pede-se ao mesmo tempo que a procura (tem Idempotency-Key: repetido, é o mesmo cliente); a sessão só se
+  // cria depois de saber que ainda não há nenhuma
+  const pedidoCliente = criarCliente(b, o);
   const ja = (await sessoesRecentes(o.chave, o.busca, o.agoraMs)).find((s) => s.metadata?.venda === b.v && s.metadata?.k === String(b.k));
   if (ja && ja.status === "open") {
     o.memoria?.set(chaveMem, ja, o.agoraMs);
@@ -245,15 +260,7 @@ export async function criarLink(b: Bilhete, o: { chave: string; segredo: string;
   }
   if (ja && ja.status === "complete") throw Object.assign(new Error("ja_paga"), { motivo: "ja_paga" });
   // 2. o cliente da Stripe (nome e telefone já escritos na página); se falhar, segue sem ele
-  let cliente = "";
-  try {
-    const fc = new URLSearchParams({ name: b.nc || b.n || "", phone: "+" + b.t, "metadata[venda]": b.v });
-    const rc = await o.busca(`${API}/customers`, { method: "POST", headers: cab(o.chave, { "Idempotency-Key": `crm-cus-${b.v}-${b.k}` }), body: fc.toString(), cache: "no-store", signal: AbortSignal.timeout(8000) });
-    const jc = await json(rc);
-    if (rc.ok && typeof jc.id === "string") cliente = jc.id;
-  } catch {
-    cliente = "";
-  }
+  const cliente = await pedidoCliente;
   // 3. a sessão (com o cliente; se a Stripe o recusar, sem ele)
   const pedir = async (cli: string) => {
     const r = await o.busca(`${API}/checkout/sessions`, {

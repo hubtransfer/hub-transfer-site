@@ -32,6 +32,7 @@ import { statusMotoristaToPasso, type LiveTsPassos } from "@/lib/live";
 import EsperaControl from "@/components/admin/EsperaControl";
 import ReferenciaCopiar from "@/components/admin/ReferenciaCopiar";
 import SeloSemVoo from "@/components/shared/SeloSemVoo";
+import SeloCadeirinha from "@/components/shared/SeloCadeirinha";
 import SeloSite from "@/components/shared/SeloSite";
 import VooLink, { urlVoo } from "@/components/admin/VooLink";
 import { crachaParam, comCracha } from "@/lib/cracha";
@@ -679,6 +680,9 @@ export default function DriverTripCard({
             <SeloSemVoo semVoo gestor={mode === "admin"} className="text-[11px] py-1" />
           </div>
         )}
+
+        {/* 22/12: cadeirinha — bem visível com o cartão fechado, gestor e motorista (sem o campo do backend não aparece nada) */}
+        <SeloCadeirinha cadeirinha={viagem.cadeirinha} />
 
         {/* Talixo (motorista e gestor): «INICIE NA APP TALIXO» a meio do cartão fechado, largura toda.
             Com o cartão aberto, o aviso passa para o lugar da barra de passos. */}

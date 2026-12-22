@@ -496,11 +496,17 @@ for (const ecra of ECRAS) {
         assert.ok(!/proponha levar e buscar/.test(g4), "com a volta reservada, o guião não sugere o transporte");
 
         // o histórico só se pede quando se abre
-        const antes = recebidos.filter((r) => r.action === "crmCliente").length;
         await page.getByTestId("historico").locator("summary").click();
         await page.getByTestId("eventos").waitFor();
         assert.match(await page.getByTestId("eventos").innerText(), /Recebeu uma oferta · MESA/);
-        assert.equal(recebidos.filter((r) => r.action === "crmCliente").length, antes + 1);
+        // 22/12: o histórico foi pedido antes de se abrir; abrir não faz outro pedido
+        const doCartao = await page.getByTestId("proxima").getAttribute("data-ref");
+        const pedidosDele = () => recebidos.filter((r) => r.action === "crmCliente" && r.ref === doCartao).length;
+        const n0 = pedidosDele();
+        assert.ok(n0 >= 1);
+        await page.getByTestId("historico").locator("summary").click();
+        await page.getByTestId("historico").locator("summary").click();
+        assert.equal(pedidosDele(), n0);
       });
 
       await t.test("venda: Comprou + produto + carrinho → celebração e passa sozinho ao seguinte", async () => {
@@ -890,7 +896,7 @@ for (const ecra of ECRAS) {
         await page.getByTestId("fechar-venda-abrir").click();
         await v().getByTestId("venda-modo-completo").click();
         await v().getByTestId("servico-TRANSFER").click();
-        assert.equal(ultimo("crmVendaServicos").ref, "C-0101");
+        assert.ok(recebidos.some((r) => r.action === "crmVendaServicos" && r.ref === "C-0101")); // 22/12: também se prepara o do seguinte
         await v().getByTestId("pastilha-aeroporto-origem").click();
         await v().getByTestId("lugar-destino").fill("Hotel Avenida Palace, Lisboa");
         assert.match(await v().getByTestId("venda-sentido").innerText(), /hegada/);
@@ -1285,7 +1291,7 @@ for (const ecra of ECRAS) {
         await page.getByTestId("proxima").getByTestId("fazer-orcamento").click();
         await o().getByTestId("rapido").waitFor();
         assert.equal(await o().getByTestId("lugar-destino").inputValue(), "");
-        assert.equal(ultimo("crmVendaServicos").ref, "C-0102");
+        assert.ok(recebidos.some((r) => r.action === "crmVendaServicos" && r.ref === "C-0102"));
       });
     } finally {
       await browser.close();
