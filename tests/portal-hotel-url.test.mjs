@@ -19,6 +19,25 @@ test("hotel com a Central guardada como URL também fica sem nada", () => {
   assert.equal(urlDoPortal("hotel", " " + CENTRAL.toUpperCase(), CENTRAL), "");
 });
 
+test("só a conta TEST, com crachá, usa a Central guardada", () => {
+  const TEST = { code: "TEST", cracha: "falso" };
+  assert.equal(urlDoPortal("hotel", CENTRAL, CENTRAL, TEST), CENTRAL);
+  assert.equal(urlDoPortal("hotel", CENTRAL, CENTRAL, { ...TEST, code: " test " }), CENTRAL);
+  // uma variante da URL sai certa: o crachá só segue para a URL exata
+  assert.equal(urlDoPortal("hotel", CENTRAL + "/", CENTRAL, TEST), CENTRAL);
+  // sem crachá (a Central mandava tudo) ou sem URL guardada: nada
+  assert.equal(urlDoPortal("hotel", CENTRAL, CENTRAL, { code: "TEST" }), "");
+  assert.equal(urlDoPortal("hotel", null, CENTRAL, TEST), "");
+  assert.equal(urlDoPortal("hotel", HOTEL, CENTRAL, TEST), HOTEL);
+});
+
+test("os hotéis verdadeiros continuam sem a Central", () => {
+  for (const code of ["LIOZ", "ELH", "EMH", "GDA", "TESTE", "TEST2", "HTEST", "", undefined]) {
+    assert.equal(urlDoPortal("hotel", CENTRAL, CENTRAL, { code, cracha: "falso" }), "", String(code));
+  }
+  assert.equal(urlDoPortal("hotel", CENTRAL, CENTRAL, null), "");
+});
+
 test("hotel com URL própria usa a dele", () => {
   assert.equal(urlDoPortal("hotel", HOTEL, CENTRAL), HOTEL);
 });

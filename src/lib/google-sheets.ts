@@ -25,7 +25,7 @@ function getWebAppUrl(): string {
   if (session?.role !== "hotel") {
     try { localStorage.removeItem("webappUrl"); } catch { /* */ }
   }
-  return urlDoPortal(session?.role, localStorage.getItem("webappUrl"), WEBAPP_URL);
+  return urlDoPortal(session?.role, localStorage.getItem("webappUrl"), WEBAPP_URL, session);
 }
 
 export function saveWebappUrl(url: string): void {
