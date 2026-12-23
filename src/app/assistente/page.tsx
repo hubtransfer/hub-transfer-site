@@ -14,6 +14,7 @@ import {
   CalendarClock,
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FileText,
@@ -296,6 +297,8 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
   const [dia, setDia] = useState<Dia>({ chamadas: 0, atendidas: 0, vendas: 0, refs: [] });
   const [semana, setSemana] = useState(0);
   // 16/12: avaliações no Google contadas neste aparelho desde a última leitura da fila (somam-se às do backend até à próxima)
+  // 23/12: no telemóvel, o resto da meta, da equipa e dos números do dia abre com um toque (os clientes veem-se logo ao abrir)
+  const [resumoAberto, setResumoAberto] = useState(false);
   const [deltaGoogle, setDeltaGoogle] = useState({ pedidas: 0, feitas: 0 });
   /** 22/12: a avaliação pedida ou feita num cartão aparece logo na linha da lista, sem esperar pela próxima leitura */
   const [googleAqui, setGoogleAqui] = useState<Record<string, EstadoGoogle>>({});
@@ -766,14 +769,21 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
       <BarraDia hoje={hoje} dia={diaVisto} ehHoje={ehHoje} onEscolher={escolherDia} textoVoltar={textoVoltar} onVoltar={voltar} faixa={cartaoAVista || novoAberto ? <FaixaMeta /> : null} />
 
       {/* 22/12: a meta do dia — não espera pela fila nem a faz esperar; num cliente aberto fica a faixa pequena, no topo */}
+      {/* 23/12: no telemóvel é um só quadro baixo; no computador (sm:contents) os três cartões ficam como estavam */}
+      <div data-testid="resumo" className={cartaoAVista ? "hidden" : "flex flex-col gap-1.5 rounded-xl border border-[var(--linha)] bg-[var(--cartao)] pb-1.5 max-sm:has-[[data-batida]]:border-[var(--ouro)]/60 sm:contents"}>
       <Activity mode={novoAberto || cartaoAVista ? "hidden" : "visible"}>
-        <MetaDoDia />
+        <MetaDoDia mais={resumoAberto} />
       </Activity>
 
       {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do painel admin */}
-      <div className={cartaoAVista ? "hidden" : `grid gap-3 ${ehHoje ? "sm:grid-cols-2" : ""}`}>
-        <EquipaBotao cracha={sessao.cracha} tema="escuro" compacto />
-        {ehHoje && !cartaoAVista && <Progresso feitas={feitas} meta={meta} {...contadores} pronto={!!dados} />}
+      <div className={cartaoAVista ? "hidden" : `flex gap-3 max-sm:gap-x-2 max-sm:px-2 max-sm:first:pt-2 sm:grid ${novoAberto ? "max-sm:pt-2" : ""} ${resumoAberto ? "max-sm:flex-col" : "max-sm:flex-wrap max-sm:items-center"} ${ehHoje ? "sm:grid-cols-2" : ""}`}>
+        <EquipaBotao cracha={sessao.cracha} tema="escuro" compacto curto={!resumoAberto} />
+        {ehHoje && !cartaoAVista && <Progresso feitas={feitas} meta={meta} {...contadores} pronto={!!dados} mais={resumoAberto} />}
+        <button type="button" data-testid="resumo-mais" aria-expanded={resumoAberto} onClick={() => setResumoAberto((a) => !a)} className={`${BOTAO_PEQUENO} h-10 shrink-0 text-[13px] max-sm:gap-0.5 max-sm:px-2 sm:hidden ${resumoAberto ? "" : "ml-auto"}`}>
+          <span className={resumoAberto ? "" : "max-[359px]:sr-only"}>{resumoAberto ? "Menos" : "Mais"}</span>
+          <ChevronDown aria-hidden className={`size-4 ${resumoAberto ? "rotate-180" : ""}`} />
+        </button>
+      </div>
       </div>
 
       {/* 07/12: «+ Novo cliente» — nome, telefone com indicativo, língua, e logo a venda */}
@@ -1052,6 +1062,7 @@ function Progresso({
   googlePedidas,
   googleFeitas,
   pronto,
+  mais,
 }: {
   feitas: number;
   meta: number;
@@ -1061,17 +1072,19 @@ function Progresso({
   googlePedidas: number;
   googleFeitas: number;
   pronto: boolean;
+  /** no telemóvel: mostrar também o incentivo e os contadores */
+  mais: boolean;
 }) {
   const cumprida = pronto && feitas >= meta;
   const pct = pronto ? Math.min(100, Math.round((feitas / Math.max(1, meta)) * 100)) : 0;
   return (
-    <section data-testid="progresso" aria-label="O meu dia" className={`${CARTAO} px-3 py-2.5 ${cumprida ? "border-[var(--ouro)]/50" : ""}`}>
+    <section data-testid="progresso" aria-label="O meu dia" className={`${CARTAO} px-3 py-2.5 max-sm:border-0 max-sm:bg-transparent max-sm:p-0 ${mais ? "" : "max-sm:min-w-16 max-sm:flex-1 max-sm:basis-0"} ${cumprida ? "border-[var(--ouro)]/50" : ""}`}>
       <div className="flex items-baseline justify-between gap-3">
-        <p data-testid="contagem" className="shrink-0 text-base leading-tight font-bold whitespace-nowrap">
+        <p data-testid="contagem" className={`shrink-0 text-base leading-tight font-bold whitespace-nowrap ${mais ? "" : "max-sm:shrink max-sm:text-sm max-sm:whitespace-normal"}`}>
           {pronto ? feitas : "–"}
-          <span className="text-sm font-medium text-[var(--fraco)]"> de {pronto ? meta : "–"} chamadas</span>
+          <span className={`text-sm font-medium text-[var(--fraco)] ${mais ? "" : "max-sm:text-xs"}`}> de {pronto ? meta : "–"} chamadas</span>
         </p>
-        <p data-testid="incentivo" className={`text-right text-xs leading-tight text-balance ${cumprida ? "font-semibold text-[var(--ouro)]" : "text-[var(--fraco)]"}`}>
+        <p data-testid="incentivo" className={`text-right text-xs leading-tight text-balance ${mais ? "" : "max-sm:hidden"} ${cumprida ? "font-semibold text-[var(--ouro)]" : "text-[var(--fraco)]"}`}>
           {pronto ? incentivo(feitas, meta) : "A preparar o dia…"}
         </p>
       </div>
@@ -1086,7 +1099,7 @@ function Progresso({
         <div className="crm-estrada-feito" style={{ width: `${pct}%` }} />
       </div>
       {/* 16/12: com as avaliações no Google pedidas no cartão e as feitas */}
-      <dl className="mt-1.5 flex flex-wrap gap-x-3">
+      <dl className={`mt-1.5 flex flex-wrap gap-x-3 ${mais ? "" : "max-sm:hidden"}`}>
         <Contador id="cont-atendidas" n={atendidas} t="atendidas" />
         <Contador id="cont-vendas-hoje" n={vendasHoje} t="vendas hoje" />
         <Contador id="cont-vendas-semana" n={vendasSemana} t="na semana" />
@@ -1957,6 +1970,7 @@ const FORA: Record<string, string> = {
   NAO_QUER: "não querem (60 dias)",
   nao_quer: "não querem (60 dias)",
   LIGAR_DEPOIS: "ligar noutro dia",
+  ja_ligado: "já ligados depois da viagem",
   ligar_depois: "ligar noutro dia",
   NUMERO_ERRADO: "número errado",
   numero_errado: "número errado",

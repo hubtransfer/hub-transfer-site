@@ -203,10 +203,10 @@ function Bolinhas({ p, pintadas, desde, pequenas = false }: { p: GanhosPessoa; p
     >
       {Array.from({ length: total }, (_, i) => {
         const ultima = i === total - 1;
-        const tamanho = pequenas ? (ultima ? "size-3 shrink-0" : "aspect-square min-w-0 max-w-2 flex-1") : ultima ? "size-11 shrink-0" : total > 12 ? "size-4" : "aspect-square min-w-0 max-w-[22px] flex-1";
+        const tamanho = pequenas ? (ultima ? "size-3 shrink-0" : "aspect-square min-w-0 max-w-2 flex-1") : ultima ? "size-11 shrink-0 max-sm:size-10" : total > 12 ? "size-4" : "aspect-square min-w-0 max-w-[22px] flex-1";
         return (
           <span key={i} data-pintada={i < pintadas ? "1" : "0"} style={{ "--atraso": `${Math.max(0, i - desde) * BOLA_PASSO_MS}ms`, "--dura": `${BOLA_MS}ms` } as CSSProperties} className={`crm-bola ${tamanho}`}>
-            {ultima && !pequenas && premio !== null && <b className={`relative z-10 font-extrabold whitespace-nowrap text-[#0a0a0a] ${euros(premio).length > 4 ? "text-[10px]" : "text-[13px]"}`}>+{euros(premio)}</b>}
+            {ultima && !pequenas && premio !== null && <b className={`relative z-10 font-extrabold whitespace-nowrap text-[#0a0a0a] ${euros(premio).length > 4 ? "text-[10px]" : "text-[13px] max-sm:text-xs"}`}>+{euros(premio)}</b>}
           </span>
         );
       })}
@@ -214,42 +214,45 @@ function Bolinhas({ p, pintadas, desde, pequenas = false }: { p: GanhosPessoa; p
   );
 }
 
+/** 23/12: no telemóvel a meta, a equipa e os números do dia são um só quadro (a moldura é a de fora, na página). */
+const NO_QUADRO = "max-sm:border-0 max-sm:bg-transparent";
+
 /** O ecrã inicial. A altura é a mesma antes e depois de os valores chegarem. */
-export function MetaDoDia() {
+export function MetaDoDia({ mais }: { /** no telemóvel: mostrar também o mês, os passeios e as vendas (no computador estão sempre) */ mais: boolean }) {
   const { r, p, falhou, escondido, pintadas, desde } = useContext(Ctx)!;
   const [aberto, setAberto] = useState(false);
 
   if (escondido) return null;
   if (r && !r.configurado)
     return (
-      <section data-testid="ganhos" aria-label="Os meus ganhos" className={`${CARTAO} flex flex-col gap-1 p-4`}>
+      <section data-testid="ganhos" aria-label="Os meus ganhos" className={`${CARTAO} ${NO_QUADRO} flex flex-col gap-1 p-4 max-sm:pb-0`}>
         <p data-testid="ganhos-por-configurar" className="font-semibold">
           Comissões por configurar
         </p>
         <p className="text-sm text-[var(--fraco)]">Quando os valores estiverem definidos, os ganhos aparecem aqui.</p>
       </section>
     );
-  if (r?.admin) return <Equipa pessoas={r.pessoas || []} />;
+  if (r?.admin) return <Equipa pessoas={r.pessoas || []} mais={mais} />;
   const m = p?.hoje.meta;
   const batida = !!m && m.ganho > 0;
   return (
-    <section data-testid="ganhos" aria-label="A minha meta de hoje" className={`${CARTAO} ${batida ? "border-[var(--ouro)]/60" : ""}`}>
+    <section data-testid="ganhos" aria-label="A minha meta de hoje" data-batida={batida || undefined} className={`${CARTAO} ${NO_QUADRO} ${batida ? "border-[var(--ouro)]/60" : ""}`}>
       {/* baixa: no telemóvel o valor por cima das bolinhas; no computador ao lado */}
-      <div className="flex flex-col items-center gap-2 px-4 pt-3 text-center sm:flex-row sm:justify-center sm:gap-8">
-        <div className="shrink-0">
+      <div className="flex flex-col items-center gap-2 px-4 pt-3 text-center max-sm:gap-0.5 max-sm:pt-1.5 sm:flex-row sm:justify-center sm:gap-8">
+        <div className="shrink-0 max-sm:flex max-sm:items-center max-sm:gap-2.5">
           <p className={ROTULO}>Ganho de hoje</p>
-          <p data-testid="ganho-hoje" className="mt-0.5 text-[40px] leading-none font-extrabold tracking-tight text-[var(--ouro)] tabular-nums">
+          <p data-testid="ganho-hoje" className="mt-0.5 text-[40px] leading-none max-sm:mt-0 max-sm:text-[28px] font-extrabold tracking-tight text-[var(--ouro)] tabular-nums">
             {p ? <ValorQueSobe valor={p.hoje.ganho} texto={ganhoHoje(p)} /> : "–"}
           </p>
         </div>
         <div className="flex w-full flex-col items-center gap-1 sm:w-80">
-          <div className="flex min-h-11 w-full items-center">{p && <Bolinhas p={p} pintadas={pintadas} desde={desde} />}</div>
-          <p data-testid="ganho-premio" aria-live="polite" className={`min-h-6 text-[15px] leading-6 font-semibold text-balance ${batida ? "text-[var(--ouro)]" : ""}`}>
+          <div className="flex min-h-11 w-full max-sm:min-h-10 items-center">{p && <Bolinhas p={p} pintadas={pintadas} desde={desde} />}</div>
+          <p data-testid="ganho-premio" aria-live="polite" className={`min-h-6 text-[15px] leading-6 font-semibold text-balance max-sm:min-h-5 max-sm:leading-5 ${batida ? "text-[var(--ouro)]" : ""}`}>
             {m ? fraseMeta(m) : falhou ? "Os ganhos aparecem daqui a pouco." : "A ver os ganhos…"}
           </p>
         </div>
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 px-4 pb-1 text-[13px] text-[var(--fraco)]">
+      <div className={`mt-1.5 flex flex-wrap items-center justify-between gap-x-3 px-4 pb-1 text-[13px] text-[var(--fraco)] ${mais ? "" : "max-sm:hidden"}`}>
         <p>
           Este mês: <span data-testid="ganho-mes" className="font-semibold text-[var(--texto)]">{p ? ganhoMes(p) : "–"}</span>
         </p>
@@ -260,7 +263,7 @@ export function MetaDoDia() {
         </button>
       </div>
       {p && aberto && (
-        <div data-testid="ganhos-lista" className="flex flex-col gap-3 border-t border-[var(--linha)] p-4">
+        <div data-testid="ganhos-lista" className={`flex flex-col gap-3 border-t border-[var(--linha)] p-4 ${mais ? "" : "max-sm:hidden"}`}>
           {p.hoje.premio > 0 && (
             <p className="text-sm">
               {euros(p.hoje.comissoes)} de comissões + {euros(p.hoje.premio)} de prémio
@@ -334,14 +337,15 @@ export function PodeGanhar({ cliente, onAbrir }: { cliente: Cartao; onAbrir: (s:
 }
 
 /** O Junior (ADMIN) vê todas as assistentes. */
-function Equipa({ pessoas }: { pessoas: GanhosPessoa[] }) {
+function Equipa({ pessoas, mais }: { pessoas: GanhosPessoa[]; mais: boolean }) {
   return (
-    <section data-testid="ganhos" aria-label="Os ganhos das assistentes" className={`${CARTAO} flex flex-col gap-3 p-4`}>
-      <h2 className="font-semibold">Ganhos das assistentes</h2>
+    <section data-testid="ganhos" aria-label="Os ganhos das assistentes" className={`${CARTAO} ${NO_QUADRO} flex flex-col gap-3 p-4 max-sm:gap-1 max-sm:px-3 max-sm:pt-3 max-sm:pb-0`}>
+      <h2 className="font-semibold max-sm:text-center">Ganhos das assistentes</h2>
+      {!mais && pessoas.length > 0 && <p data-testid="ganhos-equipa-curto" className="line-clamp-2 text-center text-sm text-[var(--fraco)] sm:hidden">Hoje: {pessoas.map((p) => `${p.nome} ${ganhoHoje(p)}`).join(" · ")}</p>}
       {pessoas.length === 0 ? (
         <p className="text-sm text-[var(--fraco)]">Ainda não há assistentes com vendas nem acesso ativo.</p>
       ) : (
-        <table data-testid="ganhos-equipa" className="w-full text-left text-sm">
+        <table data-testid="ganhos-equipa" className={`w-full text-left text-sm ${mais ? "" : "max-sm:hidden"}`}>
           <thead className="text-[var(--fraco)]">
             <tr>
               <th className="pb-2 font-medium">Nome</th>
@@ -365,7 +369,7 @@ function Equipa({ pessoas }: { pessoas: GanhosPessoa[] }) {
           </tbody>
         </table>
       )}
-      <p className="text-sm text-[var(--fraco)]">«Faltam»: trajetos para o prémio do dia. Conta quando o cliente paga.</p>
+      <p className={`text-sm text-[var(--fraco)] ${mais ? "" : "max-sm:hidden"}`}>«Faltam»: trajetos para o prémio do dia. Conta quando o cliente paga.</p>
     </section>
   );
 }

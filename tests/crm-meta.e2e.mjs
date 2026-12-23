@@ -9,6 +9,7 @@ import { chromium, webkit, devices } from "playwright";
 
 const D = Number(process.env.PORTA_MAIS) || 0, PORTA = 3139 + D, PB = 3239 + D, BASE = `http://127.0.0.1:${PORTA}`, CAPTURAS = process.env.CRM_CAPTURAS || "";
 const HOJE = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date());
+const maisInfo = async (page) => { const b = page.locator('[data-testid="resumo-mais"][aria-expanded="false"]:visible'); if (await b.count()) await b.click(); }; // no telemóvel o resto abre com um toque
 const daqui = (n) => new Date(Date.parse(`${HOJE}T12:00:00Z`) + n * 86400e3).toISOString().slice(0, 10);
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const cli = (ref, nome, o = {}) => ({ ref, nome, lingua: "EN", telefone: "447700900123", viagens: 1, ultimaViagem: `${daqui(-1)} 09:00`, canal: "DIRECTO", tipoViagem: "CHEGADA", viagemEm: `${daqui(-1)} 09:00`, etiqueta: "QUENTE", nota: 5, notaEm: "", motivo: "", produtos: [], ultimasOfertas: [], ultimaChamada: "", resultadoChamada: "", ligarEm: "", aSeguir: { ofertas: [], presente: { pct: 10 } }, chegada: { em: `${daqui(-1)} 09:00`, destino: "Hotel Exemplo, Lisboa", pessoas: 2 }, ...o });
@@ -96,6 +97,8 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
           }
           await texto("ganho-hoje", valor);
           await texto("ganho-premio", frase);
+          await foto(`meta-${n}-fechada`);
+          await maisInfo(page);
           await texto("ganhos", /Passeios: 4 de 10 \(\+75 €\)/);
           assert.equal(await g("bolinhas").locator(".crm-bola").count(), 10);
           await cheias(Math.min(n, 10));

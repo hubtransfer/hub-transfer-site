@@ -95,12 +95,55 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
           assert.ok(a.height >= (pc ? 34 : 40) && o.height >= (pc ? 34 : 40) && a.width >= (pc ? 60 : 120), `${r}: fáceis de tocar`);
         }
         const x = (await linha("C-104").innerText()).replace(/\s+/g, " ");
+        assert.doesNotMatch(await g("lista").innerText(), /[A-Z]{2,}_[A-Z]/, "nenhum código em bruto");
+        assert.match(x, /Avaliar chamada/);
         assert.match(x, /Rosa .*(Morno|Quente|Avaliar|AVALIAR).*Partiu .*Sem avaliação.*Cliente novo.*Já tem a volta: .*Avaliação pedida/i);
         assert.match(await linha("C-103").innerText(), /Motivo: «o motorista chegou/);
         await linha("C-103").evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 200));
         await foto("2-lista");
       });
-      await caso("num telemóvel estreito também cabe", async ({ foto }) => { await foto("7-estreito"); }, pc ? {} : { viewport: { width: 320, height: 568 } });
+      if (!pc) await caso("23/12: ao abrir veem-se dois clientes inteiros sem deslizar; a meta em cima, ao centro; o resto abre com um toque", async ({ page, g, linha, foto }) => {
+        await g("equipa-fila").waitFor({ state: "detached" }).catch(() => {});
+        await page.getByRole("button", { name: /Equipa · Ligada/ }).waitFor();
+        const vp = page.viewportSize(), l1 = await linha("C-101").boundingBox(), l2 = await linha("C-102").boundingBox();
+        assert.equal(await page.evaluate(() => scrollY), 0);
+        assert.ok(l2.y + l2.height <= vp.height - 12, `o 2.º cliente acaba em ${l2.y + l2.height} de ${vp.height}`);
+        const v = await g("ganho-hoje").boundingBox(), b = await g("bolinhas").boundingBox(), q = await g("resumo").boundingBox(), eq = await page.getByRole("button", { name: /Equipa ·/ }).boundingBox();
+        assert.ok(Math.abs(b.x + b.width / 2 - vp.width / 2) < 3 && v.y < b.y && b.y < eq.y && q.y + q.height < l1.y, "a meta em cima e ao centro");
+        for (const id of ["contagem", "ganho-premio", "resumo-mais"]) assert.equal(await g(id).count(), 1, id);
+        const resto = ["ganho-mes", "ganho-passeios", "ganhos-abrir", "equipa-fila", "incentivo", "cont-atendidas", "cont-vendas-hoje", "cont-vendas-semana", "cont-google-pedidas", "cont-google-feitas"];
+        for (const id of resto) assert.equal(await g(id).count(), 0, `${id} recolhido`);
+        await g("resumo-mais").click();
+        for (const id of resto) assert.equal(await g(id).count(), 1, `${id} abre com um toque`);
+        await foto("8-mais-aberto");
+        await g("resumo-mais").click();
+        assert.equal(Math.round((await linha("C-101").boundingBox()).y), Math.round(l1.y), "fecha e fica como estava");
+        await page.getByRole("button", { name: /Equipa · Ligada/ }).click(); // desligar continua a perguntar a hora
+        const sel = await page.locator("#equipa-volta").boundingBox();
+        assert.ok(sel.x >= 0 && sel.x + sel.width <= vp.width);
+        await foto("9-equipa-desligar");
+      });
+      if (pc) await caso("23/12: no computador está tudo à vista, sem «Mais»", async ({ g }) => {
+        assert.equal(await g("resumo-mais").count(), 0);
+        for (const id of ["ganho-mes", "ganho-passeios", "ganhos-abrir", "equipa-fila", "incentivo", "cont-google-feitas"]) assert.equal(await g(id).count(), 1, id);
+      });
+      await caso("num telemóvel estreito também cabe", async ({ page, g, linha, foto }) => {
+        await foto("7-estreito");
+        if (pc) return;
+        for (const largura of [320, 360, 390]) for (const [equipa, espera_] of [["ligada", 0], ["desligada", 12]]) {
+          await page.setViewportSize({ width: largura, height: 664 });
+          await page.route("**/api/reserva/equipa**", (r) => r.fulfill({ json: { ok: true, equipa, espera: espera_, prioridade: 3, mudouPor: "Exemplo", mudouEm: `${HOJE} 09:00` } }));
+          await page.reload();
+          await g("lista").waitFor();
+          const bt = page.getByRole("button", { name: new RegExp(`Equipa · ${equipa}`, "i") });
+          await bt.waitFor();
+          assert.equal(await g("equipa-espera").count(), espera_ ? 1 : 0);
+          const cx = [await bt.boundingBox(), await g("resumo-mais").boundingBox(), await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('[data-testid="contagem"]')); const b = r.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })];
+          for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) { const [a, b] = [cx[i], cx[j]]; assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, `${largura} ${equipa}: ${JSON.stringify([a, b])}`); }
+          if (largura === 390) { const c2 = await linha("C-102").boundingBox(); assert.ok(c2.y + c2.height <= 660, `${equipa}: o 2.º cliente acaba em ${c2.y + c2.height}`); }
+          if (largura === 390 && espera_) await foto("6-equipa-desligada");
+        }
+      }, pc ? {} : { viewport: { width: 320, height: 568 } });
 
       await caso("tocar na linha abre o cartão; voltar e guardar regressam ao mesmo sítio; o escrito noutro cartão fica", async ({ page, g, linha, foto, cartao, marcado, rola, topo }) => {
         await rola("C-109");

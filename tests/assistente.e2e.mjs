@@ -335,7 +335,14 @@ async function celebrar(page, texto, foto) {
   await cel.waitFor({ state: "detached", timeout: 8000 });
 }
 
+/** 23/12: no telemóvel os números do dia abrem com um toque em «Mais» */
+async function verMais(page) {
+  const b = page.locator('[data-testid="resumo-mais"][aria-expanded="false"]:visible');
+  if (await b.count()) await b.click();
+}
+
 async function contadores(page) {
+  await verMais(page);
   return {
     contagem: limpo(await page.getByTestId("contagem").innerText()),
     incentivo: limpo(await page.getByTestId("incentivo").innerText()),
@@ -427,7 +434,7 @@ for (const ecra of ECRAS) {
         assert.equal(await c.getAttribute("data-ref"), "C-0101");
         assert.equal(await page.getByTestId("nome").innerText(), "Marta", "só o primeiro nome");
         assert.equal(limpo(await c.getByTestId("etiqueta").innerText()), "Gostou muito — agradecer e propor");
-        assert.equal(await c.getByTestId("temperatura").innerText(), "QUENTE");
+        assert.equal(await c.getByTestId("temperatura").innerText(), "Quente");
         assert.equal(await c.getByTestId("estrelas").getAttribute("aria-label"), "5 de 5 estrelas");
         // 06/12 (2): a viagem bem visível
         assert.equal(limpo(await c.getByTestId("quando-viagem").innerText()), "Chegou anteontem 09:40");
@@ -470,7 +477,7 @@ for (const ecra of ECRAS) {
         const refs = await page.getByTestId("item-lista").evaluateAll((els) => els.map((e) => e.getAttribute("data-ref")));
         assert.deepEqual(refs, ["C-0101", "C-0102", "C-0103", "C-0104"]);
         const temps = await page.getByTestId("lista").getByTestId("temperatura").allInnerTexts();
-        assert.deepEqual(temps, ["QUENTE", "RECUPERAR", "AVALIAR_CHAMADA", "MORNO"]);
+        assert.deepEqual(temps, ["Quente", "Recuperar", "Avaliar chamada", "Morno"]);
         const james = page.locator('[data-testid="item-lista"][data-ref="C-0102"]');
         assert.equal(await james.getByTestId("estrelas").getAttribute("aria-label"), "3 de 5 estrelas");
         assert.equal(limpo(await james.getByTestId("motivo-cliente").innerText()), "Motivo: «o atraso na recolha»");
@@ -510,7 +517,7 @@ for (const ecra of ECRAS) {
         // o histórico só se pede quando se abre
         await page.getByTestId("historico").locator("summary").click();
         await page.getByTestId("eventos").waitFor();
-        assert.match(await page.getByTestId("eventos").innerText(), /Recebeu uma oferta · MESA/);
+        assert.match(await page.getByTestId("eventos").innerText(), /Recebeu uma oferta · Mesa num restaurante/);
         // 22/12: o histórico foi pedido antes de se abrir; abrir não faz outro pedido
         const doCartao = await page.getByTestId("proxima").getAttribute("data-ref");
         const pedidosDele = () => recebidos.filter((r) => r.action === "crmCliente" && r.ref === doCartao).length;
@@ -645,7 +652,7 @@ for (const ecra of ECRAS) {
         const refs = await page.getByTestId("item-lista").evaluateAll((els) => els.map((e) => e.getAttribute("data-ref")));
         assert.deepEqual(refs, ["C-0201", "C-0202"]);
         const sophie = page.locator('[data-testid="item-lista"][data-ref="C-0201"]');
-        assert.equal(await sophie.getByTestId("temperatura").innerText(), "AVALIAR_CHAMADA");
+        assert.equal(await sophie.getByTestId("temperatura").innerText(), "Avaliar chamada");
         assert.equal(limpo(await sophie.getByTestId("quando-viagem").innerText()), "Chegou ontem 08:20");
         assert.equal(await sophie.getByTestId("cliente-novo").innerText(), "Cliente novo");
         const hans = page.locator('[data-testid="item-lista"][data-ref="C-0202"]');
@@ -1330,6 +1337,7 @@ for (const ecra of ECRAS) {
     const cont = async () => {
       const ref = (await cartao().count()) ? await cartao().getAttribute("data-ref") : "";
       if (ref) await page.getByTestId("ver-lista").click();
+      await verMais(page);
       const n = [await page.getByTestId("cont-google-pedidas").innerText(), await page.getByTestId("cont-google-feitas").innerText()];
       if (ref) {
         await page.locator(`[data-testid="item-lista"][data-ref="${ref}"]`).getByTestId("abrir-cliente").click();

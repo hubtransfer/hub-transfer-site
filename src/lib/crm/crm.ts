@@ -338,15 +338,15 @@ export const ehSessaoRecusada = (e: unknown) =>
 
 // ── Etiquetas, línguas, resultados ──────────────────────────────
 
-/** A temperatura do cliente, como vem do backend (tema escuro). */
+/** A temperatura do cliente: a chave é o código do backend (não muda); o texto é só o que se lê no ecrã (tema escuro). */
 export const ETIQUETAS: Record<string, { texto: string; classe: string }> = {
-  LIGAR_AGORA: { texto: "LIGAR AGORA", classe: "bg-red-500/15 text-red-300 border-red-400/40" },
-  QUENTE: { texto: "QUENTE", classe: "bg-emerald-500/15 text-emerald-300 border-emerald-400/40" },
-  RECUPERAR: { texto: "RECUPERAR", classe: "bg-orange-500/15 text-orange-300 border-orange-400/40" },
-  AVALIAR_CHAMADA: { texto: "AVALIAR_CHAMADA", classe: "bg-sky-500/15 text-sky-300 border-sky-400/40" },
-  MORNO: { texto: "MORNO", classe: "bg-zinc-500/15 text-zinc-300 border-zinc-400/30" },
+  LIGAR_AGORA: { texto: "Ligar agora", classe: "bg-red-500/15 text-red-300 border-red-400/40" },
+  QUENTE: { texto: "Quente", classe: "bg-emerald-500/15 text-emerald-300 border-emerald-400/40" },
+  RECUPERAR: { texto: "Recuperar", classe: "bg-orange-500/15 text-orange-300 border-orange-400/40" },
+  AVALIAR_CHAMADA: { texto: "Avaliar chamada", classe: "bg-sky-500/15 text-sky-300 border-sky-400/40" },
+  MORNO: { texto: "Morno", classe: "bg-zinc-500/15 text-zinc-300 border-zinc-400/30" },
 };
-export const etiquetaUI = (e: string) => ETIQUETAS[String(e).toUpperCase()] || { texto: "SEM TEMPERATURA", classe: "bg-zinc-500/10 text-zinc-400 border-zinc-500/30" };
+export const etiquetaUI = (e: string) => ETIQUETAS[String(e).toUpperCase()] || { texto: "Sem temperatura", classe: "bg-zinc-500/10 text-zinc-400 border-zinc-500/30" };
 
 /** O tipo de viagem em linguagem simples. */
 export const TIPOS_VIAGEM: Record<string, string> = { CHEGADA: "Chegada", PARTIDA: "Partida", TOUR: "Tour", TRANSFER: "Transfer" };
@@ -436,7 +436,7 @@ export const RESULTADOS = [
   { codigo: "NUMERO_ERRADO", texto: "Número errado", emoji: "❌" },
 ] as const;
 
-export const textoResultado = (c: string) => RESULTADOS.find((r) => r.codigo === String(c).toUpperCase())?.texto || c;
+export const textoResultado = (c: string) => RESULTADOS.find((r) => r.codigo === String(c).toUpperCase())?.texto || semCodigos(c);
 
 /** O número para o botão «Ligar»: só algarismos; com indicativo, leva «+». */
 export function telHref(digitos: string): string {
@@ -475,7 +475,16 @@ const TIPOS_EVENTO: Record<string, string> = {
   NO_LOCAL: "O motorista chegou ao local",
   CHAMADA: "Chamada da assistente",
   NOTA_VOZ: "Nota por voz",
+  LIGAR_AGORA: "Mostrou interesse",
+  ORIGEM: "De onde veio",
+  TAREFA: "Tarefa para a equipa",
+  VOO_PEDIDO: "Pedimos o número do voo",
+  VOO_RECEBIDO: "Enviou o número do voo",
 };
+
+/** 23/12: um código do sistema («LIGAR_AGORA») nunca aparece em bruto: troca-o pelo texto dele, onde quer que esteja na frase. */
+export const semCodigos = (t: string): string =>
+  String(t ?? "").replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, (c) => ETIQUETAS[c]?.texto || RESULTADOS.find((r) => r.codigo === c)?.texto || nomeProduto(c));
 
 /** 06/12: a nota por voz no diário vem como «Nome: texto» — separa quem gravou do texto. Outros eventos → null. */
 export function notaDeVoz(e: Evento): { quem: string; texto: string } | null {
@@ -486,10 +495,10 @@ export function notaDeVoz(e: Evento): { quem: string; texto: string } | null {
 }
 
 export function eventoSimples(e: Evento): string {
-  const base = TIPOS_EVENTO[String(e.tipo).toUpperCase()] || String(e.tipo || "Registo");
+  const base = TIPOS_EVENTO[String(e.tipo).toUpperCase()] || semCodigos(e.tipo || "Registo");
   const partes = [base];
-  if (e.produto) partes.push(e.produto);
-  if (e.resultado) partes.push(String(e.tipo).toUpperCase() === "CHAMADA" ? textoResultado(e.resultado) : e.resultado);
+  if (e.produto) partes.push(e.produto.split(/, */).map(nomeProduto).join(", "));
+  if (e.resultado) partes.push(String(e.tipo).toUpperCase() === "CHAMADA" ? textoResultado(e.resultado) : semCodigos(e.resultado));
   return partes.join(" · ");
 }
 
@@ -536,7 +545,7 @@ export function textoDias(n: number | null): string {
 }
 
 /** Os produtos comprados, em linguagem simples. */
-const NOMES_PRODUTO: Record<string, string> = { TRANSFER: "Transfer", MESA: "Mesa num restaurante", TOUR: "Tour" };
+const NOMES_PRODUTO: Record<string, string> = { TRANSFER: "Transfer", MESA: "Mesa num restaurante", TOUR: "Tour", MESA_IDA_VOLTA: "Jantar ida e volta", PASSEIO_SINTRA: "Passeio a Sintra", PASSEIO_FATIMA_OBIDOS: "Passeio a Fátima e Óbidos" };
 export const nomeProduto = (p: string) =>
   NOMES_PRODUTO[String(p).toUpperCase()] ||
   String(p)
