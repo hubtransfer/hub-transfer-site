@@ -119,8 +119,13 @@ export function aplicarPassos<T extends ViagemPasso>(viagens: T[], passos: reado
 
 // ─── o que o servidor respondeu ───
 
+/** Um número único para cada toque (o mesmo em todas as repetições dele). */
+export function novoIdPedido(): string {
+  try { return crypto.randomUUID(); } catch { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`; }
+}
+
 export type Leitura =
-  | { r: "gravado"; conhece: boolean }
+  | { r: "gravado"; conhece: boolean; atrasado?: boolean }   // atrasado: a viagem já ia mais à frente no servidor
   | { r: "recusado"; motivo: string }
   | { r: "sessao" }
   | { r: "repetir" }                       // de certeza que não gravou: pode seguir outra vez
@@ -138,7 +143,7 @@ export function lerResposta(json: unknown, idPedido: string): Leitura {
   if (crachaRecusado(json)) return { r: "sessao" };
   if (!json || typeof json !== "object" || Array.isArray(json)) return { r: "duvida", mensagem: "" };
   const j = json as { ok?: unknown; success?: unknown; motivo?: unknown; message?: unknown; error?: unknown; texto?: unknown; atualizar?: unknown; repetir?: unknown; repetido?: unknown; atrasado?: unknown; idPedido?: unknown };
-  if (j.success === true || (j.ok === true && j.success !== false)) return { r: "gravado", conhece: j.idPedido === idPedido || j.repetido === true || j.atrasado === true };
+  if (j.success === true || (j.ok === true && j.success !== false)) return { r: "gravado", conhece: j.idPedido === idPedido || j.repetido === true || j.atrasado === true, ...(j.atrasado === true ? { atrasado: true } : {}) };
   if (j.repetir === true || j.motivo === "ocupado") return { r: "repetir" };
   const msg = j.message ?? j.texto ?? j.error;
   // Com «motivo» ou «atualizar» o servidor recusou à porta, antes de escrever. Um erro solto pode ter ficado a meio: é dúvida.
@@ -201,7 +206,7 @@ export interface Dependencias {
   trancar(chave: string, f: () => Promise<void>): Promise<boolean>;
   aoMudar(): void;
   aoSessaoRecusada(): void;
-  /** O servidor recusou um passo: é preciso ir buscar a lista certa. */
+  /** O servidor recusou um passo ou já ia mais à frente: é preciso ir buscar a lista certa. */
   aoRecusar(): void;
   /** Sem espaço no telemóvel: apaga o que se pode voltar a pedir. */
   libertarEspaco?(): void;
@@ -332,7 +337,7 @@ export function criarMotor(dep: Dependencias) {
     catch { falhouRede = true; l = { r: "duvida", mensagem: "" }; }
     if (l.r === "repetir") notarServidor(true);
     // Uma resposta sem sinal nenhum apaga o que se sabia: o backend pode ter voltado à versão anterior, que grava outra vez
-    if (l.r === "gravado") { notarServidor(l.conhece); confirmar(p); return; }
+    if (l.r === "gravado") { notarServidor(l.conhece); confirmar(p); if (l.atrasado) dep.aoRecusar(); return; }
     if (l.r === "recusado") { recusar(p, l.motivo); return; }
     if (l.r === "sessao") { alterar(p.idPedido, { enviadoEm: undefined }); sessaoAcabou(p); return; }
     alterar(p.idPedido, {

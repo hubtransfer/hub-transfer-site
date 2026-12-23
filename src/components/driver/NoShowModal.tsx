@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useCallback } from "react";
+import { novoIdPedido } from "@/lib/passos";
 import { createPortal } from "react-dom";
 import { Phone, MessageCircle, Mail, MapPin, Plane, Ban, X, Camera, NotebookPen, type LucideIcon } from "lucide-react";
 import Icone from "@/components/shared/Icone";
@@ -194,6 +195,9 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
         try {
           const payload = {
             action: "registerNoShow",
+            // 23/12: o mesmo envio (o browser pode repeti-lo por si) não guarda as provas duas vezes
+            idPedido: novoIdPedido(),
+            feitoEm: new Date().toISOString(),
             tripId,
             clientName,
             date: d,

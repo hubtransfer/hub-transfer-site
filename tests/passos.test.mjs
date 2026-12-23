@@ -310,7 +310,7 @@ test("abrir depressa: a confirmação do nome só serve ao mesmo crachá e ao me
 test("os sinais do backend novo (PASSOS_MOTORISTA.js): «repetir» segue outra vez com o mesmo; «repetido» e «atrasado» são gravados; voltar ao antigo volta à regra segura", async () => {
   assert.deepEqual(lerResposta({ success: false, repetir: true, motivo: "em_curso", message: "Ainda não ficou gravado." }, "x"), { r: "repetir" });
   assert.deepEqual(lerResposta({ success: true, repetido: true }, "x"), { r: "gravado", conhece: true });
-  assert.deepEqual(lerResposta({ success: true, atrasado: true, estadoActual: "EM_VIAGEM" }, "x"), { r: "gravado", conhece: true });
+  assert.deepEqual(lerResposta({ success: true, atrasado: true, estadoActual: "EM_VIAGEM" }, "x"), { r: "gravado", conhece: true, atrasado: true });
   const m = mundo({ proximos: [{ success: false, repetir: true, motivo: "ocupado" }] }), f = m.ligar();
   f.dar(v1(m), "A_CAMINHO", DIA);
   await m.passar(10_000);

@@ -6,7 +6,7 @@ import { HUB_CENTRAL_URL, type HubViagem } from "@/lib/trips";
 import { getSession } from "@/lib/auth";
 import { crachaParam } from "@/lib/cracha";
 import { chaveNome } from "@/lib/motoristaSessao";
-import { criarMotor, PARABENS_MS, CHAVE_FILA, type Motor, type Passo, type Recusa, type Sinal, type TipoPasso } from "@/lib/passos";
+import { criarMotor, novoIdPedido, PARABENS_MS, CHAVE_FILA, type Motor, type Passo, type Recusa, type Sinal, type TipoPasso } from "@/lib/passos";
 import { pedirPosicao, posicaoRecente } from "@/lib/posicao";
 import { clearCachedTrips } from "@/lib/trips-cache";
 import { apagarProvasJaEnviadas } from "@/lib/provasGuardadas";
@@ -22,10 +22,6 @@ async function pedir(params: Record<string, string>, limiteMs: number): Promise<
     clearTimeout(h);
   }
 }
-
-const novoId = () => {
-  try { return crypto.randomUUID(); } catch { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`; }
-};
 
 async function trancar(chave: string, f: () => Promise<void>): Promise<boolean> {
   if (typeof navigator === "undefined" || !navigator.locks) { await f(); return true; }
@@ -63,7 +59,7 @@ export function usePassos(motorista: string, o: Opcoes) {
       lerDia: (dia) => opc.current.lerDia(dia),
       temSessao: (quem) => { const s = getSession(); return !!s?.cracha && s.role === "driver" && chaveNome(s.name) === quem; },
       emLinha: () => navigator.onLine !== false,
-      posicaoRecente, pedirPosicao, novoId, trancar,
+      posicaoRecente, pedirPosicao, novoId: novoIdPedido, trancar,
       agendar: (f, ms) => setTimeout(f, ms),
       cancelar: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
       aoMudar: mostrar,
