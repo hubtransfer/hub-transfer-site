@@ -1,5 +1,6 @@
 // 22/12: a etiqueta «Cadeirinha» (src/lib/cadeirinha.ts). Dados inventados.
 // Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/cadeirinha.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 const { etiquetaCadeirinha: e } = await import("../src/lib/cadeirinha.ts");

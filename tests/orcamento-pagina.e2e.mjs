@@ -1,6 +1,7 @@
 // A página do orçamento (/p/…) com os textos definitivos (15/12), no telemóvel. Usa /p/ENSAIO, que só existe com
 // ORCAMENTO_ENSAIO=1 no servidor (dados inventados; nada vai à Stripe). Antes: npm run build.
 // Correr: node --test tests/orcamento-pagina.e2e.mjs · Capturas (opcional): ORCAMENTO_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

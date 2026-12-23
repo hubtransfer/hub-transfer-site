@@ -1,5 +1,6 @@
 // Testes das viagens da Talixo (src/lib/talixo.ts) e dos totais por categoria (src/lib/rotuloViagem.ts). Dados inventados.
 // Correr: node --test tests/talixo.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ehViagemTalixo, chaveParagem, paragemJaVista, marcarParagemVista } from "../src/lib/talixo.ts";

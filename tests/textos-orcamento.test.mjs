@@ -1,4 +1,5 @@
 // Os textos definitivos da página do orçamento (Junior, 15/12): as 5 línguas completas, sem palavras proibidas, e os 3 pontos.
+import "./apoio/rede-fechada.mjs";
 import "./apoio/resolver-ts.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

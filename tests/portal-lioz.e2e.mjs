@@ -3,6 +3,7 @@
 // Arranca o «next start» na porta 3120 com um backend FALSO (porta 3199) que imita as acções «hotel…» do HOTEL_PORTAL.js
 // e uma Stripe FALSA dentro do servidor (tests/apoio/stripe-falsa.mjs). O login (script.google.com) é respondido no browser.
 // Nada chama o HUB-Central nem a Stripe verdadeiros. Dados todos inventados.
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -51,11 +52,11 @@ const vista = (r) => {
   return { ...pub, porConfirmar: r.valor === null, frase, cor };
 };
 function semear() {
-  n = 3;
+  n = 99900003;
   reservas = [
-    { id: "H-0001", ref: "LIOZ - 1", nome: "Anna Inventada", data: diaLisboa(3), hora: "09:30", sentido: "partida", origem: "Hotel Lioz", destino: "Aeroporto de Lisboa", pessoas: 2, malas: 2, voo: "", valor: 40, pagamento: "pago", urgente: false, link: "", expiraEm: "", tel: "447700900001" },
-    { id: "H-0002", ref: "LIOZ - 2", nome: "Bruno Ficticio", data: diaLisboa(0), hora: "23:50", sentido: "chegada", origem: "Aeroporto de Lisboa", destino: "Hotel Lioz", pessoas: 3, malas: 3, voo: "BA500", valor: 45, pagamento: "espera", urgente: true, link: "", expiraEm: "", tel: "447700900002" },
-    { id: "H-0003", ref: "LIOZ - 3", nome: "Clara Exemplo", data: diaLisboa(2), hora: "11:00", sentido: "chegada", origem: "Aeroporto de Lisboa", destino: "Hotel Lioz", pessoas: 1, malas: 1, voo: "FR123", valor: 45, pagamento: "espera", urgente: false, link: "https://hubtransfer.pt/p/ABCDEF", expiraEm: `${diaLisboa(1)} 10:05`, tel: "447700900003" },
+    { id: "H-99900001", ref: "LIOZ - 99900001", nome: "Anna Inventada", data: diaLisboa(3), hora: "09:30", sentido: "partida", origem: "Hotel Lioz", destino: "Aeroporto de Lisboa", pessoas: 2, malas: 2, voo: "", valor: 40, pagamento: "pago", urgente: false, link: "", expiraEm: "", tel: "447700900001" },
+    { id: "H-99900002", ref: "LIOZ - 99900002", nome: "Bruno Ficticio", data: diaLisboa(0), hora: "23:50", sentido: "chegada", origem: "Aeroporto de Lisboa", destino: "Hotel Lioz", pessoas: 3, malas: 3, voo: "BA500", valor: 45, pagamento: "espera", urgente: true, link: "", expiraEm: "", tel: "447700900002" },
+    { id: "H-99900003", ref: "LIOZ - 99900003", nome: "Clara Exemplo", data: diaLisboa(2), hora: "11:00", sentido: "chegada", origem: "Aeroporto de Lisboa", destino: "Hotel Lioz", pessoas: 1, malas: 1, voo: "FR123", valor: 45, pagamento: "espera", urgente: false, link: "https://hubtransfer.pt/p/ABCDEF", expiraEm: `${diaLisboa(1)} 10:05`, tel: "447700900003" },
   ];
 }
 
@@ -267,7 +268,7 @@ for (const ecra of ECRAS) {
         const tentativas = recebidos.filter((x) => x.action === "hotelReservar");
         assert.match(r.chave, /^[A-Za-z0-9_-]{8,64}$/);
         assert.ok(tentativas.every((x) => x.chave === r.chave), "a mesma chave em todas as tentativas do mesmo formulário");
-        assert.equal((await page.getByTestId("lioz-feito-ref").textContent()).trim(), "H-0004 · a registar…");
+        assert.equal((await page.getByTestId("lioz-feito-ref").textContent()).trim(), "H-99900004 · a registar…");
         assert.equal(await page.getByTestId("lioz-repetida").count(), 0);
         assert.equal(r.origem, "Aeroporto de Lisboa, 1700-008 Lisboa, Portugal");
         assert.equal(r.destino, "LIOZ Lisboa, Campo das Cebolas 24, 1200-225 Lisboa, Portugal");
@@ -275,7 +276,7 @@ for (const ecra of ECRAS) {
         await page.getByTestId("lioz-qr-img").waitFor();
         const url = (await page.getByTestId("lioz-qr-url").textContent()).trim();
         assert.match(url, /^https:\/\/hubtransfer\.pt\/p\/[A-HJ-NP-Z2-9]{6}$/);
-        assert.ok(await ate(() => recebidos.some((x) => x.action === "vendaLinkCriado" && x.venda === "H-0004")), "vendaLinkCriado com a venda H-0004");
+        assert.ok(await ate(() => recebidos.some((x) => x.action === "vendaLinkCriado" && x.venda === "H-99900004")), "vendaLinkCriado com a venda H-99900004");
         await foto("2-qr");
         await page.getByTestId("lioz-novo").click();
       });
@@ -331,22 +332,22 @@ for (const ecra of ECRAS) {
       await t.test("a lista: só as do hotel, com as cores combinadas", async () => {
         await page.getByRole("button", { name: /^Viagens/ }).click();
         await page.getByRole("button", { name: "Sincronizar" }).click();
-        await page.locator('[data-testid="lioz-reserva"][data-id="H-0006"]').waitFor();
+        await page.locator('[data-testid="lioz-reserva"][data-id="H-99900006"]').waitFor();
         assert.equal(await page.getByTestId("lioz-reserva").count(), 6);
         // a «LIOZ - n» vazia logo a seguir à reserva aparece no hotelReservas seguinte
-        await page.locator('[data-testid="lioz-reserva"][data-id="H-0004"] td').nth(1).filter({ hasText: "LIOZ - 4" }).waitFor();
+        await page.locator('[data-testid="lioz-reserva"][data-id="H-99900004"] td').nth(1).filter({ hasText: "LIOZ - 99900004" }).waitFor();
         const nome = (id) => page.locator(`[data-testid="lioz-reserva"][data-id="${id}"]`).getByTestId("lioz-nome");
-        assert.equal(await fundo(nome("H-0001")), RGB.pago);
-        assert.equal(await fundo(nome("H-0002")), RGB.urgente);
-        assert.equal(await letra(nome("H-0002")), "rgb(255, 255, 255)");
-        assert.equal(await fundo(nome("H-0003")), RGB.espera);
-        assert.equal(await fundo(nome("H-0005")), RGB.balcao);
-        assert.equal(await letra(nome("H-0001")), "rgb(0, 0, 0)");
+        assert.equal(await fundo(nome("H-99900001")), RGB.pago);
+        assert.equal(await fundo(nome("H-99900002")), RGB.urgente);
+        assert.equal(await letra(nome("H-99900002")), "rgb(255, 255, 255)");
+        assert.equal(await fundo(nome("H-99900003")), RGB.espera);
+        assert.equal(await fundo(nome("H-99900005")), RGB.balcao);
+        assert.equal(await letra(nome("H-99900001")), "rgb(0, 0, 0)");
         await foto("3-lista");
       });
 
       await t.test(`a frase do estado ${ecra.toque ? "ao tocar" : "ao passar o rato"} sobre o nome`, async () => {
-        const item = page.locator('[data-testid="lioz-reserva"][data-id="H-0001"]');
+        const item = page.locator('[data-testid="lioz-reserva"][data-id="H-99900001"]');
         if (ecra.toque) await item.getByTestId("lioz-nome").tap();
         else await item.getByTestId("lioz-nome").hover();
         const frase = item.getByTestId("lioz-frase");
@@ -364,23 +365,23 @@ for (const ecra of ECRAS) {
       });
 
       await t.test("«Pagou no balcão» passa a reserva à espera para o balcão (rosa)", async () => {
-        const item = page.locator('[data-testid="lioz-reserva"][data-id="H-0003"]');
+        const item = page.locator('[data-testid="lioz-reserva"][data-id="H-99900003"]');
         await item.getByRole("button", { name: "Mostrar QR" }).waitFor();
         await item.getByRole("button", { name: "Pagou no balcão" }).click();
-        await page.locator('[data-testid="lioz-reserva"][data-id="H-0003"][data-estado="balcao"]').waitFor();
+        await page.locator('[data-testid="lioz-reserva"][data-id="H-99900003"][data-estado="balcao"]').waitFor();
         assert.equal(await fundo(item.getByTestId("lioz-nome")), RGB.balcao);
         assert.equal(await item.getByRole("button", { name: "Pagou no balcão" }).count(), 0);
         assert.equal(await item.getByRole("button", { name: "Mostrar QR" }).count(), 0);
-        assert.equal(recebidos.filter((x) => x.action === "hotelBalcao").at(-1).id, "H-0003");
+        assert.equal(recebidos.filter((x) => x.action === "hotelBalcao").at(-1).id, "H-99900003");
       });
 
       await t.test("«Enviar outro link» (link expirado): novo /p/… no QR", async () => {
-        const item = page.locator('[data-testid="lioz-reserva"][data-id="H-0002"]');
+        const item = page.locator('[data-testid="lioz-reserva"][data-id="H-99900002"]');
         assert.equal(await item.getByRole("button", { name: "Pagou no balcão" }).count(), 1);
         await item.getByRole("button", { name: "Enviar outro link" }).click();
         await page.getByTestId("lioz-qr-img").waitFor();
         assert.match((await page.getByTestId("lioz-qr-url").textContent()).trim(), /^https:\/\/hubtransfer\.pt\/p\/[A-HJ-NP-Z2-9]{6}$/);
-        assert.ok(await ate(() => recebidos.some((x) => x.action === "vendaLinkCriado" && x.venda === "H-0002")));
+        assert.ok(await ate(() => recebidos.some((x) => x.action === "vendaLinkCriado" && x.venda === "H-99900002")));
         await foto("5-novo-link");
         await page.getByRole("button", { name: "Fechar" }).click();
         await item.getByRole("button", { name: "Mostrar QR" }).waitFor();

@@ -1,5 +1,6 @@
 // 08/12: «Gerar link» nunca mostra «ocupado» — o ecrã mostra «A preparar o link…» e tenta sozinho.
 // Correr: node --test tests/crm-link-preparar.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CrmErro, textoErro } from "../src/lib/crm/crm.ts";

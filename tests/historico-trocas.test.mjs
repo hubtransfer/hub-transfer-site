@@ -1,4 +1,5 @@
 // O histórico de trocas de motorista (pedido do backend de 14/12): a formatação de cada linha.
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 const { linhaDaMudanca, mudancasValidas } = await import("../src/lib/historicoTrocas.ts");

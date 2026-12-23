@@ -2,6 +2,7 @@
 // Telemóvel simulado (Chromium, 390×844, processador 4× mais lento). Dados inventados; nada chega ao servidor verdadeiro.
 // Antes: npm run build. Correr: node tests/apoio/medir-motorista.mjs saida.json   (PORTA=3140, DEMORAS=2,8,15 por omissão)
 // As três demoras e as três partes (entrar · passos 1-2 · passos 3-4) correm ao mesmo tempo, cada uma no seu telemóvel.
+import "./rede-fechada-browser.mjs";
 import { writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { criarBackend, viagem, sessaoDe, gpsFalso, cartaoDe, abrirCartao, arrastar, arrancarSite, LEGENDAS, MOTORISTA } from "./backend-motorista.mjs";
@@ -43,6 +44,7 @@ async function entrar(d) {
   await page.goto(`${BASE}/driver/trips`, { waitUntil: "commit" });
   await visivel(page, "Cliente Um", d);
   r.reabrir = seg(Date.now() - t);
+  await srv.fecharTudo(ctx);
   await ctx.close();
   return r;
 }
@@ -64,6 +66,7 @@ async function passos(d, inicio, lista) {
   r.pedidos = srv.conta() - antes;
   r.gps = (await page.evaluate(() => window.__gps.pedidos)) - gps0;
   r.gravacoes = srv.gravacoes.map((g) => g.status);
+  await srv.fecharTudo(ctx);
   await ctx.close();
   return r;
 }

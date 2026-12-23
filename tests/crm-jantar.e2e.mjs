@@ -1,5 +1,6 @@
 // 22/12: o jantar com a hora da mesa e o restaurante, e os passeios com o destino posto sozinho (iPhone e computador). Backend FALSO, com as
 // regras do CRM_VENDA.js; dados inventados; datas daqui a 10 dias. Antes: npm run build. Correr: node --test tests/crm-jantar.e2e.mjs
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

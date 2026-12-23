@@ -2,6 +2,7 @@
 // (22/12: um pedido qualquer ao HUB-Central leva 5 a 10 s; aqui, 7 s) e uma Stripe FALSA (0,4 s por pedido).
 // Nada chama o HUB-Central nem a Stripe verdadeiros. Dados todos inventados; a viagem do orçamento é para daqui a 10 dias.
 // Antes: npm run build. Correr: node tests/apoio/medir-crm.mjs   (BACK_MS=7000 STRIPE_MS=400 PORTA=3130 por omissão)
+import "./rede-fechada-browser.mjs";
 import { createHmac } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";

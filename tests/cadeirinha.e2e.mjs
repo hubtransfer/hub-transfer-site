@@ -1,5 +1,6 @@
 // 22/12: a etiqueta «Cadeirinha» no cartão FECHADO, na gestão e no motorista (iPhone e computador). Os pedidos ao Apps Script são
 // interceptados no browser; dados inventados, só de hoje. Antes: npm run build. Correr: node --test tests/cadeirinha.e2e.mjs
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -15,10 +16,10 @@ after(() => site?.kill());
 const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date()).split("-");
 const v = (id, client, o) => ({ id, rowIndex: id, client, date: `${d}/${m}/${y}`, phone: "", language: "PT", pax: "3", driver: MOTORISTA, statusMotorista: "AGUARDANDO", origin: "Hotel Inventado, Lisboa", destination: "Rua Inventada 10, Lisboa", tipoViagem: "RECOLHA", categoria: "NORMAL", categoriaNome: "Sedan", concluida: false, pickupTime: `23:${50 + Number(id) % 10}`, ...o });
 const VIAGENS = [
-  v("801", "Cliente Um", { cadeirinha: { estado: "SIM", quantidade: 3, itens: [{ tipo: "BEBE", quantidade: 1 }, { tipo: "CRIANCA", quantidade: 2 }] } }),
-  v("802", "Cliente Dois", { cadeirinha: { estado: "CONFIRMAR" } }),
-  v("803", "Cliente Tres", {}),
-  v("804", "Cliente Quatro", { cadeirinha: { estado: "SIM", quantidade: 1 }, appTalixo: true, platform: "Talixo", platformCode: "TALIXO", sourceLabel: "TLX" }),
+  v("99900801", "Cliente Um", { cadeirinha: { estado: "SIM", quantidade: 3, itens: [{ tipo: "BEBE", quantidade: 1 }, { tipo: "CRIANCA", quantidade: 2 }] } }),
+  v("99900802", "Cliente Dois", { cadeirinha: { estado: "CONFIRMAR" } }),
+  v("99900803", "Cliente Tres", {}),
+  v("99900804", "Cliente Quatro", { cadeirinha: { estado: "SIM", quantidade: 1 }, appTalixo: true, platform: "Talixo", platformCode: "TALIXO", sourceLabel: "TLX" }),
 ];
 const ESPERADO = { "Cliente Um": "Cadeirinha: 1 de bebé + 2 de criança", "Cliente Dois": "Confirmar cadeirinha", "Cliente Tres": null, "Cliente Quatro": "Cadeirinha: 1" };
 for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"] }], ["computador", chromium, { viewport: { width: 1280, height: 900 } }]])

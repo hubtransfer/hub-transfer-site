@@ -2,6 +2,7 @@
 // totais de Sedan/MPV no Plano do Dia. Antes: npm run build. Correr: node --test tests/talixo-ordem.e2e.mjs
 // Arranca o «next start» na porta 3112; os pedidos ao Apps Script são interceptados no browser.
 // Nada chega ao HUB-Central verdadeiro. Dados todos inventados. Capturas (opcional): TALIXO_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -61,11 +62,11 @@ const base = (o) => ({
 function viagensGestor({ vooAtrasado = true } = {}) {
   return [
     // Talixo: hora da Talixo 10:35 (a K era 10:00)
-    base({ id: "801", rowIndex: "801", client: "Cliente Marta", origin: "Aeroporto de Lisboa", flight: "LH1166", pickupTime: "10:35", pickupOriginal: "10:00", tipoViagem: "CHEGADA", platform: "Talixo", platformCode: "TALIXO", sourceLabel: "TLX", referencia: "TLX-48931", categoria: "MPV", categoriaNome: "MPV", appTalixo: true, arrOriginal: "09:55", etaChegada: "10:05" }),
+    base({ id: "99900801", rowIndex: "99900801", client: "Cliente Marta", origin: "Aeroporto de Lisboa", flight: "LH1166", pickupTime: "10:35", pickupOriginal: "10:00", tipoViagem: "CHEGADA", platform: "Talixo", platformCode: "TALIXO", sourceLabel: "TLX", referencia: "TLX-48931", categoria: "MPV", categoriaNome: "MPV", appTalixo: true, arrOriginal: "09:55", etaChegada: "10:05" }),
     // Heycars: voo programado 09:15; atrasado chega às 11:50 → passa para o fim
-    base({ id: "802", rowIndex: "802", client: "Cliente Voo Atrasado", origin: "Aeroporto de Lisboa", flight: "TP1234", pickupTime: "09:30", tipoViagem: "CHEGADA", platform: "Heycars", platformCode: "HEY", sourceLabel: "HEY", referencia: "HEY - 7731", categoria: "NORMAL", categoriaNome: "Sedan", appTalixo: false, arrOriginal: "09:15", etaChegada: vooAtrasado ? "11:50" : "09:15", statusVoo: "EN_VOO", atrasoMin: vooAtrasado ? "155" : "0" }),
-    base({ id: "803", rowIndex: "803", client: "Cliente Recolha 11h", origin: "Hotel Inventado, Lisboa", pickupTime: "11:00", tipoViagem: "RECOLHA", platform: "HUB", sourceLabel: "HUB", referencia: "W-0042", categoria: "NORMAL", categoriaNome: "Sedan", appTalixo: false }),
-    base({ id: "804", rowIndex: "804", client: "Cliente Recolha 10h15", origin: "Hotel Exemplo, Lisboa", pickupTime: "10:15", tipoViagem: "RECOLHA", platform: "World Transfer", sourceLabel: "WT", referencia: "WT - 5520", categoria: "MPV", categoriaNome: "MPV", appTalixo: false }),
+    base({ id: "99900802", rowIndex: "99900802", client: "Cliente Voo Atrasado", origin: "Aeroporto de Lisboa", flight: "TP1234", pickupTime: "09:30", tipoViagem: "CHEGADA", platform: "Heycars", platformCode: "HEY", sourceLabel: "HEY", referencia: "HEY - 7731", categoria: "NORMAL", categoriaNome: "Sedan", appTalixo: false, arrOriginal: "09:15", etaChegada: vooAtrasado ? "11:50" : "09:15", statusVoo: "EN_VOO", atrasoMin: vooAtrasado ? "155" : "0" }),
+    base({ id: "99900803", rowIndex: "99900803", client: "Cliente Recolha 11h", origin: "Hotel Inventado, Lisboa", pickupTime: "11:00", tipoViagem: "RECOLHA", platform: "HUB", sourceLabel: "HUB", referencia: "W-0042", categoria: "NORMAL", categoriaNome: "Sedan", appTalixo: false }),
+    base({ id: "99900804", rowIndex: "99900804", client: "Cliente Recolha 10h15", origin: "Hotel Exemplo, Lisboa", pickupTime: "10:15", tipoViagem: "RECOLHA", platform: "World Transfer", sourceLabel: "WT", referencia: "WT - 5520", categoria: "MPV", categoriaNome: "MPV", appTalixo: false }),
   ];
 }
 

@@ -1,5 +1,6 @@
 // 08/12: o ecrã da venda diz QUAL campo o servidor recusou (motivo «dados»), não a mensagem genérica.
 // Correr: node --test tests/crm-erros-campos.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { textoErro, textoErrosCampos } from "../src/lib/crm/crm.ts";

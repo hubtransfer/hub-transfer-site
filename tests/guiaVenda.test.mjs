@@ -1,5 +1,6 @@
 // Guia de venda v2.1 e VIGIA (src/lib/venda) — sem IA: o guia, a Parte C e as regras do vigia contra os exemplos
 // da Parte E. Correr: node --test tests/guiaVenda.test.mjs · O ensaio contra o Gemini: tests/guiaVenda.gemini.mjs
+import "./apoio/rede-fechada.mjs";
 import "./apoio/resolver-ts.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -4,6 +4,7 @@
 // Arranca o «next start» na porta 3108 com um backend FALSO local (porta 3198) que imita as acções
 // crm* do CRM_ASSISTENTE.js: nada chama o HUB-Central verdadeiro. Dados todos inventados.
 // Capturas (opcional): ASSISTENTE_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

@@ -1,5 +1,6 @@
 // 22/12: o CRM a responder na hora (src/lib/crm/rapidez.ts). Dados inventados; nada sai para a rede.
 // Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/crm-rapidez.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 const caixa = new Map();

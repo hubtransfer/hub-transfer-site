@@ -1,6 +1,7 @@
 // 14/12: o ORÇAMENTO RÁPIDO (desenho v2) — as contas do ecrã (zonas, carro, preços, horas de 5 em 5, desconto, a viagem
 // para a IA) e o passe da IA na rota /api/assistente. Sem rede: o Gemini é simulado.
 // Correr: node --test tests/orcamento-rapido.test.mjs
+import "./apoio/rede-fechada.mjs";
 import "./apoio/resolver-ts.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,6 @@
 // Testes dos três ajustes de 03/12: cabine e crianças no corpo do pedido, o telefone no «Revelar» e a etiqueta «SITE».
 // Dados inventados. Correr: node --test tests/reserva-ajustes.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corpoPedido, corpoCredencial, validarPedido, respostaLimpa } from "../src/lib/reserva/contrato.ts";
