@@ -34,10 +34,13 @@ import {
   dateToISO,
   isNoShowViagem,
   isCanceladaViagem,
+  chaveMotorista,
   getSourceLabel,
 } from "@/lib/trips";
 import { validateLogin, getSession } from "@/lib/auth";
 import PastilhaTopo from "@/components/admin/PastilhaTopo";
+import ResumoDoDia from "@/components/admin/ResumoDoDia";
+import { SEM_MOTORISTA, contarViagens, estadoDaViagem, motoristaDaViagem, nViagens, nomeEstado, quando, semRepetidas, type EstadoViagem } from "@/lib/contagem";
 import { ChartColumn, PlaneLanding, Hotel, Map as IconeMapa, UtensilsCrossed, Car, Van, Briefcase, Gem, CircleHelp, CalendarDays, Flag, CircleX, Settings, Users, RotateCcw, Ban, Paperclip, Zap, Plane, Check, X, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import Icone from "@/components/shared/Icone";
 import ChangePasswordModal from "@/components/shared/ChangePasswordModal";
@@ -121,6 +124,32 @@ export default function TripsPage() {
   useEffect(() => {
     if (filtroTipo !== "TODOS" && nDoFiltro === 0) setFiltroTipo("TODOS");
   }, [filtroTipo, nDoFiltro]);
+
+  // ── Filtros da lista (23/12): os números de cima são sempre os do dia inteiro; tocar numa parte mostra só essas viagens.
+  // Tocar numa parte do resumo desliga os outros filtros (a lista tem o número que se tocou); as pastilhas de tipo e a
+  // caixa dos motoristas juntam-se ao que estiver ligado. A faixa diz sempre o que está ligado e quantas são.
+  const [filtroEstado, setFiltroEstado] = useState<EstadoViagem | "">("");
+  const filtroMotorista = store.selectedDriver;
+  const c = store.contagem;
+  const diaTxt = quando(store.selectedDate, todayStr());
+  const nomeMotorista = (chave: string) => chave === SEM_MOTORISTA ? "Sem motorista" : c.porMotorista.find((m) => m.chave === chave)?.nome ?? store.drivers.find((d) => chaveMotorista(d.name) === chave)?.name ?? chave;
+  const limparFiltros = () => { setFiltroEstado(""); setFiltroTipo("TODOS"); store.filterDriver(""); };
+  const soEstado = (e: EstadoViagem) => { const liga = filtroEstado !== e; limparFiltros(); if (liga) setFiltroEstado(e); };
+  const soMotorista = (chave: string) => { const liga = filtroMotorista !== chave; limparFiltros(); if (liga) store.filterDriver(chave); };
+  const filtrosLigados = [
+    filtroEstado && nomeEstado(filtroEstado, 2),
+    filtroMotorista && nomeMotorista(filtroMotorista),
+    filtroTipo !== "TODOS" && pastilhasTipo.find((p) => p.key === filtroTipo)?.nome,
+  ].filter(Boolean).join(" · ");
+  // Sem filtro: como sempre (hoje, só as que faltam). Com filtro: todas as que ele apanha, também as já feitas
+  const listaDoDia = !filtrosLigados ? store.diaActiveList : store.diaList.filter((v) => {
+    const e = estadoDaViagem(v);
+    if (filtroEstado ? e !== filtroEstado : e === "cancelada") return false;
+    if (filtroMotorista && motoristaDaViagem(v) !== filtroMotorista) return false;
+    return filtroTipo === "TODOS" || (filtroTipo === "RESTAURANTE" && (v.type || "").toUpperCase().includes("RESTAURANTE"))
+      || grupoTipo(detectTipo(v.origin || "", v.flight || "", v.type, v.tipoViagem)) === filtroTipo;
+  });
+  const opcoesMotorista = [...new Set([...store.drivers.map((d) => chaveMotorista(d.name)), ...c.porMotorista.map((m) => m.chave), ...(filtroMotorista ? [filtroMotorista] : [])])].filter((k) => k && k !== SEM_MOTORISTA);
 
   // ── Auth guard ──
   useEffect(() => {
@@ -307,7 +336,7 @@ export default function TripsPage() {
 
   const info = TAB_INFO[store.currentTab];
   // Passadas de outra data: as canceladas não entram (ficam só em «Canceladas»)
-  const pastPlano = store.pastViagens.filter((v) => !isCanceladaViagem(v));
+  const pastPlano = semRepetidas(store.pastViagens).filter((v) => !isCanceladaViagem(v));
 
   if (!authChecked) {
     return (
@@ -468,6 +497,12 @@ export default function TripsPage() {
         {/* ── DIA TAB ── */}
         {store.currentTab === "dia" && (
           <div className="px-4 sm:px-6 space-y-3">
+            {/* Enquanto a lista não chega não se diz «0 viagens» */}
+            {!store.semAcesso && (store.diaList.length > 0 || store.hubViagensSyncStatus === "online") && (
+              <ResumoDoDia contagem={c} quando={diaTxt} euros={store.diaPay} estado={filtroEstado} motorista={filtroMotorista}
+                onEstado={soEstado} onMotorista={soMotorista} onTudo={limparFiltros} />
+            )}
+
             {/* Pastilhas do topo (14/12/2026): ícones de traço (lucide-react) na cor do texto, dica com o nome.
                 As que dão 0 ficam escondidas (o total fica sempre). Os totais por categoria do carro contam as
                 mesmas viagens que os outros (as que estão por fazer); esta página é só do papel admin. */}
@@ -536,11 +571,8 @@ export default function TripsPage() {
                 className="bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-xs text-white focus:border-hub-gold focus:outline-none"
               >
                 <option value="">Todos motoristas</option>
-                {store.drivers.map((d) => (
-                  <option key={d.name} value={d.name}>
-                    {d.name}
-                  </option>
-                ))}
+                {opcoesMotorista.map((k) => <option key={k} value={k}>{nomeMotorista(k)}</option>)}
+                <option value={SEM_MOTORISTA}>Sem motorista</option>
               </select>
             </div>
 
@@ -557,40 +589,25 @@ export default function TripsPage() {
               </button>
             </div>
 
-            {/* Driver payment summary */}
-            {Object.keys(store.diaPaySummary).length > 0 && (
-              <div className="bg-hub-black-card border border-hub-gold/5 rounded-lg p-3">
-                <h3 className="text-xs font-bold text-texto-2 uppercase tracking-wider mb-2">
-                  Resumo por Motorista
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-                  {Object.entries(store.diaPaySummary).map(([name, data]) => (
-                    <div
-                      key={name}
-                      className="flex items-center justify-between text-xs py-1 px-2 rounded hover:bg-zinc-800/50"
-                    >
-                      <span className="text-white font-medium">{name}</span>
-                      <span className="text-texto-2">
-                        {data.count} viagens &middot;{" "}
-                        <span className="text-hub-gold">€{data.total.toFixed(0)}</span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
+            {/* O que a lista mostra, quando não é o dia inteiro */}
+            {!store.semAcesso && (filtrosLigados ? (
+              <div role="status" data-testid="filtro-ligado" className="flex items-center justify-between gap-3 rounded-lg border border-hub-gold bg-hub-gold/10 px-3 py-2 text-xs text-white">
+                <span>
+                  <b className="text-hub-gold">Filtro ligado:</b> {filtrosLigados}.{" "}
+                  {filtroEstado === "cancelada" ? <>{nViagens(listaDoDia.length)}, fora do total de {c.total}.</> : <>Só {listaDoDia.length} de {nViagens(c.total)} {diaTxt === "hoje" ? "de hoje" : diaTxt === "amanhã" ? "de amanhã" : diaTxt === "ontem" ? "de ontem" : `de ${diaTxt.slice(3)}`}.</>}
+                </span>
+                <button type="button" onClick={limparFiltros} className="min-h-[36px] shrink-0 font-bold text-hub-gold underline underline-offset-2">Tirar filtro</button>
               </div>
-            )}
+            ) : listaDoDia.length > 0 && listaDoDia.length < c.total && (
+              <p data-testid="lista-faltam" className="text-xs text-texto-2">Na lista: só as que faltam ({listaDoDia.length} de {c.total}).</p>
+            ))}
 
-            {/* Timeline / Cards — active trips only, filtered by type */}
+            {/* Timeline / Cards */}
             <div className="space-y-2 pb-4">
               {(() => {
-                const filtered = filtroTipo === "TODOS"
-                  ? store.diaActiveList
-                  : store.diaActiveList.filter((v) => {
-                      const t = detectTipo(v.origin || "", v.flight || "", v.type, v.tipoViagem);
-                      return grupoTipo(t) === filtroTipo;
-                    });
+                const filtered = listaDoDia;
                 if (store.semAcesso) return <SemAcesso />;
-                if (store.diaActiveList.length === 0 && store.diaDoneList.length === 0) return (
+                if (c.total === 0 && filtered.length === 0) return (
                   <div className="text-center py-16">
                     <div className="mb-3 flex justify-center text-texto-2"><Icone de={CalendarDays} tamanho={32} /></div>
                     <p className="text-texto-2 text-sm">Nenhuma viagem para esta data</p>
@@ -601,7 +618,7 @@ export default function TripsPage() {
                 );
                 if (filtered.length === 0) return (
                   <div className="text-center py-10">
-                    <p className="text-texto-2 text-sm">{filtroTipo === "TODOS" ? "Todas as viagens foram concluídas" : `Nenhuma viagem do tipo ${filtroTipo}`}</p>
+                    <p className="text-texto-2 text-sm">{!filtrosLigados ? "Não falta nenhuma viagem" : "Nenhuma viagem com este filtro"}</p>
                   </div>
                 );
                 return filtered.map((viagem) => (
@@ -620,7 +637,7 @@ export default function TripsPage() {
                     onRefresh={store.syncViagensSilent}
                     onCancelar={openCancelar}
                     mode="admin"
-                    isHistorical={!store.isViewingToday}
+                    isHistorical={!store.isViewingToday || !!filtrosLigados}
                   />
                 ));
               })()}
@@ -647,7 +664,7 @@ export default function TripsPage() {
               {store.pastLoading && <span className="text-xs text-hub-gold animate-pulse font-mono">A carregar...</span>}
               {store.pastDate && !store.pastLoading && (
                 <span className="text-xs text-texto-2 font-mono">
-                  {pastPlano.length} viagens em {store.pastDate}
+                  {nViagens(contarViagens(store.pastViagens).total)} em {store.pastDate}
                 </span>
               )}
             </div>
@@ -765,15 +782,19 @@ export default function TripsPage() {
                 <p className="text-texto-2 text-sm">Nenhuma viagem cancelada / no-show</p>
               </div>
             ) : (
-              [...store.diaCanceladaList, ...store.diaNoShowList].map((viagem) => {
+              [...store.diaCanceladaList, ...store.diaNoShowList].map((viagem, i) => {
                 const vId = viagem.id || (viagem.client || "x").replace(/\W/g, "");
                 const tipo = detectTipo(viagem.origin || "", viagem.flight || "", viagem.type, viagem.tipoViagem);
                 const hora = cleanHora(viagem.pickupTime || "");
                 const typeColor = tipo === "CHEGADA" ? "#D4A847" : tipo === "RECOLHA" ? "#8B9DAF" : tipo === "TRANSFER" ? "#2DD4BF" : "#C17E4A";
                 const cancelada = isCanceladaViagem(viagem);
+                const nCanc = store.diaCanceladaList.length;
                 return (
+                  <React.Fragment key={vId}>
+                  {(i === 0 || i === nCanc) && (
+                    <p className="pt-1 text-xs text-texto-2">{i < nCanc ? `${c.canceladas} ${nomeEstado("cancelada", c.canceladas)}, fora do total` : `${c.porEstado.noshow} no-show, dentro do total`}</p>
+                  )}
                   <div
-                    key={vId}
                     className="bg-hub-black-card border border-hub-gold/5 rounded-lg px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 opacity-60"
                     style={{ borderLeftWidth: "3px", borderLeftColor: cancelada ? "#990000" : "#EF4444" }}
                   >
@@ -803,6 +824,7 @@ export default function TripsPage() {
                       </span>
                     )}
                   </div>
+                  </React.Fragment>
                 );
               })
             )}

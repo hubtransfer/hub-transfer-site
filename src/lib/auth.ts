@@ -3,6 +3,8 @@
 import { HUB_CENTRAL_URL } from "./trips";
 import { crachaParam } from "./cracha";
 import { apagarDadosMotorista, avisarSeRecusada, prazoSessaoNova } from "./motoristaSessao";
+import { limparPassosAoSair } from "./passos";
+import { apagarProvasJaEnviadas } from "./provasGuardadas";
 import { semAcesso } from "./sessaoPainel";
 import { apagarDadosPortal } from "./portalHotelUrl";
 
@@ -66,6 +68,7 @@ export function setSession(session: AuthSession): void {
   // Entrar apaga o nome e as viagens guardadas de qualquer motorista anterior:
   // na app do motorista só o crachá deste login decide quem é (caso de 21/11).
   apagarDadosMotorista(localStorage);
+  limparPassosAoSair(localStorage); // 23/12: ficam só os passos por gravar (cada um só segue com o motorista que o deu)
   // …e a lista guardada do portal de outro login (um hotel só vê as suas)
   apagarDadosPortal(localStorage);
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
@@ -79,7 +82,7 @@ export function setSession(session: AuthSession): void {
 export function clearSession(): void {
   try { localStorage.removeItem(SESSION_KEY); } catch { /* */ }
   // Sair apaga também o nome e as viagens guardadas do motorista
-  try { apagarDadosMotorista(localStorage); } catch { /* */ }
+  try { apagarDadosMotorista(localStorage); limparPassosAoSair(localStorage); apagarProvasJaEnviadas(); } catch { /* */ }
   try { apagarDadosPortal(localStorage); } catch { /* */ }
   try {
     localStorage.removeItem("hub_hotel_name");

@@ -37,6 +37,7 @@ import SeloSite from "@/components/shared/SeloSite";
 import VooLink, { urlVoo } from "@/components/admin/VooLink";
 import { crachaParam, comCracha } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
+import type { TipoPasso } from "@/lib/passos";
 import { rotuloMotorista, rotuloGestor, tipoNoCartao } from "@/lib/rotuloViagem";
 import { horaDoCartao, horaMudou } from "@/lib/ordemDoDia";
 import { ehViagemTalixo, chaveParagem, paragemJaVista, marcarParagemVista, armazenamentoDoTelemovel } from "@/lib/talixo";
@@ -214,6 +215,8 @@ interface DriverTripCardProps {
   driverName?: string;  // logged-in driver name (driver mode) or selected driver (admin mode)
   onNoShow?: (tripId: string) => void;  // called after no-show proofs submitted
   onCancelar?: (viagem: HubViagem, inicial?: OpcaoCancelar) => void;  // admin only — janela Cancelar / No-show
+  /** App do motorista (23/12): os passos e o no-show respondem logo e gravam-se por trás (src/lib/passos.ts) */
+  onPasso?: (viagem: HubViagem, tipo: TipoPasso) => void;
   onRefresh?: () => void;  // triggered after each swipe to re-fetch fresh data
   mode?: "driver" | "admin";
   /** «Ajuda» (só motorista): pílula discreta no topo do cartão; a página decide se aparece */
@@ -234,6 +237,7 @@ export default function DriverTripCard({
   driverName: driverNameProp,
   onNoShow,
   onCancelar,
+  onPasso,
   onRefresh,
   mode = "driver",
   ajuda,
@@ -1162,6 +1166,7 @@ export default function DriverTripCard({
                   destination={viagem.destination}
                   coordsOrigem={viagem.coordsOrigem}
                   coordsDestino={viagem.coordsDestino}
+                  onPasso={mode === "driver" && onPasso ? (passo) => onPasso(viagem, passo) : undefined}
                   onStatusChange={(newStatus) => {
                     if (newStatus === "FINALIZADO") onDarBaixa(viagem.id, viagem.rowIndex ?? "", cardId);
                     onRefresh?.();
@@ -1216,6 +1221,11 @@ export default function DriverTripCard({
             fetch(`${HUB_CENTRAL_URL}?action=marcarNoShow&rowIndex=${encodeURIComponent(rowIndex)}&t=${Date.now()}${crachaParam()}`, { redirect: "follow" })
               .catch((err) => console.error("marcarNoShow error:", err))
               .finally(() => { onRefresh?.(); });
+            if (onNoShow) onNoShow(id);
+            return;
+          }
+          if (rowIndex && onPasso) {
+            onPasso(viagem, "NO_SHOW");
             if (onNoShow) onNoShow(id);
             return;
           }

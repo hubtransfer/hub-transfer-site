@@ -13,7 +13,9 @@ import NoShowModal from "@/components/driver/NoShowModal";
 import { SkeletonList } from "@/components/trips/SkeletonCard";
 import { getSession, clearSession } from "@/lib/auth";
 import type { AuthSession } from "@/lib/auth";
-import { resolverIdentidade, apagarDadosMotorista, SessaoRecusadaErro, EVENTO_SESSAO_RECUSADA } from "@/lib/motoristaSessao";
+import { resolverIdentidade, motoristaDaSessao, guardarConfirmacao, confirmacaoGuardada, apagarDadosMotorista, SessaoRecusadaErro, EVENTO_SESSAO_RECUSADA } from "@/lib/motoristaSessao";
+import { SinalPassos, AvisoRecusa } from "@/components/driver/SinalPassos";
+import { limparPassosAoSair } from "@/lib/passos";
 import ChangePasswordModal from "@/components/shared/ChangePasswordModal";
 import {
   HUB_CENTRAL_URL,
@@ -30,6 +32,7 @@ import {
 import type { HubViagem, Driver } from "@/lib/trips";
 import { estadoEfectivo } from "@/lib/ajuda/regras";
 import { textoPilula } from "@/lib/ajuda/textos";
+import { contarViagens, estadoDaViagem, nViagens, nomeEstado, partesPorEstado, quando } from "@/lib/contagem";
 import { useAjuda } from "@/components/driver/ajuda/useAjuda";
 import EcraPedirAjuda from "@/components/driver/ajuda/EcraPedirAjuda";
 import PedidosRecebidos from "@/components/driver/ajuda/PedidosRecebidos";
@@ -78,9 +81,17 @@ export default function DriverTripsPage() {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); };
   }, [lerSessao]);
 
+  // 23/12 (abrir depressa): com o MESMO crachá já confirmado na lista oficial, não se espera outra vez por ela para mostrar a
+  // última lista guardada; a lista oficial é pedida na mesma, por trás, e manda assim que chega.
+  const listaParaConfirmar = useMemo(() => {
+    if (officialDrivers) return officialDrivers;
+    if (!sessao) return null;
+    const nome = confirmacaoGuardada(window.localStorage, sessao);
+    return nome ? [{ name: nome }] : null;
+  }, [officialDrivers, sessao]);
   const identidade = useMemo(
-    () => (sessao === undefined ? null : resolverIdentidade(sessao, officialDrivers, driversFailed, agora)),
-    [sessao, officialDrivers, driversFailed, agora],
+    () => (sessao === undefined ? null : resolverIdentidade(sessao, listaParaConfirmar, driversFailed, agora)),
+    [sessao, listaParaConfirmar, driversFailed, agora],
   );
   const estado = identidade?.estado ?? null;
   const nomeConfirmado = identidade?.estado === "ok" ? identidade.nome : "";
@@ -89,7 +100,11 @@ export default function DriverTripsPage() {
   const loadOfficialDrivers = useCallback(async () => {
     setDriversFailed(false);
     try {
-      setOfficialDrivers(await fetchMotoristas());
+      const lista = await fetchMotoristas(), s = getSession();
+      const id = resolverIdentidade(s, lista, false, Date.now());
+      if (id.estado === "ok") guardarConfirmacao(window.localStorage, s, id.nome);
+      else if (id.estado === "pede_ajuda") apagarDadosMotorista(window.localStorage); // saiu da lista: nem a guardada
+      setOfficialDrivers(lista);
     } catch (e) {
       if (e instanceof SessaoRecusadaErro) setRecusada(true);
       else setDriversFailed(true);
@@ -97,8 +112,18 @@ export default function DriverTripsPage() {
   }, []);
   const temMotorista = estado !== null && estado !== "login";
   useEffect(() => {
-    if (temMotorista && !officialDrivers) loadOfficialDrivers();
+    if (!temMotorista || officialDrivers) return;
+    loadOfficialDrivers();
+    // As viagens pedem-se ao mesmo tempo (dantes só depois da lista oficial); só se mostram com o nome confirmado
+    const m = motoristaDaSessao(getSession(), Date.now());
+    if (m.ok && estado === "a_confirmar") store.prepararLista(m.nome);
   }, [temMotorista]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Abriu sem rede: quando ela voltar, confirma-se o nome
+  useEffect(() => {
+    if (!temMotorista || officialDrivers) return;
+    window.addEventListener("online", loadOfficialDrivers);
+    return () => window.removeEventListener("online", loadOfficialDrivers);
+  }, [temMotorista, officialDrivers, loadOfficialDrivers]);
 
   /* ── Um botão (estados da viagem, no-show, dar baixa, mensagem, senha) teve a sessão recusada ── */
   useEffect(() => {
@@ -120,7 +145,7 @@ export default function DriverTripsPage() {
     if (identidade?.estado !== "login") return;
     // Outro papel (ex.: o gestor) não perde a sessão dele; só sai desta página.
     if (identidade.motivo === "nao_e_motorista") {
-      try { apagarDadosMotorista(localStorage); } catch { /* */ }
+      try { apagarDadosMotorista(localStorage); limparPassosAoSair(localStorage); } catch { /* */ }
     } else {
       clearSession();
     }
@@ -135,10 +160,13 @@ export default function DriverTripsPage() {
   /* ── Auto-sync silencioso: intervalo gerido pelo useDriverStore com ping lastChange ── */
 
   /* ── Logout: o clearSession apaga a sessão, o nome e as viagens guardadas ── */
+  const { porGuardar } = store;
   const handleLogout = useCallback(() => {
+    // Só pergunta se ainda houver passos por gravar (ficam no telemóvel e seguem quando ELE voltar a entrar)
+    if (porGuardar() > 0 && !window.confirm("Ainda há passos por guardar. Se sair agora, só seguem quando voltar a entrar.\n\nQuer sair?")) return;
     clearSession();
     router.replace("/login");
-  }, [router]);
+  }, [router, porGuardar]);
 
   /* ── Nameplate ── */
   const openNameplate = useCallback((name: string, destination?: string) => {
@@ -168,14 +196,15 @@ export default function DriverTripsPage() {
   );
 
   /* ── Driver's trips (already filtered by useDriverStore) ── */
-  const driverTrips = store.sortedViagens;
+  // Viagens que passaram para um colega: saem já da lista e das contas (o getViagens confirma no próximo sync)
+  const [passaram, setPassaram] = useState<Set<string>>(new Set());
+  const driverTrips = useMemo(() => (passaram.size ? store.sortedViagens.filter((v) => !passaram.has(refDaViagem(v))) : store.sortedViagens), [store.sortedViagens, passaram]);
 
   /* ── Stats ── */
   const stats = useMemo(() => {
     let chegadas = 0;
     let recolhas = 0;
     let totalPay = 0;
-    let done = 0;
     // Cancelada não conta: nem no total nem no valor do dia (o no-show fica como está)
     const contam = driverTrips.filter((v) => !isCanceladaViagem(v));
     for (const v of contam) {
@@ -183,10 +212,10 @@ export default function DriverTripsPage() {
       if (tipo === "CHEGADA") chegadas++;
       else recolhas++;
       totalPay += calcDriverPrice(v);
-      if (v.concluida || v.status === "CONCLUIDA" || v.status === "FINALIZOU") done++;
     }
-    return { total: contam.length, chegadas, recolhas, totalPay, done };
+    return { chegadas, recolhas, totalPay };
   }, [driverTrips]);
+  const contagem = useMemo(() => contarViagens(driverTrips), [driverTrips]);
 
   /* ── Ajuda entre motoristas ──
      Só aparece se o HUB-Central disser que está ligada para ESTE motorista
@@ -201,8 +230,6 @@ export default function DriverTripsPage() {
   const ajudaLigada = !!eu && ajudaDados.ligada;
   const [ajudaViagem, setAjudaViagem] = useState<HubViagem | null>(null);
   const ajudaResumo = useMemo(() => (ajudaViagem ? viagemParaAjuda(ajudaViagem) : null), [ajudaViagem]);
-  // Viagens que passaram para um colega: saem já da lista (o getViagens confirma no próximo sync)
-  const [passaram, setPassaram] = useState<Set<string>>(new Set());
   const ajudaDoCartao = useCallback((v: HubViagem) => {
     if (!ajudaLigada || !viagemAceitaAjuda(v)) return undefined;
     const p = ajudaDados.meus[refDaViagem(v)] ?? null;
@@ -298,24 +325,15 @@ export default function DriverTripsPage() {
   /* ================================================================ */
 
   // NO_SHOW dá baixa: sai das ativas e junta-se às terminadas (com selo próprio)
-  const nonDoneTrips = driverTrips.filter(
-    (v) =>
-      !passaram.has(refDaViagem(v)) &&
-      !isNoShowViagem(v) &&
-      !v.concluida &&
-      v.status !== "CONCLUIDA" &&
-      v.status !== "FINALIZOU",
-  );
+  const terminada = (v: HubViagem) => { const e = estadoDaViagem(v); return e === "concluida" || e === "noshow"; };
+  const nonDoneTrips = driverTrips.filter((v) => !terminada(v));
   // Canceladas ficam visíveis (com selo) mas no fim das activas: nunca «Próxima viagem»
   const activeTrips = [
     ...nonDoneTrips.filter((v) => !isCanceladaViagem(v)),
     ...nonDoneTrips.filter((v) => isCanceladaViagem(v)),
   ];
   const nActivas = activeTrips.filter((v) => !isCanceladaViagem(v)).length;
-  const doneTrips = driverTrips.filter(
-    (v) =>
-      isNoShowViagem(v) || v.concluida || v.status === "CONCLUIDA" || v.status === "FINALIZOU",
-  );
+  const doneTrips = driverTrips.filter(terminada);
 
   return (
     <div className="min-h-screen bg-black text-white">
@@ -351,12 +369,15 @@ export default function DriverTripsPage() {
         </div>
       </header>
 
+      <SinalPassos sinal={store.sinalPassos} />
+      <AvisoRecusa recusas={store.recusas} nome={(r) => driverTrips.find((v) => v.id === r.viagemId)?.client ?? ""} onFechar={store.fecharRecusa} />
+
       {/* ── STATS ── */}
       <div className="px-4 pt-3 pb-2 space-y-2">
         <div className="flex gap-2">
           <div className="flex-1 bg-[#F0D030]/10 rounded-lg px-3 py-2.5 text-center">
             <div className="text-xl font-bold text-[#F0D030] font-mono">
-              {stats.total}
+              {contagem.total}
             </div>
             <div className="text-xs text-[#D0D0D0] uppercase font-mono">
               Total
@@ -379,6 +400,15 @@ export default function DriverTripsPage() {
             </div>
           </div>
         </div>
+        {/* 23/12: o total e as partes (a mesma regra do painel, src/lib/contagem.ts); as canceladas à parte, fora do total */}
+        {driverTrips.length > 0 && (
+          <div data-testid="resumo-dele" className="flex items-baseline justify-between gap-3 text-xs font-mono">
+            <span className="text-[#E5E5E5]">
+              <b className="text-white">{nViagens(contagem.total)} {quando(store.selectedDate, todayStr())}{contagem.total > 0 ? ":" : ""}</b> {partesPorEstado(contagem)}
+            </span>
+            {contagem.canceladas > 0 && <span className="shrink-0 text-texto-2">{contagem.canceladas} {nomeEstado("cancelada", contagem.canceladas)}</span>}
+          </div>
+        )}
         <div className="flex items-center justify-between">
           <span className="font-mono font-bold text-[#F0D030]">
             €{stats.totalPay.toFixed(0)}
@@ -469,6 +499,7 @@ export default function DriverTripsPage() {
                     viagem={viagem}
                     driverName={store.driverName}
                     onDarBaixa={store.darBaixa}
+                    onPasso={store.darPasso}
                     onShowNameplate={openNameplate}
                     onRefresh={store.syncViagensSilent}
                     ajuda={ajudaDoCartao(viagem)}
@@ -484,8 +515,7 @@ export default function DriverTripsPage() {
                   <div className="flex-1 h-px bg-white/5" />
                   <p className="text-[10px] text-texto-2 uppercase tracking-[0.2em] font-mono">
                     {(() => {
-                      const noShows = doneTrips.filter((v) => isNoShowViagem(v)).length;
-                      const done = doneTrips.length - noShows;
+                      const { noshow: noShows, concluida: done } = contagem.porEstado;
                       return noShows > 0 ? `Concluídas (${done}) · No-show (${noShows})` : `Concluídas (${done})`;
                     })()}
                   </p>
