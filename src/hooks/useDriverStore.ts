@@ -4,9 +4,6 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   HubViagem,
   HUB_CENTRAL_URL,
-  detectTipo,
-  grupoTipo,
-  calcDriverPrice,
   chaveMotorista,
   ordenarViagensPelaHora,
   todayStr,
@@ -15,6 +12,7 @@ import { getCachedTrips, setCachedTrips, clearCachedTrips } from '@/lib/trips-ca
 import { pedidoUnico, diaSeguinte } from '@/lib/listaDoDia';
 import { crachaPara } from '@/lib/auth';
 import { crachaRecusado } from '@/lib/motoristaSessao';
+import { semRepetidas } from '@/lib/contagem';
 import { aplicarPassos, type Recusa, type Sinal, type TipoPasso } from '@/lib/passos';
 import { usePassos } from '@/hooks/usePassos';
 
@@ -29,16 +27,11 @@ function horaDaLista(ms: number): string {
 
 const MIN_ENTRE_LISTAS_MS = 60_000;   // ao voltar à app (Waze, WhatsApp…): só se pede a lista inteira se a última tiver mais do que isto
 const LIMITE_LISTA_MS = 60_000;
+/** Sem sinal de mudança, a lista pede-se na mesma ao fim disto: há mudanças (à mão na folha, por exemplo) que não dão sinal */
+const LISTA_VELHA_MS = 5 * 60_000;
 const LISTA_ACABADA_DE_PEDIR_MS = 30_000;
 
 // ── Types ───────────────────────────────────────────────────
-
-interface DriverStats {
-  total: number;
-  chegadas: number;
-  recolhas: number;
-  totalPay: number;
-}
 
 interface DriverStore {
   driverName: string;
@@ -51,7 +44,6 @@ interface DriverStore {
   cacheAge: string | null;
   nameplateOpen: boolean;
   nameplateName: string;
-  stats: DriverStats;
   sortedViagens: HubViagem[];
   backgroundRefreshing: boolean;
   /** O HUB-Central recusou o crachá ({ok:false, motivo:"sessao"}): a página volta à senha. */
@@ -348,24 +340,9 @@ export function useDriverStore(): DriverStore {
 
   // ── Computed ────────────────────────────────────────────
 
-  const stats: DriverStats = useMemo(() => {
-    let chegadas = 0;
-    let recolhas = 0;
-    let totalPay = 0;
-
-    for (const v of vistas) {
-      const tipo = grupoTipo(detectTipo(v.origin, v.flight, v.type, v.tipoViagem));
-      if (tipo === 'CHEGADA') chegadas++;
-      else if (tipo === 'RECOLHA') recolhas++;
-      totalPay += calcDriverPrice(v);
-    }
-
-    return { total: vistas.length, chegadas, recolhas, totalPay };
-  }, [vistas]);
-
   const sortedViagens: HubViagem[] = useMemo(() => {
     // Ordem cronológica pela hora que vale (a hora grande do cartão: a nova do voo, quando existe)
-    return ordenarViagensPelaHora(vistas);
+    return ordenarViagensPelaHora(semRepetidas(vistas));
   }, [vistas]);
 
   // ── Mount: auto-sync (a identidade é injectada pela página via setDriverName,
@@ -382,10 +359,11 @@ export function useDriverStore(): DriverStore {
         const lc = (pingJson?.lastChange || '').toString();
         const dantes = lastChangeRef.current;
         lastChangeRef.current = lc;
-        if (lc && lc === dantes) return;
+        const velha = Date.now() - ultimaListaRef.current.em >= LISTA_VELHA_MS;
+        if (lc && lc === dantes && !velha) return;
         // Os dois relógios são do servidor. A lista lê a folha antes de carimbar a hora: 30 s de folga
         const mudou = Date.parse(lc), lida = ultimaListaRef.current.servidor;
-        if (mudou && lida && mudou < lida - 30_000) return;
+        if (mudou && lida && mudou < lida - 30_000 && !velha) return;
       } catch {
         // Fallback: se ping falhar, faz sync completo
       }
@@ -424,7 +402,6 @@ export function useDriverStore(): DriverStore {
     cacheAge,
     nameplateOpen,
     nameplateName,
-    stats,
     sortedViagens,
     backgroundRefreshing,
     sessaoRecusada,

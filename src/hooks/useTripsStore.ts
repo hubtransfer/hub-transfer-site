@@ -21,17 +21,19 @@ import {
   grupoTipo,
   calcDriverPrice,
   todayStr,
-  isNoShowViagem,
   isCanceladaViagem,
   ordenarViagensPelaHora,
 } from "@/lib/trips";
 import { contarCategorias } from "@/lib/rotuloViagem";
+import { contarViagens, estadoDaViagem, motoristaDaViagem, semRepetidas, type Contagem } from "@/lib/contagem";
 
 // ─── LocalStorage Keys ───
 const LS_VIAGENS_URL = "hub_viagens_url";
 const LS_LAST_SYNC = "hub_viagens_last_sync";
 const LS_ADMIN_VIAGENS_CACHE = "hub_admin_viagens_cache";
 const DIA_GUARDADO_MS = 24 * 60 * 60 * 1000;   // a lista guardada de um dia mostra-se até 24 h (e actualiza-se sempre por trás)
+/** Sem sinal de mudança, a lista pede-se na mesma ao fim disto: há mudanças (à mão na folha, por exemplo) que não dão sinal */
+const LISTA_VELHA_MS = 5 * 60 * 1000;
 const LS_ADMIN_DRIVERS_CACHE = "hub_admin_drivers_cache";
 
 // ─── Cache TTL ───
@@ -68,8 +70,6 @@ interface DiaStats {
   recolhas: number;
   tours: number;
   restaurante: number;
-  semMotorista: number;
-  totalPay: number;
   /** Totais por categoria do carro (Sedan inclui as viagens sem categoria conhecida — o backend dá-as como Sedan) */
   categorias: ReturnType<typeof contarCategorias>;
 }
@@ -122,7 +122,10 @@ interface TripsStore {
   diaCanceladaList: HubViagem[];
   isViewingToday: boolean;
   diaStats: DiaStats;
-  diaPaySummary: Record<string, { count: number; total: number }>;
+  /** A contagem do dia inteiro (sem filtros): src/lib/contagem.ts */
+  contagem: Contagem;
+  /** O valor de cada motorista (pela chave dele): só as viagens que contam */
+  diaPay: Record<string, number>;
 
   // Tab Navigation
   switchTab: (tab: TabType) => void;
@@ -214,6 +217,11 @@ export function useTripsStore(): TripsStore {
 
   // ─── Dia driver map (local overrides) ───
   const [diaDriverMap, setDiaDriverMap] = useState<Record<string, string>>({});
+  // 23/12: a troca feita aqui só vale até chegar uma lista pedida DEPOIS da resposta do servidor. Dantes ficava para sempre e
+  // tapava as trocas seguintes feitas noutro sítio: a viagem continuava a contar para o motorista errado
+  const trocaRespondidaRef = useRef<Record<string, number>>({});   // cartão → quando o servidor respondeu
+  const trocaPedidaRef = useRef<Record<string, number>>({});       // cartão → número da última troca pedida
+  const pedidoEmRef = useRef<Record<string, number>>({});          // dia → quando saiu o último pedido da lista
 
   // ─── Next ID ref ───
   const nextIdRef = useRef(1);
@@ -252,7 +260,7 @@ export function useTripsStore(): TripsStore {
     if (vCache) {
       setHubViagens(vCache.data);
       setHubViagensSyncStatus("online");
-      setHubViagensSyncMsg(`${vCache.data.length} viagens (cache)`);
+      setHubViagensSyncMsg("Lista guardada");
     }
 
     // Always sync from network — flight data changes every 5-15 min
@@ -281,7 +289,8 @@ export function useTripsStore(): TripsStore {
         const pingRes = await fetch(`${url}?action=lastChange&t=${ts()}${crachaPara(url)}`, { redirect: "follow" });
         const pingJson = await pingRes.json();
         const lc = (pingJson?.lastChange || "").toString();
-        if (lc && lc === lastChangeRef.current) return;
+        const idade = Date.now() - (carregadoEmRef.current[selectedDateRef.current || todayStr()] || 0);
+        if (lc && lc === lastChangeRef.current && idade < LISTA_VELHA_MS) return;
         lastChangeRef.current = lc;
       } catch {
         // Fallback: se o ping falhar, faz fetch completo
@@ -293,38 +302,7 @@ export function useTripsStore(): TripsStore {
   }, []);
 
   // ──────────────────────────────────────────────
-  // Computed: Counts
-  // ──────────────────────────────────────────────
-  const counts = useMemo<TabCounts>(() => {
-    const chegadas = services.current.filter(
-      (s) => s.type === "CHEGADA"
-    ).length;
-    const recolhas = services.current.filter(
-      (s) => s.type === "RECOLHA"
-    ).length;
-
-    // Canceladas saem de todas as contas e contam só em «Canceladas».
-    // No-show conta SEMPRE à parte, nunca como concluída
-    const hubCanceladas = hubViagens.filter((v) => isCanceladaViagem(v)).length;
-    const hubVivas = hubViagens.filter((v) => !isCanceladaViagem(v));
-    const hubNoShow = hubVivas.filter((v) => isNoShowViagem(v)).length;
-    const hubDone = hubVivas.filter(
-      (v) => (v.concluida || v.status === "CONCLUIDA" || v.status === "FINALIZOU" || v.status === "concluida") && !isNoShowViagem(v),
-    ).length;
-    const hubActive = hubVivas.length - hubDone - hubNoShow;
-
-    return {
-      current: services.current.length,
-      chegadas,
-      recolhas,
-      past: services.past.length + hubDone,
-      cancelled: services.cancelled.length + hubCanceladas + hubNoShow,
-      dia: hubActive,
-    };
-  }, [services, hubViagens]);
-
-  // ──────────────────────────────────────────────
-  // Computed: Dia List (filtered + sorted)
+  // Computed: Dia List (sorted)
   // ──────────────────────────────────────────────
   const diaList = useMemo<HubViagem[]>(() => {
     let list = [...hubViagens];
@@ -356,17 +334,11 @@ export function useTripsStore(): TripsStore {
       return v;
     });
 
-    // Filter by selected driver
-    if (selectedDriver) {
-      list = list.filter(
-        (v) =>
-          (v.driver || "").toLowerCase().includes(selectedDriver.toLowerCase())
-      );
-    }
-
+    // O dia inteiro, cada viagem uma vez. O filtro por motorista faz-se na página: os números são sempre os do dia todo
     // Ordem cronológica pela hora que vale (a hora grande do cartão: a nova do voo, quando existe)
-    return ordenarViagensPelaHora(list);
-  }, [hubViagens, selectedDate, selectedDriver, diaDriverMap]);
+    return ordenarViagensPelaHora(semRepetidas(list));
+  }, [hubViagens, selectedDate, diaDriverMap]);
+  const contagem = useMemo(() => contarViagens(diaList), [diaList]);
 
   // ──────────────────────────────────────────────
   // Computed: Canceladas fora do plano do dia
@@ -384,20 +356,22 @@ export function useTripsStore(): TripsStore {
 
   const diaActiveList = useMemo<HubViagem[]>(() => {
     if (!isViewingToday) return diaPlanoList; // Past dates: show ALL including completed
-    return diaPlanoList.filter(
-      (v) => !v.concluida && v.status !== "CONCLUIDA" && v.status !== "FINALIZOU" && v.status !== "concluida" && !isNoShowViagem(v),
-    );
+    return diaPlanoList.filter((v) => { const e = estadoDaViagem(v); return e === "por_fazer" || e === "em_curso"; });
   }, [diaPlanoList, isViewingToday]);
+  const diaDoneList = useMemo<HubViagem[]>(() => diaPlanoList.filter((v) => estadoDaViagem(v) === "concluida"), [diaPlanoList]);
+  const diaNoShowList = useMemo<HubViagem[]>(() => diaPlanoList.filter((v) => estadoDaViagem(v) === "noshow"), [diaPlanoList]);
 
-  const diaDoneList = useMemo<HubViagem[]>(() => {
-    return diaPlanoList.filter(
-      (v) => (v.concluida || v.status === "CONCLUIDA" || v.status === "FINALIZOU" || v.status === "concluida") && !isNoShowViagem(v),
-    );
-  }, [diaPlanoList]);
-
-  const diaNoShowList = useMemo<HubViagem[]>(() => {
-    return diaPlanoList.filter((v) => isNoShowViagem(v));
-  }, [diaPlanoList]);
+  // ──────────────────────────────────────────────
+  // Computed: Counts (os separadores) — a mesma contagem do resumo do dia
+  // ──────────────────────────────────────────────
+  const counts = useMemo<TabCounts>(() => ({
+    current: services.current.length,
+    chegadas: services.current.filter((s) => s.type === "CHEGADA").length,
+    recolhas: services.current.filter((s) => s.type === "RECOLHA").length,
+    past: services.past.length + contagem.porEstado.concluida,
+    cancelled: services.cancelled.length + contagem.canceladas,
+    dia: contagem.total,
+  }), [services, contagem]);
 
   // ──────────────────────────────────────────────
   // Computed: Dia Stats — números FIXOS do dia (14/12/2026): contam todas as
@@ -407,13 +381,11 @@ export function useTripsStore(): TripsStore {
   // ──────────────────────────────────────────────
   const diaStats = useMemo<DiaStats>(() => {
     const stats: DiaStats = {
-      total: diaPlanoList.length,
+      total: contagem.total,
       chegadas: 0,
       recolhas: 0,
       tours: 0,
       restaurante: 0,
-      semMotorista: 0,
-      totalPay: 0,
       categorias: contarCategorias(diaPlanoList),
     };
 
@@ -423,33 +395,20 @@ export function useTripsStore(): TripsStore {
       if (tipo === "CHEGADA") stats.chegadas++;
       else if (tipo === "RECOLHA") stats.recolhas++;
       else if (tipo === "TOUR") stats.tours++;
-
-      if (!v.driver || v.driver.trim() === "") stats.semMotorista++;
-
-      if (v.driver) stats.totalPay += calcDriverPrice(v);
     }
 
     return stats;
-  }, [diaPlanoList]);
+  }, [diaPlanoList, contagem]);
 
   // ──────────────────────────────────────────────
-  // Computed: Dia Pay Summary
+  // Computed: o valor de cada motorista (as contas de sempre: calcDriverPrice, sem as canceladas)
   // ──────────────────────────────────────────────
-  const diaPaySummary = useMemo<
-    Record<string, { count: number; total: number }>
-  >(() => {
-    const summary: Record<string, { count: number; total: number }> = {};
-
+  const diaPay = useMemo<Record<string, number>>(() => {
+    const soma: Record<string, number> = {};
     for (const v of diaPlanoList) {
-      const driver = v.driver || "Sem Motorista";
-      if (!summary[driver]) {
-        summary[driver] = { count: 0, total: 0 };
-      }
-      summary[driver].count++;
-      if (v.driver) summary[driver].total += calcDriverPrice(v);
+      if (v.driver) soma[motoristaDaViagem(v)] = (soma[motoristaDaViagem(v)] ?? 0) + calcDriverPrice(v);
     }
-
-    return summary;
+    return soma;
   }, [diaPlanoList]);
 
   // ──────────────────────────────────────────────
@@ -639,7 +598,7 @@ export function useTripsStore(): TripsStore {
       if (guardada) {
         setHubViagens(guardada.data);
         setHubViagensSyncStatus("online");
-        setHubViagensSyncMsg(`${guardada.data.length} viagens (guardadas)`);
+        setHubViagensSyncMsg("Lista guardada");
       } else {
         setHubViagens([]);
       }
@@ -661,13 +620,16 @@ export function useTripsStore(): TripsStore {
   const diaSetDriver = useCallback((cardId: string, driver: string) => {
     const antes: string | undefined = diaDriverMap[cardId];
     setDiaDriverMap((prev) => ({ ...prev, [cardId]: driver }));
+    delete trocaRespondidaRef.current[cardId];
 
     // Persistir a troca na folha (col AA) — sem isto a mudança era só local
     const v = hubViagens.find(
       (x) => String(x.id || String(x.client ?? "").replace(/\W/g, "")) === String(cardId),
     );
     const rowIndex = String(v?.rowIndex ?? "");
-    if (!rowIndex || !driver) return;
+    if (!rowIndex || !driver) { trocaRespondidaRef.current[cardId] = Date.now(); return; }
+    const pedida = (trocaPedidaRef.current[cardId] ?? 0) + 1;
+    trocaPedidaRef.current[cardId] = pedida;
     const base = hubViagensUrl || HUB_CENTRAL_URL;
     // 14/12: o id da viagem vai junto — o backend procura-a pela coluna A e não escreve na linha errada se ela mudou de sítio
     const id = String(v?.id ?? "");
@@ -693,7 +655,8 @@ export function useTripsStore(): TripsStore {
       .catch((err) => {
         // sem resposta legível não se sabe se ficou: como antes, o cartão fica e a próxima actualização acerta
         console.error("trocarMotorista error:", err);
-      });
+      })
+      .finally(() => { if (trocaPedidaRef.current[cardId] === pedida) trocaRespondidaRef.current[cardId] = Date.now(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hubViagens, hubViagensUrl, diaDriverMap]);
 
@@ -879,6 +842,7 @@ export function useTripsStore(): TripsStore {
   /** As viagens de UM dia (todas: o gestor vê tudo) — um só pedido de cada vez por dia. */
   function pedirDia(url: string, dia: string, dateParam: string): Promise<HubViagem[]> {
     return pedidoUnico(`adm|${url}|${dia}`, async () => {
+      pedidoEmRef.current[dia] = Date.now();
       const fetchUrl = `${url}?action=viagens&t=${ts()}${
         dateParam ? `&data=${encodeURIComponent(dateParam)}` : ""
       }${crachaPara(url)}`;
@@ -934,6 +898,13 @@ export function useTripsStore(): TripsStore {
       // Entretanto escolheu-se outro dia: esta lista fica guardada, não vai para o ecrã
       if ((selectedDateRef.current || todayStr()) !== dia) return;
 
+      const pedidoEm = pedidoEmRef.current[dia] ?? 0;
+      const assentes = Object.keys(trocaRespondidaRef.current).filter((id) => trocaRespondidaRef.current[id] < pedidoEm);
+      if (assentes.length) {
+        for (const id of assentes) delete trocaRespondidaRef.current[id];
+        setDiaDriverMap((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !assentes.includes(id))));
+      }
+
       // Silent refresh: only update state if data actually changed (prevent re-renders)
       const key = JSON.stringify(
         viagens.map((v) => `${v.id}|${v.statusMotorista || ""}|${v.status || ""}|${v.statusVoo || ""}|${v.etaChegada || ""}|${v.driver || ""}|${v.esperaEstado || ""}|${(v.historico || []).length}|${v.historico?.[v.historico.length - 1]?.quando || ""}`)
@@ -951,7 +922,7 @@ export function useTripsStore(): TripsStore {
       }
 
       setHubViagensSyncStatus("online");
-      setHubViagensSyncMsg(`${viagens.length} viagens carregadas`);
+      setHubViagensSyncMsg("Lista atualizada");
       // Hoje no ecrã: o dia seguinte carrega-se por trás (uma vez por dia), para o «Amanhã» abrir logo
       if (dia === todayStr()) preCarregarAmanha(url);
     } catch (err) {
@@ -1053,7 +1024,8 @@ export function useTripsStore(): TripsStore {
     diaCanceladaList,
     isViewingToday,
     diaStats,
-    diaPaySummary,
+    contagem,
+    diaPay,
 
     // Tab Navigation
     switchTab,

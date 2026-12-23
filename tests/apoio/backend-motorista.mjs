@@ -113,6 +113,11 @@ export function criarBackend(o = {}) {
     }
     await dorme(t);
     if (srv.semRede) { await largar(); return; }
+    if (a === "trocarMotorista") { // o gestor
+      const v = srv.achar(q);
+      if (v) { v.driver = q.motorista; srv.mudou = new Date().toISOString(); }
+      await mandar({ success: !!v }); return;
+    }
     if (a === "validateLogin") { await mandar(q.password === "senha-inventada" ? { success: true, name: q.name, role: "driver", cracha: crachaFalso(q.name, "novo") } : { success: false, message: "Nome ou senha incorrectos" }); return; }
     if (srv.sessaoAcabada) { await mandar({ ok: false, motivo: "sessao" }); return; }
     if (a === "motoristas") { await mandar(srv.motoristas.map((name) => ({ name }))); return; }
