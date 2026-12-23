@@ -5,6 +5,7 @@
 // desenhados em HTML com o react-dom/server (empacotados com o esbuild que já
 // vem com o projecto), sem browser.
 // Correr: node --test tests/ajuda-aviso.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";

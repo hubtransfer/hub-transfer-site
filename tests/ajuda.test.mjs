@@ -1,5 +1,6 @@
 // Testes da «Ajuda» (src/lib/ajuda/regras.ts, textos.ts e mensagens.ts). Dados inventados.
 // Correr: node --test tests/ajuda.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

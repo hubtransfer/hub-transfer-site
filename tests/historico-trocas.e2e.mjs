@@ -2,6 +2,7 @@
 // gestor vê a linha «Histórico». Antes: npm run build. Correr: node --test tests/historico-trocas.e2e.mjs
 // Os pedidos ao Apps Script são interceptados no browser; nada chega ao HUB-Central verdadeiro. Dados inventados.
 // Capturas (opcional): HISTORICO_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -40,8 +41,8 @@ const HISTORICO = [
 ];
 const base = (x) => ({ date: DIA, phone: "", language: "PT", pax: "2", statusMotorista: "AGUARDANDO", destination: "Rua Inventada 10, Lisboa", tipoViagem: "RECOLHA", platform: "HUB", sourceLabel: "HUB", ...x });
 const viagens = (comHistorico) => [
-  base({ id: "HUB-901", rowIndex: "901", client: "Cliente Com Historico", origin: "Hotel Inventado, Lisboa", pickupTime: "18:00", driver: "Daniel Silva", ...(comHistorico ? { historico: HISTORICO } : {}) }),
-  base({ id: "HUB-902", rowIndex: "902", client: "Cliente Sem Historico", origin: "Hotel Exemplo, Lisboa", pickupTime: "19:00", driver: "Lauber Costa" }),
+  base({ id: "HUB-99900901", rowIndex: "99900901", client: "Cliente Com Historico", origin: "Hotel Inventado, Lisboa", pickupTime: "18:00", driver: "Daniel Silva", ...(comHistorico ? { historico: HISTORICO } : {}) }),
+  base({ id: "HUB-99900902", rowIndex: "99900902", client: "Cliente Sem Historico", origin: "Hotel Exemplo, Lisboa", pickupTime: "19:00", driver: "Lauber Costa" }),
 ];
 
 async function interceptar(ctx, { comHistorico, respostaTroca, pedidos }) {
@@ -117,8 +118,8 @@ test("gestor: a troca leva o id; o backend recusa (atualizar) → o cartão volt
     await page.getByTestId("aviso-troca").waitFor({ timeout: 10_000 });
     assert.ok((await page.getByTestId("aviso-troca").innerText()).includes(MSG));
     const troca = pedidos.find((p) => p.a === "trocarMotorista");
-    assert.equal(troca.q.id, "HUB-902");
-    assert.equal(troca.q.rowIndex, "902");
+    assert.equal(troca.q.id, "HUB-99900902");
+    assert.equal(troca.q.rowIndex, "99900902");
     assert.equal(troca.q.motorista, "Daniel Silva");
     await page.waitForFunction(() => true);
     assert.equal(await sel.inputValue(), "Lauber Costa", "a troca foi desfeita");

@@ -2,10 +2,11 @@
 // seguidos, resposta perdida, recusa e sessão acabada, em iPhone (WebKit) e Android (Chromium) simulados. HUB-Central FALSO
 // (tests/apoio/backend-motorista.mjs); motoristas e viagens inventados. Antes: npm run build.
 // Correr: node --test tests/motorista-rapido.e2e.mjs · Só um: TELEMOVEL=iphone|android · Porta: PORTA=3150 · Capturas: MOTORISTA_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, webkit, devices } from "playwright";
-import { criarBackend, viagem, sessaoDe, gpsFalso, cartaoDe, abrirCartao, arrastar, arrancarSite, LEGENDAS, MOTORISTA, OUTRO, diaLisboa } from "./apoio/backend-motorista.mjs";
+import { criarBackend, viagem, sessaoDe, gpsFalso, cartaoDe, abrirCartao, arrastar, arrancarSite, LEGENDAS, MOTORISTA, OUTRO, INVENTADO, diaLisboa } from "./apoio/backend-motorista.mjs";
 
 const PORTA = Number(process.env.PORTA) || 3150, BASE = `http://127.0.0.1:${PORTA}`, CAPTURAS = process.env.MOTORISTA_CAPTURAS || "";
 const TELEMOVEIS = [["iphone", webkit, devices["iPhone 13"]], ["android", chromium, devices["Pixel 7"]]].filter(([n]) => !process.env.TELEMOVEL || process.env.TELEMOVEL === n);
@@ -31,6 +32,7 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
       const abrirApp = async () => { const page = await ctx.newPage(); await page.goto(`${BASE}/driver/trips`); await page.getByText("Cliente Um", { exact: true }).waitFor({ timeout: 20_000 }); return page; };
       const abrirViagem = async (page, cliente = "Cliente Um") => { const c = cartaoDe(page, cliente); await abrirCartao(c); await c.locator(".cursor-grab").waitFor(); return c; };
       await f({ ctx, srv, abrirApp, abrirViagem });
+      await srv.fecharTudo(ctx);
     } finally { await browser.close(); }
   });
 
@@ -67,7 +69,7 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
     await sinal(page, "sem_rede");
     await page.getByText("Sem rede: guardamos assim que voltar").waitFor();
     await foto(page, `${nome}-4-sem-rede`);
-    await page.close();                                                       // fechou a app sem rede
+    await srv.fecharApp(page);                                                       // fechou a app sem rede
     // Volta a abri-la ainda sem rede: a página é servida pelo site local, mas o telemóvel diz que não tem rede e nada sai
     await ctx.addInitScript(() => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => !!window.__rede }));
     await ctx.setOffline(false);
@@ -102,7 +104,7 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
     srv.demora = 3000;
     await arrastar(page, c, LEGENDAS.A_CAMINHO);
     await ate(() => srv.conta("updateDriverStatus") === 1, "o pedido saiu");
-    await page.close();
+    await srv.fecharApp(page);
     await ate(() => srv.gravacoes.length === 1, "o servidor acabou de gravar");
     srv.demora = 100;
     page = await abrirApp();
@@ -165,7 +167,7 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
   correr("abre logo com a última lista e a hora; sair apaga tudo o que está guardado", async ({ srv, abrirApp }) => {
     let page = await abrirApp();
     await page.waitForTimeout(500);
-    await page.close();
+    await srv.fecharApp(page);
     srv.demora = 5000;
     srv.viagens[1].client = "Cliente Novo";
     const t = Date.now();
@@ -186,7 +188,7 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
 
   correr("nome fora da lista oficial: a lista guardada sai do ecrã e do telemóvel", async ({ srv, abrirApp }) => {
     let page = await abrirApp();
-    await page.close();
+    await srv.fecharApp(page);
     srv.motoristas = [OUTRO]; srv.demora = 1500;
     page = await abrirApp();
     await page.getByText("Peça ajuda à gestão").waitFor({ timeout: 15_000 });
@@ -228,7 +230,7 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
     for (const q of envios) {
       assert.match(q.idPedido, /^[0-9a-f-]{36}$/);
       assert.equal(new Date(q.feitoEm).toISOString(), q.feitoEm);
-      assert.equal(q.id, "901 - test");
+      assert.equal(q.id, `${INVENTADO + 1} - test`);
       assert.ok(q.cracha, "com o crachá do motorista");
     }
     assert.equal(new Set(envios.map((q) => q.idPedido)).size, 4);

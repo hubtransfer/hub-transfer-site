@@ -1,5 +1,6 @@
 // 22/12: os textos do quadro dos ganhos e as recusas do HUB-Central no painel e no portal (funções puras).
 // Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/crm-ganhos.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { euros, ganhoHoje, ganhoMes, textoMotivoMeta, textoPasseios, textoPorDefinir, bolinhas, fraseCurta, fraseMeta, opcoesDaChamada } from "../src/lib/crm/ganhos.ts";

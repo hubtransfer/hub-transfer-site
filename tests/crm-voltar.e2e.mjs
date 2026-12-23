@@ -1,6 +1,7 @@
 // 22/12: o «Voltar» em todos os ecrãs do CRM (o botão e o do navegador), o orçamento rápido com os quatro botões e o preço que tem de ser o
 // certo (iPhone e computador). Backend FALSO e lento; dados inventados; datas daqui a 10 dias. Antes: npm run build.
 // Correr: node --test tests/crm-voltar.e2e.mjs · Capturas (opcional): CRM_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -69,6 +70,8 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
       await page.getByTestId("codigo").fill("ABCD-EFGH-JKLM");
       await page.getByTestId("entrar").click();
       const g = (id) => page.locator(`[data-testid="${id}"]:visible`);
+      await g("a-seguir").waitFor();
+      await page.locator('[data-testid="item-lista"]:has([data-testid="a-seguir"])').getByTestId("abrir-cliente").click(); // 22/12: o início é a lista
       await g("proxima").waitFor();
       const u = {
         page, g,
@@ -99,8 +102,7 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
         await foto("1-voltar-cartao");
         await g("voltar").click();
         await g("lista").waitFor();
-        const mesmo = await g("voltar").boundingBox();
-        assert.ok(Math.abs(mesmo.x - sitio.x) < 2, "sempre no mesmo sítio");
+        assert.equal(await g("voltar").count(), 0, "22/12: a lista de hoje é o início");
         for (const [ref, voltar] of [["C-112", () => g("voltar").click()], ["C-114", atras]]) {
           await page.locator(`[data-testid="item-lista"][data-ref="${ref}"]`).evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 320));
           const antes = await y();
@@ -134,17 +136,21 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
         await g("lista").waitFor();
         await texto("voltar", /Voltar a hoje/);
         await atras();
+        await g("lista").waitFor();
+        assert.equal(await g("voltar").count(), 0);
+        await abrir("C-101");
         await na("C-101");
         assert.equal(await g("nota").inputValue(), "a meio de escrever");
+        await atras();
         await g("aba-feitas").click();
         await g("feitas").waitFor();
         await atras();
-        await na("C-101");
+        await g("lista").waitFor();
         for (let i = 0; i < 5; i++) await atras();
-        assert.equal(await g("voltar").count(), 1, "continua dentro do CRM");
+        assert.equal(await g("lista").count(), 1, "continua dentro do CRM");
       });
 
-      await caso("o orçamento e o «Novo cliente»: voltar fecha, e ao abrir outra vez está tudo lá", async ({ g, na, atras, texto, valor }) => {
+      await caso("o orçamento e o «Novo cliente»: voltar fecha, e ao abrir outra vez está tudo lá", async ({ g, na, abrir, atras, texto, valor }) => {
         await g("fazer-orcamento").click();
         await g("tipo-passeio").click();
         await g("opcao-PASSEIO_FATIMA_OBIDOS").click();
@@ -156,7 +162,7 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
         assert.equal(await g("venda").count(), 0);
         await g("voltar").click();
         await g("lista").waitFor();
-        await g("voltar").click();
+        await abrir("C-101");
         await na("C-101");
         await g("fazer-orcamento").click();
         assert.equal(await g("lugar-origem").inputValue(), "Hotel Exemplo, Lisboa");

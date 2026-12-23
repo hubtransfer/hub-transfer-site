@@ -1,5 +1,6 @@
 // A fila dos passos do motorista (src/lib/passos.ts): nada se perde, nada se repete às cegas, a ordem mantém-se. Relógio, rede,
 // telemóvel e servidor de mentira; motoristas e viagens inventados. Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/passos.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { criarMotor, aplicarPassos, lerResposta, motivoLimpo, limparPassosAoSair, jaGravado, CHAVE_FILA, MARGEM_DUVIDA_MS } from "../src/lib/passos.ts";

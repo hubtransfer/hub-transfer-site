@@ -6,6 +6,9 @@ export const BOTAO_OURO = `${BOTAO} bg-[var(--ouro)] text-[#0a0a0a] hover:bg-[va
 export const BOTAO_LINHA = `${BOTAO} border border-[var(--linha)] bg-white/[0.03] text-[var(--texto)] hover:border-[var(--ouro)]/50`;
 export const BOTAO_PEQUENO =
   "inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--linha)] px-3 text-sm font-medium text-[var(--fraco)] transition hover:border-[var(--ouro)]/50 hover:text-[var(--texto)]";
+/** 22/12: «Ligar» e «Fazer orçamento» na linha da lista: metade da largura no telemóvel, pequenos no computador. */
+export const BOTAO_NA_LINHA =
+  "inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold whitespace-nowrap transition active:scale-[0.98] sm:h-9 sm:flex-none";
 export const CARTAO = "rounded-xl border border-[var(--linha)] bg-[var(--cartao)]";
 export const ROTULO = "crm-mono text-[10px] font-medium tracking-[0.18em] text-[var(--ouro)] uppercase";
 export const ESCOLHA = (sel: boolean) =>

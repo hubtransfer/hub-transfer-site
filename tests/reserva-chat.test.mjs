@@ -1,5 +1,6 @@
 // 08/12: o link do preço da Roberta (o chat) pré-preenche a gaveta com &d=<destino> &n=<pessoas>, validados.
 // Correr: node --test tests/reserva-chat.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DESTINOS_CHAT, prefillChat } from "../src/lib/reserva/contrato.ts";

@@ -1,5 +1,6 @@
 // 22/12: o botão «Juntar mesa de cortesia» no Rápido e no Completo (iPhone e computador). Backend FALSO, dados inventados, datas daqui a 10 dias.
 // Antes: npm run build. Correr: node --test tests/crm-cortesia.e2e.mjs · Capturas (opcional): CRM_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -61,7 +62,7 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
       await page.goto(`${BASE}/assistente`);
       await page.getByTestId("codigo").fill("ABCD-EFGH-JKLM");
       await page.getByTestId("entrar").click();
-      await page.getByTestId("novo-cliente-abrir-principal").click();
+      await page.getByTestId("novo-cliente-abrir").click();
       await page.getByTestId("novo-nome").fill("Cliente Exemplo");
       await page.getByTestId("novo-telefone").fill("+44 7700 900123");
       await page.getByTestId("novo-criar").click();

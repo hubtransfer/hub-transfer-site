@@ -1,5 +1,6 @@
 // 22/12: o jantar (hora da mesa + restaurante) e os passeios com o destino posto sozinho — as contas puras.
 // Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/crm-jantar.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chavePreco, chaveRecolha, corpoVenda, destinoDoPasseio, faltaNaVenda, foraDaTabela, minutosAntes, mudarServico, opcoesDoTipo, textoCampo, tipoDe } from "../src/lib/crm/venda.ts";

@@ -1,6 +1,7 @@
 // Testes de quem está na app do motorista (src/lib/motoristaSessao.ts).
 // Só dados inventados: nomes, crachás (assinatura falsa) e viagens.
 // Correr: node --test tests/motorista-sessao.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

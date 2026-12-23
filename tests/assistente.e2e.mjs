@@ -4,6 +4,7 @@
 // Arranca o «next start» na porta 3108 com um backend FALSO local (porta 3198) que imita as acções
 // crm* do CRM_ASSISTENTE.js: nada chama o HUB-Central verdadeiro. Dados todos inventados.
 // Capturas (opcional): ASSISTENTE_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -312,8 +313,12 @@ function soVisiveis(page) {
   return page;
 }
 
+/** O cartão à vista. 22/12: o início é a lista e nenhum cliente abre sozinho; na lista, abre o que está marcado «a seguir». */
 async function proxima(page) {
   const c = page.locator('[data-testid="proxima"]:visible'); // 22/12: os cartões em que já se mexeu ficam escondidos
+  const aSeguir = page.locator('[data-testid="item-lista"]:has([data-testid="a-seguir"]):visible');
+  await c.or(aSeguir).first().waitFor();
+  if (await aSeguir.count()) await aSeguir.getByTestId("abrir-cliente").click();
   await c.waitFor();
   return c;
 }
@@ -330,7 +335,14 @@ async function celebrar(page, texto, foto) {
   await cel.waitFor({ state: "detached", timeout: 8000 });
 }
 
+/** 23/12: no telemóvel os números do dia abrem com um toque em «Mais» */
+async function verMais(page) {
+  const b = page.locator('[data-testid="resumo-mais"][aria-expanded="false"]:visible');
+  if (await b.count()) await b.click();
+}
+
 async function contadores(page) {
+  await verMais(page);
   return {
     contagem: limpo(await page.getByTestId("contagem").innerText()),
     incentivo: limpo(await page.getByTestId("incentivo").innerText()),
@@ -341,7 +353,7 @@ async function contadores(page) {
 }
 
 async function escolherNaLista(page, ref) {
-  await page.getByTestId("ver-lista").click();
+  if (await page.locator('[data-testid="ver-lista"]:visible').count()) await page.getByTestId("ver-lista").click();
   await page.locator(`[data-testid="item-lista"][data-ref="${ref}"]`).getByTestId("abrir-cliente").click();
   await page.locator(`[data-testid="proxima"][data-ref="${ref}"]`).waitFor();
 }
@@ -400,7 +412,8 @@ for (const ecra of ECRAS) {
 
         await page.getByTestId("codigo").fill(CODIGO.toLowerCase());
         await page.getByTestId("entrar").click();
-        await proxima(page);
+        await page.getByTestId("lista").waitFor();
+        assert.equal(await page.locator('[data-testid="proxima"]:visible').count(), 0, "22/12: nenhum cliente abre sozinho");
         assert.equal(ultimo("crmEntrar").codigo, CODIGO, "o código vai em maiúsculas");
         const [ses, loc] = await page.evaluate(() => [sessionStorage.getItem("hub_crm_sessao"), JSON.stringify(localStorage)]);
         assert.match(ses, new RegExp(CRACHA));
@@ -416,12 +429,12 @@ for (const ecra of ECRAS) {
           vendasHoje: "0",
           vendasSemana: "0",
         });
-        assert.equal(await page.getByTestId("proxima").count(), 1, "só um cliente no ecrã");
         const c = await proxima(page);
+        assert.equal(await page.getByTestId("proxima").count(), 1, "só um cliente no ecrã");
         assert.equal(await c.getAttribute("data-ref"), "C-0101");
         assert.equal(await page.getByTestId("nome").innerText(), "Marta", "só o primeiro nome");
         assert.equal(limpo(await c.getByTestId("etiqueta").innerText()), "Gostou muito — agradecer e propor");
-        assert.equal(await c.getByTestId("temperatura").innerText(), "QUENTE");
+        assert.equal(await c.getByTestId("temperatura").innerText(), "Quente");
         assert.equal(await c.getByTestId("estrelas").getAttribute("aria-label"), "5 de 5 estrelas");
         // 06/12 (2): a viagem bem visível
         assert.equal(limpo(await c.getByTestId("quando-viagem").innerText()), "Chegou anteontem 09:40");
@@ -464,7 +477,7 @@ for (const ecra of ECRAS) {
         const refs = await page.getByTestId("item-lista").evaluateAll((els) => els.map((e) => e.getAttribute("data-ref")));
         assert.deepEqual(refs, ["C-0101", "C-0102", "C-0103", "C-0104"]);
         const temps = await page.getByTestId("lista").getByTestId("temperatura").allInnerTexts();
-        assert.deepEqual(temps, ["QUENTE", "RECUPERAR", "AVALIAR_CHAMADA", "MORNO"]);
+        assert.deepEqual(temps, ["Quente", "Recuperar", "Avaliar chamada", "Morno"]);
         const james = page.locator('[data-testid="item-lista"][data-ref="C-0102"]');
         assert.equal(await james.getByTestId("estrelas").getAttribute("aria-label"), "3 de 5 estrelas");
         assert.equal(limpo(await james.getByTestId("motivo-cliente").innerText()), "Motivo: «o atraso na recolha»");
@@ -476,8 +489,7 @@ for (const ecra of ECRAS) {
         assert.ok(!(await page.getByTestId("lista").innerText()).includes("Whitaker"));
         await semDeslize(page, "lista");
         await foto("1b-lista-hoje");
-        await page.getByTestId("voltar").click();
-        await proxima(page);
+        assert.equal(await page.getByTestId("voltar").count(), 0, "22/12: a lista de hoje é o início");
 
         await escolherNaLista(page, "C-0102");
         assert.equal(await page.getByTestId("nome").innerText(), "James");
@@ -505,7 +517,7 @@ for (const ecra of ECRAS) {
         // o histórico só se pede quando se abre
         await page.getByTestId("historico").locator("summary").click();
         await page.getByTestId("eventos").waitFor();
-        assert.match(await page.getByTestId("eventos").innerText(), /Recebeu uma oferta · MESA/);
+        assert.match(await page.getByTestId("eventos").innerText(), /Recebeu uma oferta · Mesa num restaurante/);
         // 22/12: o histórico foi pedido antes de se abrir; abrir não faz outro pedido
         const doCartao = await page.getByTestId("proxima").getAttribute("data-ref");
         const pedidosDele = () => recebidos.filter((r) => r.action === "crmCliente" && r.ref === doCartao).length;
@@ -536,9 +548,9 @@ for (const ecra of ECRAS) {
         await celebrar(page, /Venda feita!/, () => foto("3-venda", false));
         const p = ultimo("crmRegistar");
         assert.deepEqual({ ref: p.ref, resultado: p.resultado, produto: p.produto, avaliacao: p.avaliacao }, { ref: "C-0102", resultado: "COMPROU", produto: "MESA", avaliacao: undefined });
+        assert.deepEqual(await contadores(page), { contagem: "1 de 4 chamadas", incentivo: "Bom começo!", atendidas: "1", vendasHoje: "1", vendasSemana: "1" });
         const c = await proxima(page);
         assert.equal(await c.getAttribute("data-ref"), "C-0101", "James saiu da fila");
-        assert.deepEqual(await contadores(page), { contagem: "1 de 4 chamadas", incentivo: "Bom começo!", atendidas: "1", vendasHoje: "1", vendasSemana: "1" });
       });
 
       await t.test("Ligar depois: precisa do dia («Amanhã»)", async () => {
@@ -640,7 +652,7 @@ for (const ecra of ECRAS) {
         const refs = await page.getByTestId("item-lista").evaluateAll((els) => els.map((e) => e.getAttribute("data-ref")));
         assert.deepEqual(refs, ["C-0201", "C-0202"]);
         const sophie = page.locator('[data-testid="item-lista"][data-ref="C-0201"]');
-        assert.equal(await sophie.getByTestId("temperatura").innerText(), "AVALIAR_CHAMADA");
+        assert.equal(await sophie.getByTestId("temperatura").innerText(), "Avaliar chamada");
         assert.equal(limpo(await sophie.getByTestId("quando-viagem").innerText()), "Chegou ontem 08:20");
         assert.equal(await sophie.getByTestId("cliente-novo").innerText(), "Cliente novo");
         const hans = page.locator('[data-testid="item-lista"][data-ref="C-0202"]');
@@ -1321,7 +1333,18 @@ for (const ecra of ECRAS) {
     const foto = async (nome, alvo) => CAPTURAS && (alvo || page).screenshot({ path: `${CAPTURAS}/${ecra.nome}-google-${nome}.png`, ...(alvo ? {} : { fullPage: true }) });
     const cartao = () => page.getByTestId("proxima");
     const g = (id) => cartao().getByTestId(id);
-    const cont = async () => [await page.getByTestId("cont-google-pedidas").innerText(), await page.getByTestId("cont-google-feitas").innerText()];
+    // 22/12: os números do dia estão na lista (o início). Com um cartão aberto: volta à lista, lê, e abre outra vez o mesmo cliente
+    const cont = async () => {
+      const ref = (await cartao().count()) ? await cartao().getAttribute("data-ref") : "";
+      if (ref) await page.getByTestId("ver-lista").click();
+      await verMais(page);
+      const n = [await page.getByTestId("cont-google-pedidas").innerText(), await page.getByTestId("cont-google-feitas").innerText()];
+      if (ref) {
+        await page.locator(`[data-testid="item-lista"][data-ref="${ref}"]`).getByTestId("abrir-cliente").click();
+        await cartao().waitFor();
+      }
+      return n;
+    };
     const quantos = (accao) => recebidos.filter((r) => r.action === accao).length;
     try {
       modo = "ligado";
@@ -1342,8 +1365,10 @@ for (const ecra of ECRAS) {
       await t.test("nota 5: um toque → «Enviado ✓», «⭐ Avaliação pedida» com a hora, o botão 1 bloqueado e o «Cliente avaliou»", async () => {
         assert.equal(await cartao().getAttribute("data-ref"), "C-0101");
         assert.deepEqual(await cont(), ["0", "0"]);
+        await page.getByTestId("ver-lista").click();
         assert.equal(await page.getByTestId("progresso").getByText("avaliações pedidas").count(), 1);
         assert.equal(await page.getByTestId("progresso").getByText("avaliações feitas").count(), 1);
+        await escolherNaLista(page, "C-0101");
         assert.equal(limpo(await g("google-pedir").innerText()), "Pedir avaliação no Google");
         assert.ok(await g("google-pedir").isEnabled());
         for (const id of ["google-avaliou", "google-estado", "google-nota-baixa", "google-outra-vez"]) assert.equal(await g(id).count(), 0, id);
@@ -1361,6 +1386,9 @@ for (const ecra of ECRAS) {
         assert.ok(await g("google-pedir").isDisabled(), "não envia duas vezes");
         assert.ok(await g("google-avaliou").isEnabled());
         assert.deepEqual(await cont(), ["1", "0"]);
+        await page.getByTestId("ver-lista").click();
+        assert.match(limpo(await page.locator('[data-testid="item-lista"][data-ref="C-0101"]').getByTestId("google-estado").innerText()), /Avaliação pedida/, "a linha da lista também o diz logo");
+        await escolherNaLista(page, "C-0101");
         await semDeslize(page, "google pedida");
         if (CAPTURAS) {
           await page.waitForTimeout(1200);
@@ -1437,11 +1465,10 @@ for (const ecra of ECRAS) {
         comResumo = true;
         try {
           await page.reload();
-          await proxima(page);
+          await page.getByTestId("lista").waitFor();
           // 22/12: ao recarregar aparece logo a lista guardada; os números do servidor chegam a seguir
           for (let i = 0; i < 40 && (await cont()).join() !== "2,2"; i++) await page.waitForTimeout(100);
           assert.deepEqual(await cont(), ["2", "2"], "os do backend (toda a equipa)");
-          await page.getByTestId("ver-lista").click();
           await page.getByTestId("lista").waitFor();
           const item = (ref) => page.locator(`[data-testid="item-lista"][data-ref="${ref}"]`).getByTestId("google-estado");
           assert.equal(limpo(await item("C-0101").innerText()), "✅ Avaliou no Google");

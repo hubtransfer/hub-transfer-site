@@ -5,6 +5,7 @@
 // Concluir uma viagem (ou no-show) não faz descer o número do topo; cancelar faz.
 // Antes: npm run build. Correr: node --test tests/pastilhas.e2e.mjs · Captura: PASTILHAS_CAPTURA=ficheiro.png
 // Porta 3115; os pedidos ao Apps Script são interceptados. Dados todos inventados.
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -32,10 +33,10 @@ const base = (o) => ({ date: DIA, phone: "", language: "PT", pax: "2", driver: "
 /** 2 chegadas (Sedan), 1 recolha (MPV); sem tours, restaurante, Business, Luxo nem sem categoria. */
 function viagens({ comRecolha = true, estados = {} } = {}) {
   const l = [
-    base({ id: "1", rowIndex: "1", client: "Cliente A", origin: "Aeroporto de Lisboa", flight: "TP1", pickupTime: "09:00", tipoViagem: "CHEGADA", categoriaNome: "Sedan" }),
-    base({ id: "2", rowIndex: "2", client: "Cliente B", origin: "Aeroporto de Lisboa", flight: "TP2", pickupTime: "10:00", tipoViagem: "CHEGADA", categoriaNome: "Sedan" }),
+    base({ id: "99900001", rowIndex: "99900001", client: "Cliente A", origin: "Aeroporto de Lisboa", flight: "TP1", pickupTime: "09:00", tipoViagem: "CHEGADA", categoriaNome: "Sedan" }),
+    base({ id: "99900002", rowIndex: "99900002", client: "Cliente B", origin: "Aeroporto de Lisboa", flight: "TP2", pickupTime: "10:00", tipoViagem: "CHEGADA", categoriaNome: "Sedan" }),
   ];
-  if (comRecolha) l.push(base({ id: "3", rowIndex: "3", client: "Cliente C", origin: "Hotel Inventado, Lisboa", pickupTime: "11:00", tipoViagem: "RECOLHA", categoriaNome: "MPV" }));
+  if (comRecolha) l.push(base({ id: "99900003", rowIndex: "99900003", client: "Cliente C", origin: "Hotel Inventado, Lisboa", pickupTime: "11:00", tipoViagem: "RECOLHA", categoriaNome: "MPV" }));
   return l.map((v) => ({ ...v, ...(estados[v.id] || {}) }));
 }
 
@@ -143,12 +144,12 @@ for (const [nomeMotor, motor] of [["chromium", chromium], ["webkit", webkit]]) {
       const doDia = { "filtro-tipo-TODOS": "3", "filtro-tipo-CHEGADA": "2", "filtro-tipo-RECOLHA": "1", "total-categoria-Sedan": "Sedan 2", "total-categoria-MPV": "MPV 1" };
       assert.deepEqual(await numeros(), doDia);
       // concluída: sai da lista de por fazer, mas o número do topo fica
-      estados["1"] = { statusMotorista: "FINALIZADO", status: "CONCLUIDA", concluida: true };
+      estados["99900001"] = { statusMotorista: "FINALIZADO", status: "CONCLUIDA", concluida: true };
       await sincronizar();
       await page.getByText("Cliente A", { exact: true }).first().waitFor({ state: "hidden", timeout: 15_000 });
       assert.deepEqual(await numeros(), doDia, "concluir não faz descer o topo");
       // no-show: também conta
-      estados["2"] = { statusMotorista: "NO_SHOW", status: "NO_SHOW" };
+      estados["99900002"] = { statusMotorista: "NO_SHOW", status: "NO_SHOW" };
       await sincronizar();
       await page.getByText("Cliente B", { exact: true }).first().waitFor({ state: "hidden", timeout: 15_000 });
       assert.deepEqual(await numeros(), doDia, "no-show não faz descer o topo");
@@ -157,7 +158,7 @@ for (const [nomeMotor, motor] of [["chromium", chromium], ["webkit", webkit]]) {
       await page.getByText("Cliente C", { exact: true }).first().waitFor();
       await page.getByTestId("filtro-tipo-TODOS").click();
       // cancelada: sai das contas
-      estados["3"] = { status: "CANCELADA" };
+      estados["99900003"] = { status: "CANCELADA" };
       await sincronizar();
       await page.getByTestId("filtro-tipo-RECOLHA").waitFor({ state: "detached", timeout: 15_000 });
       assert.deepEqual(await numeros(), { "filtro-tipo-TODOS": "2", "filtro-tipo-CHEGADA": "2", "total-categoria-Sedan": "Sedan 2" }, "a cancelada sai do topo");
