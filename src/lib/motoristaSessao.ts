@@ -95,6 +95,7 @@ export const CHAVES_DADOS_MOTORISTA = [
   "hub_driver_name",       // chave antiga — já não se usa
   "hub_trips_cache",       // viagens guardadas (trips-cache.ts)
   "hub_driver_last_sync",  // hora do último sync
+  "hub_driver_confirmado", // 23/12: o nome já confirmado na lista oficial, para este crachá (confirmacaoGuardada)
 ] as const;
 
 /** O mínimo da sessão que estas funções lêem (AuthSession em auth.ts). */
@@ -212,6 +213,39 @@ export function resolverIdentidade(
   const oficial = nomeOficial(m.nome, lista);
   if (!oficial) return { estado: "pede_ajuda", nome: m.nome };
   return { estado: "ok", nome: oficial, prazo: m.prazo };
+}
+
+// ─── 23/12/2026: abrir depressa ───
+// Depois de o nome do login ser confirmado na lista oficial, guarda-se essa confirmação JUNTO com a marca do crachá.
+// Ao reabrir a app com o MESMO crachá dentro do prazo, mostra-se logo a última lista guardada desse motorista e a lista
+// oficial volta a ser pedida por trás: se o nome já lá não estiver, ou o crachá for recusado, tudo sai como sempre.
+// Não decide quem é o motorista: isso continua a ser só o crachá do login. Sair da conta (ou entrar) apaga-a.
+const CHAVE_CONFIRMADO = "hub_driver_confirmado";
+/** O fim da assinatura do crachá: chega para saber que é o mesmo, sem guardar outra cópia dele. */
+const marcaDoCracha = (c: unknown) => (typeof c === "string" && c.length > 12 ? c.slice(-12) : "");
+
+export function guardarConfirmacao(
+  armazem: { setItem(k: string, v: string): void } | null | undefined,
+  sessao: SessaoMotoristaLida | null | undefined,
+  nomeOficialConfirmado: string,
+): void {
+  const m = marcaDoCracha(sessao?.cracha);
+  if (!armazem || !m || !nomeOficialConfirmado) return;
+  try { armazem.setItem(CHAVE_CONFIRMADO, JSON.stringify({ m, nome: nomeOficialConfirmado })); } catch { /* */ }
+}
+
+/** O nome oficial já confirmado para este crachá, ou null (outro crachá, outro nome, nada guardado). */
+export function confirmacaoGuardada(
+  armazem: { getItem(k: string): string | null } | null | undefined,
+  sessao: SessaoMotoristaLida | null | undefined,
+): string | null {
+  try {
+    const c = JSON.parse(armazem?.getItem(CHAVE_CONFIRMADO) || "null") as { m?: unknown; nome?: unknown } | null;
+    if (!c || typeof c.nome !== "string" || !c.m || c.m !== marcaDoCracha(sessao?.cracha)) return null;
+    return typeof sessao?.name === "string" && chaveNome(c.nome) === chaveNome(sessao.name) ? c.nome : null;
+  } catch {
+    return null;
+  }
 }
 
 /** O mínimo de um Storage que estas funções usam. */
