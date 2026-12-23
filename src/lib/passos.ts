@@ -140,7 +140,8 @@ export function motivoLimpo(m: unknown): string {
 }
 
 export function lerResposta(json: unknown, idPedido: string): Leitura {
-  if (crachaRecusado(json)) return { r: "sessao" };
+  // «sem_cracha» («Entre outra vez com a sua senha»): também é a sessão. O passo fica guardado até entrar outra vez
+  if (crachaRecusado(json) || (json as { motivo?: unknown } | null)?.motivo === "sem_cracha") return { r: "sessao" };
   if (!json || typeof json !== "object" || Array.isArray(json)) return { r: "duvida", mensagem: "" };
   const j = json as { ok?: unknown; success?: unknown; motivo?: unknown; message?: unknown; error?: unknown; texto?: unknown; atualizar?: unknown; repetir?: unknown; repetido?: unknown; atrasado?: unknown; idPedido?: unknown };
   if (j.success === true || (j.ok === true && j.success !== false)) return { r: "gravado", conhece: j.idPedido === idPedido || j.repetido === true || j.atrasado === true, ...(j.atrasado === true ? { atrasado: true } : {}) };

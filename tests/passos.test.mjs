@@ -287,6 +287,7 @@ test("respostas: o que é recusa, dúvida, sessão; e a operadora nunca aparece 
   assert.equal(lerResposta({ success: true, idPedido: "x" }, "x").conhece, true);
   assert.equal(lerResposta({ success: true, idPedido: "y" }, "x").conhece, false);
   assert.equal(lerResposta({ ok: false, motivo: "sessao" }, "x").r, "sessao");
+  assert.equal(lerResposta({ ok: false, success: false, motivo: "sem_cracha", message: "Entre outra vez com a sua senha." }, "x").r, "sessao");
   assert.equal(lerResposta({ success: false, message: "A lista mudou.", atualizar: true }, "x").r, "recusado");
   assert.equal(lerResposta({ status: "error", message: "x" }, "x").r, "duvida");
   assert.equal(lerResposta(null, "x").r, "duvida");
