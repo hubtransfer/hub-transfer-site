@@ -140,6 +140,8 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await diz(/3 viagens hoje: 1 em curso · 2 concluídas/);
     assert.equal(await page.getByText("Cliente Tres").count(), 0);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(300);
     await foto(page, `${nome}-motorista-2-passou-a-outro`);
     await page.getByRole("button", { name: "Amanhã" }).click();
     await page.getByText(/Nenhuma viagem para/).waitFor();
