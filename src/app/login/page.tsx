@@ -19,6 +19,9 @@ export default function LoginPage() {
   const [sessaoAcabou, setSessaoAcabou] = useState(false);
   useEffect(() => setSessaoAcabou(new URLSearchParams(window.location.search).get(PARAM_SESSAO) === "acabou"), []);
 
+  // 23/12: a página do motorista vem já a caminho enquanto ele escreve a senha
+  useEffect(() => { router.prefetch("/driver/trips"); }, [router]);
+
   const handleLogin = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();

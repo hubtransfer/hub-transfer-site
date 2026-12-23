@@ -138,6 +138,7 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
   const saveToLocal = useCallback((
     d: string,
     proofs: { key: ProofKey; label: string; fileName: string; mime: string; data: string }[],
+    enviada: boolean, // o servidor recebeu-as: esta cópia pode apagar-se ao sair da conta (provasGuardadas.ts)
   ) => {
     try {
       const key = `hub_noshow_${tripId}_${d}`;
@@ -149,6 +150,7 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
         notes,
         proofCount: proofs.length,
         proofs,
+        enviada,
       };
       localStorage.setItem(key, JSON.stringify(record));
 
@@ -226,7 +228,7 @@ export default function NoShowModal({ isOpen, tripId, clientName, driverName, ga
       }
 
       // Fallback: always save to localStorage too
-      saveToLocal(d, proofs);
+      saveToLocal(d, proofs, savedRemote);
 
       if (recusada) {
         setToast("A sessão terminou — entre outra vez com a sua senha");

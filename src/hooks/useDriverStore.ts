@@ -15,9 +15,20 @@ import { getCachedTrips, setCachedTrips, clearCachedTrips } from '@/lib/trips-ca
 import { pedidoUnico, diaSeguinte } from '@/lib/listaDoDia';
 import { crachaPara } from '@/lib/auth';
 import { crachaRecusado } from '@/lib/motoristaSessao';
+import { aplicarPassos, type Recusa, type Sinal, type TipoPasso } from '@/lib/passos';
+import { usePassos } from '@/hooks/usePassos';
 
 // ── Helpers ─────────────────────────────────────────────────
 
+/** A hora a que a lista foi actualizada: «10:20» (hoje) ou «22/12 17:02». */
+function horaDaLista(ms: number): string {
+  const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', ...o }).format(new Date(ms));
+  const dia = fmt({ day: '2-digit', month: '2-digit', year: 'numeric' }), hora = fmt({ hour: '2-digit', minute: '2-digit' });
+  return dia === todayStr() ? hora : `${dia.slice(0, 5)} ${hora}`;
+}
+
+const MIN_ENTRE_LISTAS_MS = 60_000;   // ao voltar à app (Waze, WhatsApp…): só se pede a lista inteira se a última tiver mais do que isto
+const LISTA_ACABADA_DE_PEDIR_MS = 30_000;
 
 // ── Types ───────────────────────────────────────────────────
 
@@ -48,7 +59,15 @@ interface DriverStore {
   loadDate: (dateStr: string) => void;
   syncViagens: () => Promise<void>;
   syncViagensSilent: () => Promise<void>;
-  darBaixa: (id: string, rowIndex: string, cardId: string) => Promise<void>;
+  darBaixa: (id: string, rowIndex: string, cardId: string) => void;
+  /** 23/12: o toque do motorista. O ecrã muda logo; a gravação segue por trás (src/lib/passos.ts). */
+  darPasso: (viagem: HubViagem, tipo: TipoPasso) => void;
+  sinalPassos: Sinal;
+  recusas: Recusa[];
+  fecharRecusa: (idPedido: string) => void;
+  porGuardar: () => number;
+  /** Pede já a lista de hoje, enquanto o nome ainda está a ser confirmado. Só se guarda: não se mostra. */
+  prepararLista: (nome: string) => void;
   showNameplate: (name: string) => void;
   closeNameplate: () => void;
 }
@@ -73,6 +92,9 @@ export function useDriverStore(): DriverStore {
   // Track previous payload to only re-render on real changes
   const prevViagensKeyRef = useRef('');
   const lastChangeRef = useRef('');
+  // 23/12: o dia da lista que está no ecrã, quando se pediu, e a hora do SERVIDOR quando a leu
+  const [diaDaLista, setDiaDaLista] = useState('');
+  const ultimaListaRef = useRef({ dia: '', em: 0, servidor: 0 });
 
   // Keep refs so the interval callback always reads the latest values
   const driverNameRef = useRef(driverName);
@@ -88,9 +110,10 @@ export function useDriverStore(): DriverStore {
     return pedidoUnico(`drv|${me}|${dia}`, async () => {
       // Em modo motorista o pedido leva SEMPRE &motorista= — o backend só devolve as viagens dele
       const url = `${gasUrl}?action=viagens&t=${Date.now()}${dateParam ? `&data=${encodeURIComponent(dateParam)}` : ''}&motorista=${encodeURIComponent(name)}${crachaPara(gasUrl)}`;
+      const inicio = Date.now();
       const res = await fetch(url, { redirect: 'follow' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
+      return { json: await res.json(), inicio };
     });
   }, [gasUrl]);
 
@@ -108,13 +131,43 @@ export function useDriverStore(): DriverStore {
     if (!me || !amanha || preCarregadoRef.current === `${me}|${amanha}`) return;
     preCarregadoRef.current = `${me}|${amanha}`;
     pedirDia(name, amanha, amanha)
-      .then((json) => {
+      .then(({ json }) => {
         if (crachaRecusado(json) || chaveMotorista(driverNameRef.current) !== me) return;
         const raw: HubViagem[] = Array.isArray(json) ? json : (json.viagens || []);
         setCachedTrips(soAsDele(raw, me), amanha + ':' + me);
       })
       .catch(() => { preCarregadoRef.current = ''; });
   }, [pedirDia]);
+
+  /** Uma lista acabada de chegar vai para o ecrã (se ainda for o dia que lá está). */
+  const mostrarLista = useCallback((lista: HubViagem[], dia: string, inicio: number, servidor: number) => {
+    if ((selectedDateRef.current || todayStr()) !== dia) return;
+    if (ultimaListaRef.current.dia === dia && ultimaListaRef.current.em > inicio) return; // chegou depois de uma mais nova
+    ultimaListaRef.current = { dia, em: inicio, servidor };
+    setIsFromCache(false);
+    setCacheAge(null);
+    setLastSyncTime(horaDaLista(Date.now()));
+    setDiaDaLista(dia);
+    const key = JSON.stringify(lista);
+    if (key !== prevViagensKeyRef.current) {
+      prevViagensKeyRef.current = key;
+      setViagens(lista);
+    }
+  }, []);
+
+  /** A última lista guardada deste dia, com a hora a que foi actualizada. false = não há. */
+  const mostrarGuardada = useCallback((me: string, dia: string): boolean => {
+    const cached = getCachedTrips<HubViagem[]>(dia + ':' + me);
+    if (!cached) return false;
+    setViagens(soAsDele(cached.data, me));
+    prevViagensKeyRef.current = '';
+    ultimaListaRef.current = { dia, em: 0, servidor: 0 };
+    setDiaDaLista(dia);
+    setIsFromCache(true);
+    setCacheAge(cached.age);
+    setLastSyncTime(horaDaLista(cached.ts));
+    return true;
+  }, []);
 
   const syncViagensInternal = useCallback(async (silent: boolean) => {
     const name = driverNameRef.current;
@@ -127,20 +180,11 @@ export function useDriverStore(): DriverStore {
     const dateParam = selectedDateRef.current || '';
     const dia = dateParam || todayStr();
     const dateKey = dia + ':' + me;
-    if (!silent) {
-      const cached = getCachedTrips<HubViagem[]>(dateKey);
-      if (cached && viagens.length === 0) {
-        setViagens(cached.data);
-        setIsFromCache(true);
-        setCacheAge(cached.age);
-      }
-    }
-
     if (silent) setBackgroundRefreshing(true);
     else setIsLoading(true);
 
     try {
-      const json = await pedirDia(name, dia, dateParam);
+      const { json, inicio } = await pedirDia(name, dia, dateParam);
       if (crachaRecusado(json)) { setSessaoRecusada(true); return; }
       const raw: HubViagem[] = Array.isArray(json) ? json : (json.viagens || []);
       // A resposta chegou depois de o motorista mudar ou sair: deita-a fora
@@ -151,28 +195,8 @@ export function useDriverStore(): DriverStore {
       setCachedTrips(filtered, dateKey);
 
       // Entretanto o motorista foi para outro dia: esta lista fica guardada, não vai para o ecrã
-      if ((selectedDateRef.current || todayStr()) !== dia) return;
-
-      // Only update state if data actually changed
-      const key = JSON.stringify(
-        filtered.map((v) => `${v.id}|${v.statusMotorista || ''}|${v.status || ''}|${v.statusVoo || ''}|${v.etaChegada || ''}|${v.esperaEstado || ''}`)
-      );
-      const changed = key !== prevViagensKeyRef.current;
-      setIsFromCache(false);
-      setCacheAge(null);
-
-      if (changed) {
-        prevViagensKeyRef.current = key;
-        setViagens(filtered);
-
-        const now = new Date().toLocaleTimeString('pt-PT', {
-          timeZone: 'Europe/Lisbon',
-          hour: '2-digit',
-          minute: '2-digit',
-        });
-        setLastSyncTime(now);
-        try { localStorage.setItem('hub_driver_last_sync', now); } catch { /* */ }
-      }
+      mostrarLista(filtered, dia, inicio, Date.parse(json?.timestamp) || 0);
+      listaLidaRef.current(dia, inicio);
       // Hoje no ecrã: o dia seguinte carrega-se por trás, para o «Amanhã» abrir logo
       if (dia === todayStr()) preCarregarAmanha(name);
     } catch (err) {
@@ -181,29 +205,96 @@ export function useDriverStore(): DriverStore {
       if (silent) setBackgroundRefreshing(false);
       else setIsLoading(false);
     }
-  }, [viagens.length, pedirDia, preCarregarAmanha]);
+  }, [pedirDia, preCarregarAmanha, mostrarLista]);
 
   const syncViagens = useCallback(() => syncViagensInternal(false), [syncViagensInternal]);
   const syncViagensSilent = useCallback(() => syncViagensInternal(true), [syncViagensInternal]);
 
+  // ── Passos do motorista (23/12): o ecrã responde logo, a gravação segue por trás ──
+
+  /** Na dúvida sobre um passo: a lista desse dia, pedida agora (não se junta a um pedido que já ia a caminho). */
+  const lerDiaAgora = useCallback(async (dia: string): Promise<{ sessao: true } | { viagens: HubViagem[] }> => {
+    const name = driverNameRef.current, me = chaveMotorista(name), inicio = Date.now();
+    const c = new AbortController(), h = setTimeout(() => c.abort(), 50_000);
+    try {
+      const url = `${gasUrl}?action=viagens&t=${inicio}&data=${encodeURIComponent(dia)}&motorista=${encodeURIComponent(name)}${crachaPara(gasUrl)}`;
+      const res = await fetch(url, { redirect: 'follow', signal: c.signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      if (crachaRecusado(json)) return { sessao: true };
+      const raw = Array.isArray(json) ? json : json?.viagens;
+      // sem lista (erro do servidor) não se conclui nada: nem que está gravado, nem que não está
+      if (!Array.isArray(raw) || chaveMotorista(driverNameRef.current) !== me) throw new Error('sem lista');
+      const lista = soAsDele(raw, me);
+      setCachedTrips(lista, dia + ':' + me);
+      mostrarLista(lista, dia, inicio, Date.parse(json?.timestamp) || 0);
+      return { viagens: lista };
+    } finally {
+      clearTimeout(h);
+    }
+  }, [gasUrl, mostrarLista]);
+
+  const passos = usePassos(driverName, {
+    lerDia: lerDiaAgora,
+    aoSessaoRecusada: () => setSessaoRecusada(true),
+    aoRecusar: () => { void syncViagensSilent(); },
+  });
+  const listaLidaRef = useRef(passos.listaLida);
+  listaLidaRef.current = passos.listaLida;
+
+  // O que o ecrã mostra: a lista do servidor com os passos dele por cima
+  const vistas = useMemo(
+    () => aplicarPassos(viagens, passos.passos, diaDaLista, passos.agora),
+    [viagens, passos.passos, passos.agora, diaDaLista],
+  );
+  const { dar } = passos;
+  const darPasso = useCallback((v: HubViagem, tipo: TipoPasso) => { dar(v, tipo, diaDaLista || todayStr()); }, [dar, diaDaLista]);
+
+  const prepararLista = useCallback((nome: string) => {
+    const me = chaveMotorista(nome), dia = todayStr();
+    if (!me || driverNameRef.current) return;
+    pedirDia(nome, dia, '')
+      .then(({ json }) => {
+        if (crachaRecusado(json)) return; // quem trata da sessão é o pedido da lista oficial
+        const raw: HubViagem[] = Array.isArray(json) ? json : (json.viagens || []);
+        // Já entrou (o pedido foi partilhado e ele próprio guarda) ou saiu entretanto: não se guarda nada aqui
+        if (driverNameRef.current || !crachaPara(gasUrl)) return;
+        setCachedTrips(soAsDele(raw, me), dia + ':' + me);
+      })
+      .catch(() => { /* o pedido normal volta a tentar */ });
+  }, [pedirDia, gasUrl]);
+
   // ── Actions ─────────────────────────────────────────────
 
   const setDriverName = useCallback((name: string) => {
-    const changed = chaveMotorista(name) !== chaveMotorista(driverNameRef.current);
+    const me = chaveMotorista(name), antes = chaveMotorista(driverNameRef.current), changed = me !== antes;
     if (changed) {
-      // Sem contaminação entre identidades: limpa memória e cache antes de voltar a pedir
+      // Sem contaminação entre identidades: limpa a memória antes de voltar a pedir. O que está guardado só se apaga ao sair ou ao
+      // trocar de motorista (23/12: ao abrir a app ficava apagado e a última lista nunca aparecia). A chave leva o motorista.
       setViagens([]);
       prevViagensKeyRef.current = '';
       lastChangeRef.current = '';
+      ultimaListaRef.current = { dia: '', em: 0, servidor: 0 };
       setIsFromCache(false);
       setCacheAge(null);
-      clearCachedTrips();
+      if (antes) clearCachedTrips();
     }
     setDriverNameState(name);
     driverNameRef.current = name;
     // O nome nunca se guarda no telemóvel: vem sempre da sessão do login (crachá).
-    if (name && changed) syncViagens();
-  }, [syncViagens]);
+    if (!name || !changed) return;
+    const dia = selectedDateRef.current || todayStr(), guardada = getCachedTrips<HubViagem[]>(dia + ':' + me);
+    if (!mostrarGuardada(me, dia)) { void syncViagens(); return; }
+    if (guardada && Date.now() - guardada.ts < LISTA_ACABADA_DE_PEDIR_MS) {
+      // Chegou agora mesmo, enquanto o nome se confirmava: não se pede outra vez
+      ultimaListaRef.current = { dia, em: guardada.ts, servidor: 0 };
+      setIsFromCache(false);
+      setCacheAge(null);
+      preCarregarAmanha(name);
+      return;
+    }
+    void syncViagensSilent();
+  }, [syncViagens, syncViagensSilent, mostrarGuardada, preCarregarAmanha]);
 
   // Trocar de dia: mostra logo a última lista guardada desse dia (se houver) e actualiza por trás («a actualizar…»);
   // sem lista guardada, esvazia e mostra o «a carregar» até chegar. Nunca fica a lista do dia anterior no ecrã.
@@ -214,48 +305,26 @@ export function useDriverStore(): DriverStore {
       selectedDateRef.current = dateStr;
       prevViagensKeyRef.current = '';
       const me = chaveMotorista(driverNameRef.current);
-      const cached = me ? getCachedTrips<HubViagem[]>((dateStr || todayStr()) + ':' + me) : null;
-      if (cached) {
-        setViagens(cached.data);
-        setIsFromCache(true);
-        setCacheAge(cached.age);
+      if (me && mostrarGuardada(me, dateStr || todayStr())) {
         syncViagensSilent();
       } else {
         setViagens([]);
+        setDiaDaLista(dateStr || todayStr());
         setIsFromCache(false);
         setCacheAge(null);
         syncViagens();
       }
     },
-    [syncViagens, syncViagensSilent],
+    [syncViagens, syncViagensSilent, mostrarGuardada],
   );
 
+  // O gesto de concluir (segurar e arrastar o cartão): também responde logo e segue por trás
   const darBaixa = useCallback(
-    async (id: string, rowIndex: string, cardId: string) => {
-      try {
-        const url = `${gasUrl}?action=completar&id=${encodeURIComponent(id)}&row=${encodeURIComponent(rowIndex)}&t=${Date.now()}${crachaPara(gasUrl)}`;
-        const res = await fetch(url, { redirect: 'follow' });
-        const data = await res.json();
-        // Sessão recusada: nada fica marcado como feito; a página volta à senha
-        if (crachaRecusado(data)) { setSessaoRecusada(true); return; }
-        if (data.success) {
-          // Mark locally as done before re-syncing
-          setViagens((prev) =>
-            prev.map((v) => {
-              const vId = v.id || (v.client || '').replace(/\W/g, '');
-              return String(vId) === String(cardId)
-                ? { ...v, concluida: true, status: 'CONCLUIDA' }
-                : v;
-            }),
-          );
-        } else {
-          alert('Erro: ' + (data.error || 'Não foi possível dar baixa'));
-        }
-      } catch (err) {
-        console.error('[useDriverStore] darBaixa error:', err);
-      }
+    (id: string, rowIndex: string, cardId: string) => {
+      const v = vistas.find((x) => (id ? x.id === id : (x.client || '').replace(/\W/g, '') === cardId));
+      if (v) darPasso({ ...v, rowIndex: v.rowIndex ?? rowIndex }, 'CONCLUIR');
     },
-    [gasUrl, syncViagens],
+    [vistas, darPasso],
   );
 
   const showNameplate = useCallback((name: string) => {
@@ -275,68 +344,70 @@ export function useDriverStore(): DriverStore {
     let recolhas = 0;
     let totalPay = 0;
 
-    for (const v of viagens) {
+    for (const v of vistas) {
       const tipo = grupoTipo(detectTipo(v.origin, v.flight, v.type, v.tipoViagem));
       if (tipo === 'CHEGADA') chegadas++;
       else if (tipo === 'RECOLHA') recolhas++;
       totalPay += calcDriverPrice(v);
     }
 
-    return { total: viagens.length, chegadas, recolhas, totalPay };
-  }, [viagens]);
+    return { total: vistas.length, chegadas, recolhas, totalPay };
+  }, [vistas]);
 
   const sortedViagens: HubViagem[] = useMemo(() => {
     // Ordem cronológica pela hora que vale (a hora grande do cartão: a nova do voo, quando existe)
-    return ordenarViagensPelaHora(viagens);
-  }, [viagens]);
+    return ordenarViagensPelaHora(vistas);
+  }, [vistas]);
 
   // ── Mount: auto-sync (a identidade é injectada pela página via setDriverName,
   //    depois de validada contra a lista oficial ?action=motoristas) ──
 
   useEffect(() => {
-    try {
-      const savedSync = localStorage.getItem('hub_driver_last_sync');
-      if (savedSync) setLastSyncTime(savedSync);
-    } catch {
-      // ignore
-    }
-
-    // Ping leve a cada 60s — só faz fetch completo se lastChange mudou
-    const interval = setInterval(async () => {
+    // Ping leve: só pede a lista inteira se alguma coisa mudou DEPOIS da que está no ecrã
+    const verSeMudou = async () => {
       if (!driverNameRef.current || document.visibilityState !== 'visible') return;
       try {
         const pingRes = await fetch(`${gasUrl}?action=lastChange&t=${Date.now()}${crachaPara(gasUrl)}`, { redirect: 'follow' });
         const pingJson = await pingRes.json();
         if (crachaRecusado(pingJson)) { setSessaoRecusada(true); return; }
         const lc = (pingJson?.lastChange || '').toString();
-        if (lc && lc === lastChangeRef.current) return;
+        const dantes = lastChangeRef.current;
         lastChangeRef.current = lc;
+        if (lc && lc === dantes) return;
+        // Os dois relógios são do servidor. A lista lê a folha antes de carimbar a hora: 30 s de folga
+        const mudou = Date.parse(lc), lida = ultimaListaRef.current.servidor;
+        if (mudou && lida && mudou < lida - 30_000) return;
       } catch {
         // Fallback: se ping falhar, faz sync completo
       }
       syncViagensSilent();
-    }, 60_000);
-
-    // Sync immediately when tab becomes visible again (silent)
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible' && driverNameRef.current) {
-        syncViagensSilent();
-      }
     };
+    // a cada 60s
+    const interval = setInterval(verSeMudou, 60_000);
+
+    // Ao voltar à app: a lista inteira, a não ser que a do ecrã tenha menos de 1 minuto (idas e voltas ao Waze)
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible' || !driverNameRef.current) return;
+      if (Date.now() - ultimaListaRef.current.em >= MIN_ENTRE_LISTAS_MS) syncViagensSilent();
+    };
+    // Voltou a rede: a lista do ecrã pode ser a guardada
+    const onOnline = () => { if (driverNameRef.current && document.visibilityState === 'visible') syncViagensSilent(); };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
 
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
     };
-  }, [syncViagensSilent]);
+  }, [syncViagensSilent, gasUrl]);
 
   // ── Return ──────────────────────────────────────────────
 
   return {
     driverName,
     gasUrl,
-    viagens,
+    viagens: vistas,
     selectedDate,
     isLoading,
     isFromCache,
@@ -353,6 +424,12 @@ export function useDriverStore(): DriverStore {
     syncViagens,
     syncViagensSilent,
     darBaixa,
+    darPasso,
+    sinalPassos: passos.sinal,
+    recusas: passos.recusas,
+    fecharRecusa: passos.fecharRecusa,
+    porGuardar: passos.porGuardar,
+    prepararLista,
     showNameplate,
     closeNameplate,
   };

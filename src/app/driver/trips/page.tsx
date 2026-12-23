@@ -13,7 +13,9 @@ import NoShowModal from "@/components/driver/NoShowModal";
 import { SkeletonList } from "@/components/trips/SkeletonCard";
 import { getSession, clearSession } from "@/lib/auth";
 import type { AuthSession } from "@/lib/auth";
-import { resolverIdentidade, apagarDadosMotorista, SessaoRecusadaErro, EVENTO_SESSAO_RECUSADA } from "@/lib/motoristaSessao";
+import { resolverIdentidade, motoristaDaSessao, guardarConfirmacao, confirmacaoGuardada, apagarDadosMotorista, SessaoRecusadaErro, EVENTO_SESSAO_RECUSADA } from "@/lib/motoristaSessao";
+import { SinalPassos, AvisoRecusa } from "@/components/driver/SinalPassos";
+import { limparPassosAoSair } from "@/lib/passos";
 import ChangePasswordModal from "@/components/shared/ChangePasswordModal";
 import {
   HUB_CENTRAL_URL,
@@ -78,9 +80,17 @@ export default function DriverTripsPage() {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); };
   }, [lerSessao]);
 
+  // 23/12 (abrir depressa): com o MESMO crachá já confirmado na lista oficial, não se espera outra vez por ela para mostrar a
+  // última lista guardada; a lista oficial é pedida na mesma, por trás, e manda assim que chega.
+  const listaParaConfirmar = useMemo(() => {
+    if (officialDrivers) return officialDrivers;
+    if (!sessao) return null;
+    const nome = confirmacaoGuardada(window.localStorage, sessao);
+    return nome ? [{ name: nome }] : null;
+  }, [officialDrivers, sessao]);
   const identidade = useMemo(
-    () => (sessao === undefined ? null : resolverIdentidade(sessao, officialDrivers, driversFailed, agora)),
-    [sessao, officialDrivers, driversFailed, agora],
+    () => (sessao === undefined ? null : resolverIdentidade(sessao, listaParaConfirmar, driversFailed, agora)),
+    [sessao, listaParaConfirmar, driversFailed, agora],
   );
   const estado = identidade?.estado ?? null;
   const nomeConfirmado = identidade?.estado === "ok" ? identidade.nome : "";
@@ -89,7 +99,11 @@ export default function DriverTripsPage() {
   const loadOfficialDrivers = useCallback(async () => {
     setDriversFailed(false);
     try {
-      setOfficialDrivers(await fetchMotoristas());
+      const lista = await fetchMotoristas(), s = getSession();
+      const id = resolverIdentidade(s, lista, false, Date.now());
+      if (id.estado === "ok") guardarConfirmacao(window.localStorage, s, id.nome);
+      else if (id.estado === "pede_ajuda") apagarDadosMotorista(window.localStorage); // saiu da lista: nem a guardada
+      setOfficialDrivers(lista);
     } catch (e) {
       if (e instanceof SessaoRecusadaErro) setRecusada(true);
       else setDriversFailed(true);
@@ -97,8 +111,18 @@ export default function DriverTripsPage() {
   }, []);
   const temMotorista = estado !== null && estado !== "login";
   useEffect(() => {
-    if (temMotorista && !officialDrivers) loadOfficialDrivers();
+    if (!temMotorista || officialDrivers) return;
+    loadOfficialDrivers();
+    // As viagens pedem-se ao mesmo tempo (dantes só depois da lista oficial); só se mostram com o nome confirmado
+    const m = motoristaDaSessao(getSession(), Date.now());
+    if (m.ok && estado === "a_confirmar") store.prepararLista(m.nome);
   }, [temMotorista]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Abriu sem rede: quando ela voltar, confirma-se o nome
+  useEffect(() => {
+    if (!temMotorista || officialDrivers) return;
+    window.addEventListener("online", loadOfficialDrivers);
+    return () => window.removeEventListener("online", loadOfficialDrivers);
+  }, [temMotorista, officialDrivers, loadOfficialDrivers]);
 
   /* ── Um botão (estados da viagem, no-show, dar baixa, mensagem, senha) teve a sessão recusada ── */
   useEffect(() => {
@@ -120,7 +144,7 @@ export default function DriverTripsPage() {
     if (identidade?.estado !== "login") return;
     // Outro papel (ex.: o gestor) não perde a sessão dele; só sai desta página.
     if (identidade.motivo === "nao_e_motorista") {
-      try { apagarDadosMotorista(localStorage); } catch { /* */ }
+      try { apagarDadosMotorista(localStorage); limparPassosAoSair(localStorage); } catch { /* */ }
     } else {
       clearSession();
     }
@@ -135,10 +159,13 @@ export default function DriverTripsPage() {
   /* ── Auto-sync silencioso: intervalo gerido pelo useDriverStore com ping lastChange ── */
 
   /* ── Logout: o clearSession apaga a sessão, o nome e as viagens guardadas ── */
+  const { porGuardar } = store;
   const handleLogout = useCallback(() => {
+    // Só pergunta se ainda houver passos por gravar (ficam no telemóvel e seguem quando ELE voltar a entrar)
+    if (porGuardar() > 0 && !window.confirm("Ainda há passos por guardar. Se sair agora, só seguem quando voltar a entrar.\n\nQuer sair?")) return;
     clearSession();
     router.replace("/login");
-  }, [router]);
+  }, [router, porGuardar]);
 
   /* ── Nameplate ── */
   const openNameplate = useCallback((name: string, destination?: string) => {
@@ -351,6 +378,9 @@ export default function DriverTripsPage() {
         </div>
       </header>
 
+      <SinalPassos sinal={store.sinalPassos} />
+      <AvisoRecusa recusas={store.recusas} nome={(r) => driverTrips.find((v) => v.id === r.viagemId)?.client ?? ""} onFechar={store.fecharRecusa} />
+
       {/* ── STATS ── */}
       <div className="px-4 pt-3 pb-2 space-y-2">
         <div className="flex gap-2">
@@ -469,6 +499,7 @@ export default function DriverTripsPage() {
                     viagem={viagem}
                     driverName={store.driverName}
                     onDarBaixa={store.darBaixa}
+                    onPasso={store.darPasso}
                     onShowNameplate={openNameplate}
                     onRefresh={store.syncViagensSilent}
                     ajuda={ajudaDoCartao(viagem)}

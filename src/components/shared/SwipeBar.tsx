@@ -7,6 +7,8 @@ import { CheckCircle, Target, MapPin, Check } from "lucide-react";
 import { HUB_CENTRAL_URL } from "@/lib/trips";
 import { crachaParam } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
+import { prepararPosicao } from "@/lib/posicao";
+import type { PassoBarra } from "@/lib/passos";
 
 type TripStatus = "PENDENTE" | "A_CAMINHO" | "NO_LOCAL" | "EM_VIAGEM" | "FINALIZADO";
 
@@ -19,6 +21,9 @@ interface SwipeBarProps {
   coordsOrigem?: string;
   coordsDestino?: string;
   onStatusChange?: (newStatus: TripStatus) => void;
+  /** App do motorista (23/12): o passo entra na fila do telemóvel, o ecrã avança logo e a gravação segue por trás
+   *  (src/lib/passos.ts). Sem isto (gestor), a barra faz como sempre: pede o GPS, grava, espera e só depois avança. */
+  onPasso?: (passo: PassoBarra) => void;
 }
 
 /** Haversine distance in meters */
@@ -86,7 +91,7 @@ const PlaneIcon = ({ size = 22, color = "#fff" }: { size?: number; color?: strin
   </svg>
 );
 
-export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, destination, coordsOrigem, coordsDestino, onStatusChange }: SwipeBarProps) {
+export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, destination, coordsOrigem, coordsDestino, onStatusChange, onPasso }: SwipeBarProps) {
   const [status, setStatus] = useState<TripStatus>(() => mapInitialStatus(initialStatus || ""));
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -96,6 +101,7 @@ export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, dest
   const [distanceConfirm, setDistanceConfirm] = useState<{ dist: number; cb: () => void } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const startXRef = useRef(0);
+  const dragXRef = useRef(0); // onde está o dedo AGORA: num telemóvel lento o último movimento ainda podia não estar desenhado ao largar
   const widthRef = useRef(0);
 
   const stepIdx = STEPS.findIndex((s) => s.from === status);
@@ -107,7 +113,13 @@ export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, dest
   }, [initialStatus]);
 
   // Request GPS permission on mount
+  const imediato = !!onPasso;
   useEffect(() => {
+    if (imediato) {
+      let vivo = true;
+      void prepararPosicao().then((ok) => { if (vivo) setGpsBlocked(!ok); });
+      return () => { vivo = false; };
+    }
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         () => setGpsBlocked(false),
@@ -115,24 +127,38 @@ export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, dest
         { enableHighAccuracy: false, timeout: 5000 }
       );
     }
-  }, []);
+  }, [imediato]);
 
+  const ultimoPassoRef = useRef(0);
   const onStart = useCallback((clientX: number) => {
+    if (Date.now() - ultimoPassoRef.current < 500) return; // toque duplo: o avião ainda está a voltar ao início
     if (!step || sending || isDone) return;
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
     widthRef.current = rect.width - 48;
     startXRef.current = clientX;
+    dragXRef.current = 0;
     setDragging(true);
   }, [step, sending, isDone]);
 
   const onMove = useCallback((clientX: number) => {
     if (!dragging) return;
-    setDragX(Math.max(0, Math.min(clientX - startXRef.current, widthRef.current)));
+    dragXRef.current = Math.max(0, Math.min(clientX - startXRef.current, widthRef.current));
+    setDragX(dragXRef.current);
   }, [dragging]);
 
   const doConfirm = useCallback(async () => {
     if (!step) return;
+    if (onPasso) {
+      if (Date.now() - ultimoPassoRef.current < 500) return;
+      ultimoPassoRef.current = Date.now();
+      setStatus(step.to);
+      onPasso(step.to as PassoBarra);
+      try { navigator.vibrate?.(200); } catch { /* */ }
+      setFlash(true);
+      setTimeout(() => setFlash(false), 400);
+      return;
+    }
     setSending(true);
     try { navigator.vibrate?.(200); } catch { /* */ }
     setFlash(true);
@@ -143,12 +169,12 @@ export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, dest
     setStatus(step.to);
     onStatusChange?.(step.to);
     setSending(false);
-  }, [step, rowIndex, onStatusChange]);
+  }, [step, rowIndex, onStatusChange, onPasso]);
 
   const onEnd = useCallback(async () => {
     if (!dragging || !step) { setDragging(false); setDragX(0); return; }
     setDragging(false);
-    const pct = dragX / widthRef.current;
+    const pct = dragXRef.current / widthRef.current;
 
     if (pct >= THRESHOLD) {
       // Distance validation for NO_LOCAL and FINALIZADO
@@ -157,7 +183,7 @@ export default function SwipeBar({ tripId, rowIndex, initialStatus, origin, dest
       await doConfirm();
     }
     setDragX(0);
-  }, [dragging, dragX, step, doConfirm]);
+  }, [dragging, step, doConfirm]);
 
   // Touch
   const onTouchStart = useCallback((e: React.TouchEvent) => onStart(e.touches[0].clientX), [onStart]);
