@@ -28,6 +28,7 @@ function horaDaLista(ms: number): string {
 }
 
 const MIN_ENTRE_LISTAS_MS = 60_000;   // ao voltar à app (Waze, WhatsApp…): só se pede a lista inteira se a última tiver mais do que isto
+const LIMITE_LISTA_MS = 60_000;
 const LISTA_ACABADA_DE_PEDIR_MS = 30_000;
 
 // ── Types ───────────────────────────────────────────────────
@@ -110,10 +111,18 @@ export function useDriverStore(): DriverStore {
     return pedidoUnico(`drv|${me}|${dia}`, async () => {
       // Em modo motorista o pedido leva SEMPRE &motorista= — o backend só devolve as viagens dele
       const url = `${gasUrl}?action=viagens&t=${Date.now()}${dateParam ? `&data=${encodeURIComponent(dateParam)}` : ''}&motorista=${encodeURIComponent(name)}${crachaPara(gasUrl)}`;
-      const inicio = Date.now();
-      const res = await fetch(url, { redirect: 'follow' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return { json: await res.json(), inicio };
+      // Com limite: um pedido pendurado (rede fraca) não pode prender os seguintes, que esperam por ele
+      const inicio = Date.now(), c = new AbortController(), h = setTimeout(() => c.abort(), LIMITE_LISTA_MS);
+      try {
+        const res = await fetch(url, { redirect: 'follow', signal: c.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const json = await res.json();
+        // Um erro do servidor não é um dia sem viagens: fica a lista que está. (Uma recusa, com «motivo», segue como sempre.)
+        if (!Array.isArray(json) && !Array.isArray(json?.viagens) && !json?.motivo) throw new Error('sem lista');
+        return { json, inicio };
+      } finally {
+        clearTimeout(h);
+      }
     });
   }, [gasUrl]);
 
@@ -215,7 +224,7 @@ export function useDriverStore(): DriverStore {
   /** Na dúvida sobre um passo: a lista desse dia, pedida agora (não se junta a um pedido que já ia a caminho). */
   const lerDiaAgora = useCallback(async (dia: string): Promise<{ sessao: true } | { viagens: HubViagem[] }> => {
     const name = driverNameRef.current, me = chaveMotorista(name), inicio = Date.now();
-    const c = new AbortController(), h = setTimeout(() => c.abort(), 50_000);
+    const c = new AbortController(), h = setTimeout(() => c.abort(), LIMITE_LISTA_MS);
     try {
       const url = `${gasUrl}?action=viagens&t=${inicio}&data=${encodeURIComponent(dia)}&motorista=${encodeURIComponent(name)}${crachaPara(gasUrl)}`;
       const res = await fetch(url, { redirect: 'follow', signal: c.signal });

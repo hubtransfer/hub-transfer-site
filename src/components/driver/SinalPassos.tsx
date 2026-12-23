@@ -8,7 +8,7 @@ import type { Recusa, Sinal, TipoPasso } from "@/lib/passos";
 
 export function SinalPassos({ sinal }: { sinal: Sinal }) {
   return (
-    <div className="sticky top-[62px] z-40 h-0 flex justify-center pointer-events-none" role="status" aria-live="polite">
+    <div className="sticky top-[72px] z-40 h-0 flex justify-center pointer-events-none" role="status" aria-live="polite">
       {sinal && (
         <span data-testid="sinal-passos" data-sinal={sinal}
           className={`mt-1 h-6 inline-flex items-center gap-1.5 rounded-full border bg-[#0A0A0A] px-3 font-mono text-[11px] font-semibold whitespace-nowrap shadow-lg ${
