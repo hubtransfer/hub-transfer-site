@@ -2,8 +2,9 @@
 // Os pedidos são interceptados no browser; nada chega ao HUB-Central verdadeiro. Motoristas e viagens inventados.
 //
 // Modela o backend de hoje (CONFIG_E_CONSTANTES.js): o updateDriverStatus grava SEMPRE que é chamado (por isso uma repetição às
-// cegas conta duas vezes em «gravacoes»). Com conheceIdPedido: true, modela o que está a ser preparado: o mesmo idPedido grava
-// uma vez só e a resposta traz o idPedido de volta.
+// cegas conta duas vezes em «gravacoes»). Com conheceIdPedido: true, modela o PASSOS_MOTORISTA.js (no ar desde 23/12): o mesmo
+// idPedido grava uma vez só («repetido»), um passo atrasado não faz a viagem recuar («atrasado»), ocupado ou ainda a gravar pede
+// para «repetir», e o idPedido volta em todas as respostas.
 
 export const MOTORISTA = "Motorista Teste";
 export const OUTRO = "Outro Inventado";
@@ -31,6 +32,7 @@ export function viagem(n, x = {}) {
 }
 
 const CAMPO_HORA = { A_CAMINHO: "horaACaminho", NO_LOCAL: "horaNoLocal", EM_VIAGEM: "horaInicio", FINALIZADO: "horaFim" };
+const LUGAR = (s) => (/NO_?SHOW/.test(s) ? 9 : { A_CAMINHO: 1, NO_LOCAL: 2, EM_VIAGEM: 3, FINALIZADO: 4 }[s] || 0);
 const horaLx = (iso) => new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit" }).format(iso ? new Date(iso) : new Date());
 
 /** Um servidor falso. Mexe-se nele a meio do teste: srv.demora = 8000, srv.semRede = true, srv.perderResposta = 1… */
@@ -43,11 +45,14 @@ export function criarBackend(o = {}) {
     recusar: null,           // {ok:false, success:false, motivo, message} para o próximo passo
     sessaoAcabada: false,
     conheceIdPedido: false,
+    ocupado: 0,              // (backend novo) os próximos N passos ouvem «repetir» sem gravar
+    emCurso: new Set(),
     viagens: [viagem(1), viagem(2), viagem(3, { statusMotorista: "FINALIZADO", status: "CONCLUIDA", concluida: true })],
     motoristas: [MOTORISTA, OUTRO],
     pedidos: [],             // {a, q, em}
     gravacoes: [],           // {id, status, idPedido, feitoEm, lat, lng} — cada escrita na «folha»
     vistos: new Map(),
+    atrasados: [],
     mudou: new Date(Date.now() - 3_600_000).toISOString(),
     ...o,
   };
@@ -59,6 +64,11 @@ export function criarBackend(o = {}) {
     if (srv.conheceIdPedido && q.idPedido && srv.vistos.has(q.idPedido)) return { ...srv.vistos.get(q.idPedido), repetido: true };
     const v = srv.achar(q);
     if (!v) return { success: false, message: "Esta viagem já não está na folha. Actualiza a página.", atualizar: true };
+    if (srv.conheceIdPedido && a === "updateDriverStatus" && LUGAR(v.statusMotorista) > LUGAR(q.status)) {
+      const r = { success: true, status: q.status, row: Number(q.rowIndex), atrasado: true, estadoActual: v.statusMotorista, idPedido: q.idPedido };
+      srv.vistos.set(q.idPedido, r); srv.atrasados.push(q.status);
+      return r;
+    }
     let r;
     if (a === "completar") { v.concluida = true; v.status = "CONCLUIDA"; r = { success: true, id: v.id, status: "CONCLUIDA" }; }
     else if (a === "marcarNoShow") { v.statusMotorista = "NO_SHOW"; r = { success: true, estado: "NO_SHOW" }; }
@@ -87,8 +97,16 @@ export function criarBackend(o = {}) {
       if (srv.sessaoAcabada) { await dorme(t / 2); await mandar({ ok: false, success: false, motivo: "sessao" }); return; }
       if (srv.falharAntes > 0) { srv.falharAntes--; await largar(); return; }
       if (srv.recusar) { const r = srv.recusar; srv.recusar = null; await dorme(t / 2); await mandar(r); return; }
+      if (srv.conheceIdPedido && q.idPedido && (srv.ocupado > 0 || srv.emCurso.has(q.idPedido))) {
+        const motivo = srv.emCurso.has(q.idPedido) ? "em_curso" : "ocupado";
+        if (motivo === "ocupado") srv.ocupado--;
+        await mandar({ success: false, repetir: true, motivo, message: "Ainda não ficou gravado. A app tenta outra vez daqui a pouco.", idPedido: q.idPedido });
+        return;
+      }
+      srv.emCurso.add(q.idPedido);
       const r = gravar(a, q);
       await dorme(t / 2);
+      srv.emCurso.delete(q.idPedido);
       if (srv.perderResposta > 0) { srv.perderResposta--; await largar(); return; }
       await mandar(r);
       return;

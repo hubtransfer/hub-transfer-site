@@ -215,4 +215,66 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
     await page.getByText(/No-show \(1\)/).waitFor({ timeout: 10_000 });
     await ate(() => srv.gravou("marcarNoShow") === 1, "no-show gravado");
   });
+
+  // ─── o backend novo, no ar desde 23/12 (PASSOS_MOTORISTA.js): gravado, repetido, atrasado, «repetir» e recusado ───
+  correr("backend novo: gravado — os quatro passos levam idPedido, feitoEm e o ID da viagem", async ({ srv, abrirApp, abrirViagem }) => {
+    srv.conheceIdPedido = true;
+    const page = await abrirApp(), c = await abrirViagem(page);
+    srv.demora = 1500;
+    for (const l of [LEGENDAS.A_CAMINHO, LEGENDAS.NO_LOCAL, LEGENDAS.EM_VIAGEM, "Viagem concluída com sucesso!"]) naHora(await arrastar(page, c, l));
+    await sinal(page, "guardado", 30_000);
+    const envios = srv.pedidos.filter((p) => p.a === "updateDriverStatus").map((p) => p.q);
+    assert.deepEqual(envios.map((q) => q.status), ["A_CAMINHO", "NO_LOCAL", "EM_VIAGEM", "FINALIZADO"]);
+    for (const q of envios) {
+      assert.match(q.idPedido, /^[0-9a-f-]{36}$/);
+      assert.equal(new Date(q.feitoEm).toISOString(), q.feitoEm);
+      assert.equal(q.id, "901 - test");
+      assert.ok(q.cracha, "com o crachá do motorista");
+    }
+    assert.equal(new Set(envios.map((q) => q.idPedido)).size, 4);
+    assert.equal(srv.gravacoes.length, 4);
+  });
+
+  correr("backend novo: «repetir» e resposta perdida — segue sozinho com o mesmo idPedido e grava uma vez", async ({ srv, abrirApp, abrirViagem }) => {
+    srv.conheceIdPedido = true;
+    const page = await abrirApp(), c = await abrirViagem(page);
+    srv.ocupado = 1;
+    naHora(await arrastar(page, c, LEGENDAS.A_CAMINHO));                      // ouve «repetir»: o ecrã não recua
+    await sinal(page, "a_guardar");
+    await sinal(page, "guardado");
+    assert.ok(await c.getByText(LEGENDAS.A_CAMINHO).isVisible());
+    srv.perderResposta = 1;
+    naHora(await arrastar(page, c, LEGENDAS.NO_LOCAL));                       // gravou e a resposta perdeu-se: «repetido»
+    await ate(() => srv.gravou("NO_LOCAL") === 1, "gravou");
+    await sinal(page, "guardado");
+    const envios = srv.pedidos.filter((p) => p.a === "updateDriverStatus").map((p) => p.q);
+    assert.deepEqual(envios.map((q) => q.status), ["A_CAMINHO", "A_CAMINHO", "NO_LOCAL", "NO_LOCAL"]);
+    for (const [a, b] of [[0, 1], [2, 3]]) { assert.equal(envios[a].idPedido, envios[b].idPedido); assert.equal(envios[a].feitoEm, envios[b].feitoEm); }
+    assert.deepEqual(srv.gravacoes.map((g) => g.status), ["A_CAMINHO", "NO_LOCAL"]);
+    assert.equal(await page.getByTestId("passo-recusado").count(), 0);
+  });
+
+  correr("backend novo: atrasado — a viagem já ia mais à frente e o ecrã mostra o estado certo", async ({ srv, abrirApp, abrirViagem }) => {
+    srv.conheceIdPedido = true;
+    const page = await abrirApp(), c = await abrirViagem(page);
+    srv.viagens[0].statusMotorista = "EM_VIAGEM";                             // o gestor adiantou-a entretanto
+    await arrastar(page, c, LEGENDAS.A_CAMINHO, 0);
+    await c.getByText(LEGENDAS.EM_VIAGEM).waitFor({ timeout: 15_000 });
+    assert.deepEqual(srv.atrasados, ["A_CAMINHO"]);
+    assert.equal(srv.gravacoes.length, 0);
+    assert.equal(srv.viagens[0].statusMotorista, "EM_VIAGEM");
+    assert.equal(await page.getByTestId("passo-recusado").count(), 0);
+  });
+
+  correr("backend novo: recusado — a viagem saiu da folha, o motorista vê porquê e a lista atualiza-se", async ({ srv, abrirApp, abrirViagem }) => {
+    srv.conheceIdPedido = true;
+    const page = await abrirApp(), c = await abrirViagem(page);
+    srv.viagens.shift();
+    await arrastar(page, c, LEGENDAS.A_CAMINHO, 0);
+    const aviso = page.getByTestId("passo-recusado");
+    await aviso.waitFor();
+    assert.match(await aviso.innerText(), /Esta viagem já não está na folha/);
+    await page.locator("div.rounded-2xl.border-l-4", { hasText: "Cliente Um" }).waitFor({ state: "detached", timeout: 15_000 });
+    assert.equal(srv.conta("updateDriverStatus"), 1, "não insiste");
+  });
 }
