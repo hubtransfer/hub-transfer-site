@@ -3,6 +3,7 @@
 // Arranca o «next start» na porta 3108 com um segredo inventado e um backend FALSO local (porta 3198) para a /api/reserva;
 // o painel e a app do motorista falam com o Apps Script pelo browser: esses pedidos são interceptados aqui.
 // Nada chega ao HUB-Central verdadeiro. Dados todos inventados. Capturas (opcional): AJUSTES_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -176,7 +177,7 @@ const viagem = (id, referencia, hora) => ({
   tipoViagem: "CHEGADA",
   statusMotorista: "AGUARDANDO",
 });
-const VIAGENS = [viagem("901", "Site · W-0042 · P-0007", "22:00"), viagem("902", "HEY - 7731", "22:30")];
+const VIAGENS = [viagem("99900901", "Site · W-0042 · P-0007", "22:00"), viagem("99900902", "HEY - 7731", "22:30")];
 
 function crachaFalso(quem) {
   const b = Buffer.from(JSON.stringify({ q: quem, e: Date.now() + 86_400_000, p: "driver" })).toString("base64url");
@@ -206,7 +207,7 @@ for (const [nomeMotor, motor] of MOTORES) {
       await page.goto(`${BASE}/admin/trips`);
       // abre em «Current» (só as viagens em curso): o separador «Hoje» mostra o dia
       await page.locator("nav button, button").filter({ hasText: /^\s*\S*\s*Hoje\s*$/ }).last().click();
-      await page.getByText("Cliente 902").first().waitFor({ timeout: 30_000 });
+      await page.getByText("Cliente 99900902").first().waitFor({ timeout: 30_000 });
       const selos = page.getByTestId("selo-site");
       await selos.first().waitFor({ timeout: 10_000 });
       assert.equal(await selos.count(), 1, "gestor: uma só viagem do site");
@@ -224,7 +225,7 @@ for (const [nomeMotor, motor] of MOTORES) {
       }, crachaFalso("Motorista Teste"));
       const pm = await ctxM.newPage();
       await pm.goto(`${BASE}/driver/trips`);
-      await pm.getByText("Cliente 902").first().waitFor({ timeout: 30_000 });
+      await pm.getByText("Cliente 99900902").first().waitFor({ timeout: 30_000 });
       assert.equal(await pm.getByTestId("selo-site").count(), 0, "o motorista nunca vê «SITE»");
       const texto = await pm.locator("body").innerText();
       assert.ok(!/\bSITE\b/.test(texto), "nem a palavra SITE");

@@ -1,5 +1,6 @@
 // Testes do aviso da Stripe (src/lib/pagamento/webhook.ts), sem rede: nem a Stripe nem o backend verdadeiros.
 // Correr: node --test tests/pagamento-webhook.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";

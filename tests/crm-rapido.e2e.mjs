@@ -1,5 +1,6 @@
 // 22/12: o CRM a responder na hora com um servidor LENTO (iPhone e computador). Backend e Stripe FALSOS; dados todos inventados; a viagem
 // do orçamento é para daqui a 10 dias. Antes: npm run build. Correr: node --test tests/crm-rapido.e2e.mjs
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";

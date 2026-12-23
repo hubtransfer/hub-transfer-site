@@ -1,6 +1,7 @@
 // 22/12: o «Voltar» em todos os ecrãs do CRM (o botão e o do navegador), o orçamento rápido com os quatro botões e o preço que tem de ser o
 // certo (iPhone e computador). Backend FALSO e lento; dados inventados; datas daqui a 10 dias. Antes: npm run build.
 // Correr: node --test tests/crm-voltar.e2e.mjs · Capturas (opcional): CRM_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

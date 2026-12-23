@@ -1,5 +1,6 @@
 // 22/12: a meta do dia no CRM (as bolinhas, a faixa do cartão, «O que pode ganhar com esta chamada» e a meta batida), em iPhone e computador.
 // HUB-Central FALSO, clientes inventados. Antes: npm run build. Correr: node --test tests/crm-meta.e2e.mjs · Capturas: CRM_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

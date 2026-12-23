@@ -1,5 +1,6 @@
 // A regra única de contagem (src/lib/contagem.ts). Viagens inventadas.
 // Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/contagem.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contarViagens, estadoDaViagem, semRepetidas, partesPorEstado, quando, nViagens, SEM_MOTORISTA } from "../src/lib/contagem.ts";

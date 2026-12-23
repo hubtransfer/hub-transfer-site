@@ -1,5 +1,6 @@
 // 22/12: a mesa de cortesia num transfer ou passeio — as contas puras.
 // Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/crm-cortesia.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MESA_VAZIA, chavePreco, corpoVenda, faltaNaVenda, mudarServico, textoCampo, textoMesa } from "../src/lib/crm/venda.ts";

@@ -2,6 +2,7 @@
 // Antes: npm run build. Correr: node --test tests/pagamento.e2e.mjs
 // Arranca o «next start» na porta 3107 com segredos inventados e um backend FALSO local (porta 3197):
 // nada chama a Stripe nem o HUB-Central verdadeiros. Capturas (opcional): PAGAMENTO_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

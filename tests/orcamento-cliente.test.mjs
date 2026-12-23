@@ -1,5 +1,6 @@
 // 15/12: «Fazer orçamento» a um cliente da fila — o que vem preenchido e o aviso do que ele já tem (src/lib/crm/orcamentoCliente.ts).
 // Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/orcamento-cliente.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 

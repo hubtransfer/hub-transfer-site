@@ -2,6 +2,7 @@
 // Só dados inventados: nomes, crachás, viagens e pedidos. Nenhum pedido sai
 // do computador — o «HUB-Central» aqui é um fetch falso.
 // Correr: node --test tests/ajuda-ligada.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

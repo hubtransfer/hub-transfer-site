@@ -1,5 +1,6 @@
 // Um hotel só vê as suas reservas (caso do Lioz, 18/12/2026).
 // Correr: node --test tests/portal-hotel-url.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { urlDoPortal, ehUrlCentral, apagarDadosPortal, CHAVES_DADOS_PORTAL } from "../src/lib/portalHotelUrl.ts";

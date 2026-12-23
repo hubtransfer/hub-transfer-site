@@ -1,6 +1,7 @@
 // 20/12: a língua sugerida no «Novo cliente» do /assistente vem da MESMA tabela de indicativos do backend
 // (HUB_DDI_IDIOMA + hubIdiomaPorTelefone_, CONFIG_E_CONSTANTES.js). Só números inventados.
 // Correr: node --import ./tests/apoio/resolver-ts.mjs --test tests/indicativos.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

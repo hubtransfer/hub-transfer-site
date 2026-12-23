@@ -1,6 +1,7 @@
 // O portal antigo por conta (23/12): a TEST regista e lista pela HUB-Central; os hotéis verdadeiros nunca lá chegam.
 // Antes: npm run build. Correr: node --test tests/portal-conta-test.e2e.mjs · Capturas (opcional): PORTAL_CAPTURAS=pasta
 // Todo o script.google.com é respondido dentro do browser: nada chama a HUB-Central nem cria viagens. Dados inventados.
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -43,8 +44,8 @@ const ate = async (cond, ms = 15_000) => {
 async function abrir(ecra, codigo) {
   const conta = CONTAS[codigo];
   const cracha = `cracha-falso-${codigo}`;
-  const central = [viagem("1253 - test", "Ana Inventada"), viagem("LIOZ - 7", "Outro Hotel Um"), viagem("8 - elh", "Outro Hotel Dois")];
-  const doHotel = [viagem("41", `Cliente ${codigo}`)];
+  const central = [viagem("99901253 - test", "Ana Inventada"), viagem("LIOZ - 99900007", "Outro Hotel Um"), viagem("99900008 - elh", "Outro Hotel Dois")];
+  const doHotel = [viagem("99900041", `Cliente ${codigo}`)];
   const pedidos = [];
   const browser = await ecra.motor.launch();
   const ctx = await browser.newContext(ecra.ctx);
@@ -62,7 +63,7 @@ async function abrir(ecra, codigo) {
       const d = !naCentral ? doHotel : !p.cracha ? central : p.cracha === "cracha-falso-TEST" ? central.filter((v) => / - test$/.test(v.ID)) : [];
       r = { success: true, data: d };
     } else if (p.action === "addTransfer") {
-      const id = naCentral ? "1254 - test" : "42";
+      const id = naCentral ? "99901254 - test" : "99900042";
       (naCentral ? central : doHotel).push(viagem(id, p.nomeCliente));
       r = { status: "success", message: "ok", transfer: { id, cliente: p.nomeCliente } };
     } else if (p.action === "viagens") r = { viagens: [] };
@@ -106,10 +107,10 @@ for (const ecra of ECRAS) {
   test(`conta TEST regista e lista pela HUB-Central · ${ecra.nome}`, async () => {
     const { browser, page, pedidos, guardadas } = await abrir(ecra, "TEST");
     try {
-      assert.ok(await ate(async () => (await guardadas()).includes("1253 - test")), "a lista chegou");
-      assert.deepEqual(await guardadas(), ["1253 - test"], "só as da conta TEST");
+      assert.ok(await ate(async () => (await guardadas()).includes("99901253 - test")), "a lista chegou");
+      assert.deepEqual(await guardadas(), ["99901253 - test"], "só as da conta TEST");
       await registar(page, "Rui Inventado");
-      assert.ok(await ate(async () => (await guardadas()).includes("1254 - test")), "ficou com o ID da folha");
+      assert.ok(await ate(async () => (await guardadas()).includes("99901254 - test")), "ficou com o ID da folha");
       const add = pedidos.filter((p) => p.action === "addTransfer");
       assert.equal(add.length, 1);
       assert.ok(add[0].naCentral);
@@ -122,7 +123,7 @@ for (const ecra of ECRAS) {
       await page.reload();
       await page.getByRole("button", { name: /^Viagens/ }).click();
       await page.getByText("Rui Inventado").first().waitFor();
-      assert.deepEqual((await guardadas()).sort(), ["1253 - test", "1254 - test"]);
+      assert.deepEqual((await guardadas()).sort(), ["99901253 - test", "99901254 - test"]);
       assert.equal(await page.getByText(/Outro Hotel/).count(), 0);
       assert.equal(await page.getByText(/URL (do WebApp )?não configurada|Portal em configuração/).count(), 0);
       if (CAPTURAS) await page.screenshot({ path: `${CAPTURAS}/${ecra.nome}-test.png`, fullPage: true });
@@ -133,9 +134,9 @@ for (const ecra of ECRAS) {
     test(`${c} regista e lista na ligação dele, nunca na HUB-Central · ${ecra.nome}`, async () => {
       const { browser, page, pedidos, guardadas } = await abrir(ecra, c);
       try {
-        assert.ok(await ate(async () => (await guardadas()).includes("41")));
+        assert.ok(await ate(async () => (await guardadas()).includes("99900041")));
         await registar(page, "Rui Inventado");
-        assert.ok(await ate(async () => (await guardadas()).includes("42")));
+        assert.ok(await ate(async () => (await guardadas()).includes("99900042")));
         const dados = pedidos.filter((p) => ["getAllData", "addTransfer"].includes(p.action));
         assert.ok(dados.length >= 2 && dados.every((p) => !p.naCentral && !p.cracha), "sem Central e sem levar o crachá");
       } finally { await browser.close(); }

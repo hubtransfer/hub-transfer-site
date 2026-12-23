@@ -1,9 +1,10 @@
 // O total do dia e as partes, no painel e na app do motorista (23/12), em iPhone e Android simulados. HUB-Central FALSO; tudo inventado.
 // Antes: npm run build. Correr: node --test tests/contagem.e2e.mjs · TELEMOVEL=iphone|android · PORTA=3155 · CONTAGEM_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, webkit, devices } from "playwright";
-import { criarBackend, viagem, sessaoDe, gpsFalso, arrancarSite, cartaoDe, abrirCartao, arrastar, LEGENDAS, MOTORISTA, OUTRO } from "./apoio/backend-motorista.mjs";
+import { criarBackend, viagem, sessaoDe, gpsFalso, arrancarSite, cartaoDe, abrirCartao, arrastar, LEGENDAS, MOTORISTA, OUTRO, INVENTADO } from "./apoio/backend-motorista.mjs";
 
 const PORTA = Number(process.env.PORTA) || 3155, BASE = `http://127.0.0.1:${PORTA}`, CAPTURAS = process.env.CONTAGEM_CAPTURAS || "";
 const TELEMOVEIS = [["iphone", webkit, devices["iPhone 13"]], ["android", chromium, devices["Pixel 7"]]].filter(([n]) => !process.env.TELEMOVEL || process.env.TELEMOVEL === n);
@@ -14,7 +15,7 @@ after(() => site?.kill());
 const feita = { status: "CONCLUIDA", concluida: true, statusMotorista: "FINALIZADO" }, CANC = { status: "CANCELADO" };
 /** 9 linhas: 7 viagens (3 por fazer, 1 em curso, 2 concluídas, 1 no-show) e 2 canceladas. Motorista Teste 4, Outro 2, sem motorista 1 */
 const dia = () => {
-  const n = (i, c, x) => ({ ...viagem(1, x), id: `90${i} - test`, rowIndex: 900 + i, client: `Cliente ${c}`, pickupTime: `${String(8 + i).padStart(2, "0")}:00` });
+  const n = (i, c, x) => ({ ...viagem(1, x), id: `${INVENTADO + i} - test`, rowIndex: INVENTADO + i, client: `Cliente ${c}`, pickupTime: `${String(8 + i).padStart(2, "0")}:00` });
   return [n(1, "Um", feita), n(2, "Dois", feita), n(3, "Tres", { statusMotorista: "A_CAMINHO" }), n(4, "Quatro", {}), n(5, "Cinco", { driver: OUTRO }), n(6, "Seis", { driver: OUTRO, statusMotorista: "NO_SHOW" }),
     n(7, "Sete", { driver: "" }), n(8, "Oito", { ...CANC, driver: "" }), n(9, "Nove", CANC)];
 };
@@ -35,6 +36,7 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
       await page.goto(`${BASE}/${papel}/trips`);
       if (papel === "admin") await page.locator("nav button").filter({ hasText: /^\s*Hoje\s*$/ }).last().click();
       await f({ page, srv });
+      await srv.fecharTudo(ctx);
     } finally { await browser.close(); }
   });
 

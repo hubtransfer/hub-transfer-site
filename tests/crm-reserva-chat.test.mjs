@@ -1,5 +1,6 @@
 // 08/12: o cartão do CRM de quem veio do chat (pediu o preço / fez a /reserva pelo link da Roberta): o guião da venda e a abertura
 // na língua do cliente. Dados inventados. Correr: node --test tests/crm-reserva-chat.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { aberturaReservaChat, ehReservaChat, guiaoReservaChat } from "../src/lib/crm/crm.ts";

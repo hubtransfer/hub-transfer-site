@@ -1,5 +1,5 @@
 // HUB-Central FALSO da app do motorista (23/12): responde devagar, perde respostas, fica sem rede, recusa passos e acaba a sessão.
-// Os pedidos são interceptados no browser; nada chega ao HUB-Central verdadeiro. Motoristas e viagens inventados.
+// Os pedidos são interceptados no browser e, por baixo, a rede está fechada (rede-fechada.mjs). Motoristas e viagens inventados.
 //
 // Modela o backend de hoje (CONFIG_E_CONSTANTES.js): o updateDriverStatus grava SEMPRE que é chamado (por isso uma repetição às
 // cegas conta duas vezes em «gravacoes»). Com conheceIdPedido: true, modela o PASSOS_MOTORISTA.js (no ar desde 23/12): o mesmo
@@ -22,9 +22,12 @@ export function crachaFalso(quem = MOTORISTA, marca = "a") {
 }
 export const sessaoDe = (quem = MOTORISTA, marca = "a") => ({ name: quem, role: "driver", cracha: crachaFalso(quem, marca), expiresAt: Date.now() + 7 * 86_400_000 });
 
+/** Números que não podem existir na folha: nem o ID nem a linha (uma folha do Google não chega a 99 milhões de linhas) */
+export const INVENTADO = 99_900_000;
+
 export function viagem(n, x = {}) {
   return {
-    id: `90${n} - test`, rowIndex: 900 + n, date: diaLisboa(), client: `Cliente ${["Um", "Dois", "Tres", "Quatro", "Cinco"][n - 1]}`,
+    id: `${INVENTADO + n} - test`, rowIndex: INVENTADO + n, date: diaLisboa(), client: `Cliente ${["Um", "Dois", "Tres", "Quatro", "Cinco"][n - 1]}`,
     phone: "351910000001", language: "PT", pax: "2", driver: MOTORISTA, origin: "Hotel Inventado, Lisboa", destination: "Rua Inventada 10, Lisboa",
     flight: "", pickupTime: `${String(9 + n).padStart(2, "0")}:00`, tipoViagem: "RECOLHA", categoriaNome: "Sedan", comissao: 9, status: "SOLICITADO",
     statusMotorista: "AGUARDANDO", concluida: false, horaFixa: false, appTalixo: false, horaACaminho: "", horaNoLocal: "", horaInicio: "", horaFim: "", ...x,
@@ -47,6 +50,7 @@ export function criarBackend(o = {}) {
     conheceIdPedido: false,
     ocupado: 0,              // (backend novo) os próximos N passos ouvem «repetir» sem gravar
     emCurso: new Set(),
+    presas: new Set(),       // pedidos interceptados ainda sem resposta
     viagens: [viagem(1), viagem(2), viagem(3, { statusMotorista: "FINALIZADO", status: "CONCLUIDA", concluida: true })],
     motoristas: [MOTORISTA, OUTRO],
     pedidos: [],             // {a, q, em}
@@ -89,6 +93,10 @@ export function criarBackend(o = {}) {
     const largar = () => route.abort("internetdisconnected").catch(() => {});
     if (srv.semRede) { await largar(); return; }
     srv.pedidos.push({ a, q, em: Date.now() });
+    srv.presas.add(route);
+    try { await atender(route, a, q, largar); } finally { srv.presas.delete(route); }
+  };
+  async function atender(route, a, q, largar) {
     const mandar = (corpo) => route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(corpo) }).catch(() => {});
     const t = srv.demora;
     if (a === "updateDriverStatus" || a === "completar" || a === "marcarNoShow") {
@@ -128,7 +136,17 @@ export function criarBackend(o = {}) {
       return;
     }
     await mandar({ ok: false, motivo: "desligada" }); // a ajuda entre colegas, desligada
+  }
+  /** Fecha a app como o motorista a fecha, com pedidos a meio. NUNCA usar page.close() com pedidos presos: o interceptor desliga-se
+   *  e um pedido «keepalive» segue para a rede (foi assim que, a 23/12, os testes chegaram à HUB-Central verdadeira).
+   *  A página sai primeiro (já não vê a resposta), os pedidos presos cortam-se e só então se fecha. O servidor falso grava na mesma. */
+  srv.fecharApp = async (page) => {
+    await page.goto("about:blank").catch(() => {});
+    await Promise.all([...srv.presas].map((r) => r.abort().catch(() => {})));
+    srv.presas.clear();
+    await page.close();
   };
+  srv.fecharTudo = async (ctx) => { for (const p of ctx.pages()) await srv.fecharApp(p); };
   srv.ligar = async (ctx) => {
     await ctx.route(/script\.google(usercontent)?\.com/, srv.responder);
     await ctx.route(/\/api\/motorista\/mensagem-enviada/, (r) => r.fulfill({ status: 204, body: "" }));

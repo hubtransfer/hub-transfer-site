@@ -3,6 +3,7 @@
 // sua viagem verdadeira como DADO (sem nome, telefone nem preço). Mostra a tabela em português e mede o tempo e o custo.
 // Precisa de GEMINI_API_KEY (no ambiente ou no .env.local). Sem chave: o teste é saltado.
 // Correr: node --test tests/guiaVenda.gemini.mjs · Relatório em ficheiro: GUIA_RELATORIO=caminho.md
+import "./apoio/rede-fechada.mjs";
 import "./apoio/resolver-ts.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

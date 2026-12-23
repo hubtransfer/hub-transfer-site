@@ -1,6 +1,7 @@
 // 18/12: o portal do hotel (Lioz) — a rota /api/hotel (src/lib/hotel/acao.ts), o bilhete H-… no link do site,
 // o webhook com origem HOTEL e as cores/textos do portal (src/lib/hotel/portal.ts). Só dados inventados.
 // Correr: node --test tests/hotel-portal.test.mjs
+import "./apoio/rede-fechada.mjs";
 import "./apoio/resolver-ts.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

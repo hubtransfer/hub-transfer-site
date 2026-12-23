@@ -1,5 +1,6 @@
 // 08/12: o link da venda sai do SITE — o bilhete, o código curto, a sessão da Stripe, a página /p/XXXXXX e o aviso ao backend.
 // Correr: node --test tests/crm-link-site.test.mjs   (tudo local: a Stripe e o HUB-Central simulados)
+import "./apoio/rede-fechada.mjs";
 import "./apoio/resolver-ts.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

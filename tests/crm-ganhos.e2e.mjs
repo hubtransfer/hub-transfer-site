@@ -1,5 +1,6 @@
 // 22/12: o quadro dos ganhos no CRM e o aviso «A sua sessão acabou» no painel e no portal (iPhone e computador). Tudo falso e inventado.
 // Antes: npm run build. Correr: node --test tests/crm-ganhos.e2e.mjs · Capturas (opcional): CRM_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

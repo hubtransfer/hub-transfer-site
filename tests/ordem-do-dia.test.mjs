@@ -1,5 +1,6 @@
 // Testes da hora que vale e da ordem das listas (src/lib/ordemDoDia.ts). Dados inventados.
 // Correr: node --test tests/ordem-do-dia.test.mjs
+import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { horaDoCartao, horaMudou, chaveDeOrdem, ordenarPelaHora, limparHora } from "../src/lib/ordemDoDia.ts";
