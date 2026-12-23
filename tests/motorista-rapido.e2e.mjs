@@ -10,6 +10,7 @@ import { criarBackend, viagem, sessaoDe, gpsFalso, cartaoDe, abrirCartao, arrast
 const PORTA = Number(process.env.PORTA) || 3150, BASE = `http://127.0.0.1:${PORTA}`, CAPTURAS = process.env.MOTORISTA_CAPTURAS || "";
 const TELEMOVEIS = [["iphone", webkit, devices["iPhone 13"]], ["android", chromium, devices["Pixel 7"]]].filter(([n]) => !process.env.TELEMOVEL || process.env.TELEMOVEL === n);
 const NA_HORA_MS = 200;
+const naHora = (ms) => assert.ok(ms < NA_HORA_MS, `na hora: ${ms} ms`);
 let site;
 before(async () => { site = await arrancarSite(PORTA); });
 after(() => site?.kill());
@@ -19,7 +20,7 @@ const ate = async (f, oque, ms = 20_000) => { const fim = Date.now() + ms; while
 const foto = (page, nome) => (CAPTURAS ? page.screenshot({ path: `${CAPTURAS}/${nome}.png` }) : null);
 
 for (const [nome, motor, aparelho] of TELEMOVEIS) {
-  const correr = (titulo, f, { sessao = true, gps = {} } = {}) => test(`${nome}: ${titulo}`, { timeout: 90_000 }, async () => {
+  const correr = (titulo, f, { sessao = true, gps = {} } = {}) => test(`${nome}: ${titulo}`, { timeout: 110_000 }, async () => {
     const browser = await motor.launch(motor === chromium ? { args: ["--disable-gpu"] } : {});
     try {
       const { defaultBrowserType, ...opc } = aparelho; void defaultBrowserType;
@@ -61,20 +62,38 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
     let page = await abrirApp();
     const c = await abrirViagem(page);
     srv.semRede = true; await ctx.setOffline(true);
-    assert.ok((await arrastar(page, c, LEGENDAS.A_CAMINHO)) < NA_HORA_MS);
-    assert.ok((await arrastar(page, c, LEGENDAS.NO_LOCAL)) < NA_HORA_MS);
+    naHora(await arrastar(page, c, LEGENDAS.A_CAMINHO));
+    naHora(await arrastar(page, c, LEGENDAS.NO_LOCAL));
     await sinal(page, "sem_rede");
     await page.getByText("Sem rede: guardamos assim que voltar").waitFor();
     await foto(page, `${nome}-4-sem-rede`);
     await page.close();                                                       // fechou a app sem rede
+    // Volta a abri-la ainda sem rede: a página é servida pelo site local, mas o telemóvel diz que não tem rede e nada sai
+    await ctx.addInitScript(() => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => !!window.__rede }));
     await ctx.setOffline(false);
-    page = await abrirApp();                                                  // a página abre, o servidor ainda não responde
+    page = await abrirApp();
     await cartaoDe(page, "Cliente Um").getByTestId("etiqueta-estado").getByText("No local").waitFor();
     assert.equal(srv.gravacoes.length, 0);
+    await sinal(page, "sem_rede");
     srv.semRede = false;
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.evaluate(() => { window.__rede = true; window.dispatchEvent(new Event("online")); });
     await sinal(page, "guardado");
     assert.deepEqual(srv.gravacoes.map((g) => g.status), ["A_CAMINHO", "NO_LOCAL"]);
+  });
+
+  // O telemóvel julga ter rede mas o pedido perde-se: é dúvida. Só repete passado um minuto e depois de ver que não está gravado
+  correr("pedido perdido pelo caminho: não repete antes de 1 minuto e grava uma vez só", async ({ srv, abrirApp, abrirViagem }) => {
+    const page = await abrirApp(), c = await abrirViagem(page);
+    srv.falharAntes = 1;
+    await arrastar(page, c, LEGENDAS.A_CAMINHO);
+    await sinal(page, "guardado", 80_000);
+    const envios = srv.pedidos.filter((p) => p.a === "updateDriverStatus");
+    assert.equal(envios.length, 2);
+    assert.ok(envios[1].em - envios[0].em >= 59_000, `${envios[1].em - envios[0].em} ms`);
+    assert.equal(envios[0].q.idPedido, envios[1].q.idPedido);
+    assert.equal(envios[0].q.feitoEm, envios[1].q.feitoEm);
+    assert.ok(srv.pedidos.some((p) => p.a === "viagens" && p.em > envios[0].em && p.em < envios[1].em), "viu o estado antes de repetir");
+    assert.deepEqual(srv.gravacoes.map((g) => g.status), ["A_CAMINHO"]);
   });
 
   correr("app fechada a meio do envio: ao abrir confirma o estado e não grava duas vezes", async ({ srv, abrirApp, abrirViagem }) => {
@@ -109,14 +128,14 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
 
   correr("o servidor recusa: o motorista vê porquê e o ecrã volta ao estado certo", async ({ srv, abrirApp, abrirViagem }) => {
     const page = await abrirApp(), c = await abrirViagem(page);
-    srv.demora = 1500;
+    srv.demora = 5000;
     srv.recusar = { ok: false, success: false, motivo: "viagem_de_outro", message: "Esta viagem não está atribuída a si." };
     await arrastar(page, c, LEGENDAS.A_CAMINHO);
     await arrastar(page, c, LEGENDAS.NO_LOCAL);
     const aviso = page.getByTestId("passo-recusado");
     await aviso.waitFor({ timeout: 10_000 });
     assert.match(await aviso.innerText(), /«A caminho» não ficou guardado · Cliente Um[\s\S]*Esta viagem não está atribuída a si\./);
-    await c.getByText(LEGENDAS.PENDENTE).waitFor();
+    await c.getByText(LEGENDAS.PENDENTE).waitFor({ timeout: 5000 });
     await foto(page, `${nome}-5-recusado`);
     assert.equal(srv.gravacoes.length, 0);
     await aviso.getByRole("button", { name: "OK" }).click();
@@ -188,7 +207,8 @@ for (const [nome, motor, aparelho] of TELEMOVEIS) {
     await aviso.waitFor({ timeout: 15_000 });
     assert.ok(!/talixo|tlx/i.test(await aviso.innerText()));
     await aviso.getByRole("button", { name: "OK" }).click();
-    await page.getByRole("button", { name: "Cliente No-Show" }).first().click();
+    await abrirViagem(page);                                                 // voltou às ativas, fechado
+    await c.getByRole("button", { name: "Cliente No-Show" }).click();
     await page.locator("input[type=file]").first().setInputFiles({ name: "p.png", mimeType: "image/png", buffer: Buffer.from("x") });
     await page.locator("textarea").fill("Esperei.");
     await page.getByRole("button", { name: "Submeter Provas" }).click();
