@@ -61,7 +61,7 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
       await page.goto(`${BASE}/assistente`);
       await page.getByTestId("codigo").fill("ABCD-EFGH-JKLM");
       await page.getByTestId("entrar").click();
-      await page.getByTestId("novo-cliente-abrir-principal").click();
+      await page.getByTestId("novo-cliente-abrir").click();
       await page.getByTestId("novo-nome").fill("Cliente Exemplo");
       await page.getByTestId("novo-telefone").fill("+44 7700 900123");
       await page.getByTestId("novo-criar").click();

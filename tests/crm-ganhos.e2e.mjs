@@ -74,7 +74,7 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
       await page.getByTestId("entrar").click();
       const g = (id) => page.locator(`[data-testid="${id}"]:visible`);
       const texto = async (id, re) => { for (let i = 0; i < 80 && !re.test((await g(id).innerText().catch(() => "")).replace(/\s+/g, " ")); i++) await page.waitForTimeout(100); assert.match((await g(id).innerText()).replace(/\s+/g, " "), re); };
-      await g("proxima").waitFor();
+      await g("lista").waitFor();
       try { await f({ page, g, texto }); } finally { await page.context().close(); }
     });
     try {
@@ -91,8 +91,6 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
         await g("ganhos-abrir").click();
         await texto("ganhos-lista", /Transfer Conta 1 2 €.*Jantar ida e volta Conta 2 4 €.*Marcação de mesa Não conta para o prémio do dia 0 €.*Com desconto: não conta para o prémio.*Não conta para o prémio do dia 10 €.*Jantar só ida Comissão por definir por definir.*Por definir: Jantar só ida \(1\).*Conta quando o cliente paga. O dia é o da venda. A ida e volta conta 2/);
         await foto(page, "2-ganhos-aberto");
-        await g("voltar").click();
-        await g("lista").waitFor();
         assert.equal(await g("ganhos").count(), 1, "sempre à vista");
       });
       await caso("prémio ganho", () => { B.ganhos = { ...certo(), ...pessoa("Rita", { ganho: 30, comissoes: 20, premio: 10, meta: meta({ feitas: 10, faltam: 0, ganho: 10 }) }) }; }, async ({ page, texto }) => {
@@ -108,11 +106,12 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
       });
       await caso("o HUB-Central ainda não conhece os ganhos → sem quadro, e a fila igual", () => { B.ganhos = { ok: false, motivo: "acao_desconhecida" }; }, async ({ page, g }) => {
         await g("ganhos").waitFor({ state: "detached" });
-        assert.equal(await g("proxima").count(), 1);
+        assert.equal(await g("lista").count(), 1);
         assert.equal(await page.getByRole("alert").filter({ hasText: /ganho/i }).count(), 0);
       });
-      await caso("uma venda paga → pede outra vez; se falhar, fica o último valor", null, async ({ g, texto }) => {
+      await caso("uma venda paga → pede outra vez; se falhar, fica o último valor", null, async ({ page, g, texto }) => {
         await texto("ganho-hoje", /^14 €$/);
+        await page.locator('[data-testid="item-lista"]:has([data-testid="a-seguir"]):visible').getByTestId("abrir-cliente").click();
         await g("fazer-orcamento").click();
         await g("tipo-passeio").click();
         await g("opcao-PASSEIO_SINTRA").click();
@@ -127,12 +126,12 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
         B.pago = true;
         for (let i = 0; i < 150 && B.n === n; i++) await new Promise((r) => setTimeout(r, 100));
         assert.equal(B.n, n + 1);
-        await texto("ganho-hoje", /^24 €$/);
+        await texto("faixa-meta", /^24 €/);
         B.ganhos = { ok: false, motivo: "rede" };
         for (let i = 0; i < 230 && B.n === n + 1; i++) await new Promise((r) => setTimeout(r, 100));
         assert.equal(B.n, n + 2);
         await new Promise((r) => setTimeout(r, 300));
-        await texto("ganho-hoje", /^24 €$/);
+        await texto("faixa-meta", /^24 €/);
       });
       await caso("o Junior (admin) vê a tabela das assistentes", () => { B.ganhos = { ok: true, dia: HOJE, moeda: "EUR", admin: true, configurado: true, pessoas: [pessoa("Assistente Um"), pessoa("Assistente Dois", { ganho: 30, meta: meta({ faltam: 0, ganho: 10 }) })] }; }, async ({ page, texto }) => {
         await texto("ganhos-equipa", /Assistente Um.*14 € 9 24 €.*Assistente Dois.*30 € Ganho 24 €/);

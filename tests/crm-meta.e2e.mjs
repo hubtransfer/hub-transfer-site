@@ -78,8 +78,9 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "sem deslize horizontal");
         if (CAPTURAS) { await page.waitForTimeout(350); await page.screenshot({ path: `${CAPTURAS}/${nome}-${n}.png` }); }
       };
-      await g("proxima").waitFor();
-      try { await f({ page, g, texto, douradas, cheias, foto }); } finally { await page.context().close(); }
+      await g("lista").waitFor();
+      const abre = () => page.locator('[data-testid="item-lista"]:has([data-testid="a-seguir"]):visible').getByTestId("abrir-cliente").click(); // 22/12: o início é a lista
+      try { await f({ page, g, texto, douradas, cheias, foto, abre }); } finally { await page.context().close(); }
     });
     try {
       for (const [n, frase, valor] of [[0, /Faltam 10 trajetos para ganhar \+10 €/, /^0 €$/], [7, /Faltam 3 trajetos para ganhar \+10 €/, /^14 €$/], [8, /Um jantar com ida e volta e ganha \+10 €/, /^16 €$/], [9, /Só mais 1 trajeto e ganha \+10 €/, /^18 €$/], [10, /Meta batida! Prémio de 10 € ganho/, /^30 €$/], [12, /Meta batida! Prémio de 10 € ganho/, /^34 €$/]])
@@ -120,11 +121,6 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
       await caso("o cartão aberto: a faixa sempre no topo, sem tapar o nome, o «Voltar» nem o «Ligar»", () => { B.ganhos = ganhos(7); }, async ({ page, g, texto, cheias, foto }) => {
         await g("bolinhas").waitFor();
         assert.equal(await g("faixa-meta").count(), 0, "com a meta grande à vista não se repete");
-        await page.evaluate(() => document.querySelector('[data-testid="registar"]').scrollIntoView());
-        await g("faixa-meta").waitFor();
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await g("faixa-meta").waitFor({ state: "hidden" });
-        await g("ver-lista").click();
         await g("abrir-cliente").first().click();
         await g("proxima").waitFor();
         assert.equal(await g("ganhos").count(), 0, "a meta grande dá lugar à faixa");
@@ -144,7 +140,8 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
         assert.equal(await g("ganhos").count(), 1);
       });
 
-      await caso("«O que pode ganhar»: abre o orçamento rápido já no serviço", () => { B.ganhos = ganhos(7); }, async ({ g, texto, foto }) => {
+      await caso("«O que pode ganhar»: abre o orçamento rápido já no serviço", () => { B.ganhos = ganhos(7); }, async ({ g, texto, foto, abre }) => {
+        await abre();
         await texto("pode-ganhar", /Volta ao aeroporto Conta 1 trajeto 2 €.*Jantar com ida e volta Conta 2 trajetos 4 €.*Passeio Conta para os passeios do mês 10 a 35 €/);
         await g("pode-ganhar-MESA_IDA_VOLTA").click();
         await g("venda-hora-mesa").waitFor();
@@ -160,7 +157,6 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
         assert.deepEqual([await g("lugar-origem").inputValue(), await g("lugar-destino").inputValue()], ["Hotel Exemplo, Lisboa", "Aeroporto de Lisboa"]);
       });
       await caso("quem já tem a volta não a vê; sem os valores do HUB-Central, nenhum valor inventado", () => { B.ganhos = ganhos(7, null); }, async ({ g, foto }) => {
-        await g("ver-lista").click();
         await g("abrir-cliente").nth(1).click();
         await g("pode-ganhar").waitFor();
         assert.equal(await g("pode-ganhar-TRANSFER").count(), 0);
@@ -168,8 +164,9 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
         await foto("cartao-sem-valores");
       });
 
-      await caso("uma venda paga: pinta as novas, o valor sobe e a meta festeja-se, sem recarregar", () => { B.ganhos = ganhos(8); }, async ({ page, g, texto, cheias, douradas, foto }) => {
+      await caso("uma venda paga: pinta as novas, o valor sobe e a meta festeja-se, sem recarregar", () => { B.ganhos = ganhos(8); }, async ({ page, g, texto, cheias, douradas, foto, abre }) => {
         await cheias(8);
+        await abre();
         await page.evaluate(() => (window.__mesma = 1));
         await g("pode-ganhar-MESA_IDA_VOLTA").click();
         await g("lugar-destino").fill("Restaurante Exemplo, Lisboa");

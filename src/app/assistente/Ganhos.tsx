@@ -7,7 +7,7 @@
 //   PodeGanhar    no cartão: a volta, o jantar e o passeio
 // O estado vive no GanhosProvider: quando muda, só estas peças se desenham outra vez (nunca a página toda).
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, MapPinned, Plane, Trophy, UtensilsCrossed } from "lucide-react";
 import { CrmErro, type Cartao, type RespostaBase } from "@/lib/crm/crm";
 import {
@@ -43,9 +43,6 @@ interface Estado {
   /** quantas bolinhas já estão douradas no ecrã, e a partir de qual começa esta pintura */
   pintadas: number;
   desde: number;
-  /** a meta grande está no ecrã (a faixa pequena não a repete) */
-  grande: boolean;
-  setGrande: (b: boolean) => void;
 }
 const Ctx = createContext<Estado | null>(null);
 
@@ -53,7 +50,6 @@ export function GanhosProvider({ pedir, children }: { pedir: Pedir; children: Re
   const [r, setR] = useState<RespostaGanhos | null>(null);
   const [falhou, setFalhou] = useState(false);
   const [escondido, setEscondido] = useState(false);
-  const [grande, setGrande] = useState(false);
   const [bolas, setBolas] = useState({ pintadas: 0, desde: 0 });
   const [festa, setFesta] = useState("");
   const ultimo = useRef(0);
@@ -146,7 +142,7 @@ export function GanhosProvider({ pedir, children }: { pedir: Pedir; children: Re
     return () => clearTimeout(t);
   }, [festa]);
 
-  const valor = useMemo<Estado>(() => ({ r, p, falhou, escondido, ...bolas, grande, setGrande }), [r, p, falhou, escondido, bolas, grande]);
+  const valor = useMemo<Estado>(() => ({ r, p, falhou, escondido, ...bolas }), [r, p, falhou, escondido, bolas]);
   return (
     <Ctx.Provider value={valor}>
       {children}
@@ -207,10 +203,10 @@ function Bolinhas({ p, pintadas, desde, pequenas = false }: { p: GanhosPessoa; p
     >
       {Array.from({ length: total }, (_, i) => {
         const ultima = i === total - 1;
-        const tamanho = pequenas ? (ultima ? "size-3 shrink-0" : "aspect-square min-w-0 max-w-2 flex-1") : ultima ? "size-13 shrink-0" : total > 12 ? "size-4" : "aspect-square min-w-0 max-w-6 flex-1";
+        const tamanho = pequenas ? (ultima ? "size-3 shrink-0" : "aspect-square min-w-0 max-w-2 flex-1") : ultima ? "size-11 shrink-0" : total > 12 ? "size-4" : "aspect-square min-w-0 max-w-[22px] flex-1";
         return (
           <span key={i} data-pintada={i < pintadas ? "1" : "0"} style={{ "--atraso": `${Math.max(0, i - desde) * BOLA_PASSO_MS}ms`, "--dura": `${BOLA_MS}ms` } as CSSProperties} className={`crm-bola ${tamanho}`}>
-            {ultima && !pequenas && premio !== null && <b className={`relative z-10 font-extrabold whitespace-nowrap text-[#0a0a0a] ${euros(premio).length > 4 ? "text-[11px]" : "text-[15px]"}`}>+{euros(premio)}</b>}
+            {ultima && !pequenas && premio !== null && <b className={`relative z-10 font-extrabold whitespace-nowrap text-[#0a0a0a] ${euros(premio).length > 4 ? "text-[10px]" : "text-[13px]"}`}>+{euros(premio)}</b>}
           </span>
         );
       })}
@@ -220,21 +216,8 @@ function Bolinhas({ p, pintadas, desde, pequenas = false }: { p: GanhosPessoa; p
 
 /** O ecrã inicial. A altura é a mesma antes e depois de os valores chegarem. */
 export function MetaDoDia() {
-  const { r, p, falhou, escondido, pintadas, desde, setGrande } = useContext(Ctx)!;
+  const { r, p, falhou, escondido, pintadas, desde } = useContext(Ctx)!;
   const [aberto, setAberto] = useState(false);
-  const caixa = useRef<HTMLDivElement>(null);
-  const ha = !!p;
-  useLayoutEffect(() => {
-    const el = caixa.current;
-    if (!el || !ha) return;
-    setGrande(el.getBoundingClientRect().bottom > 190); // logo certo: a faixa não chega a piscar
-    const o = new IntersectionObserver(([e]) => setGrande(e.isIntersecting), { rootMargin: "-190px 0px 0px 0px" });
-    o.observe(el);
-    return () => {
-      o.disconnect();
-      setGrande(false);
-    };
-  }, [ha, setGrande]);
 
   if (escondido) return null;
   if (r && !r.configurado)
@@ -251,28 +234,31 @@ export function MetaDoDia() {
   const batida = !!m && m.ganho > 0;
   return (
     <section data-testid="ganhos" aria-label="A minha meta de hoje" className={`${CARTAO} ${batida ? "border-[var(--ouro)]/60" : ""}`}>
-      <div className="flex flex-col items-center px-4 pt-5 text-center">
-        <p className={ROTULO}>Ganho de hoje</p>
-        <p data-testid="ganho-hoje" className="mt-1 text-6xl leading-none font-extrabold tracking-tight text-[var(--ouro)] tabular-nums">
-          {p ? <ValorQueSobe valor={p.hoje.ganho} texto={ganhoHoje(p)} /> : "–"}
-        </p>
-        <div ref={caixa} className="mt-5 flex min-h-13 w-full items-center">
-          {p && <Bolinhas p={p} pintadas={pintadas} desde={desde} />}
-        </div>
-        <p data-testid="ganho-premio" aria-live="polite" className={`mt-3 min-h-6 text-base leading-6 font-semibold text-balance ${batida ? "text-[var(--ouro)]" : ""}`}>
-          {m ? fraseMeta(m) : falhou ? "Os ganhos aparecem daqui a pouco." : "A ver os ganhos…"}
-        </p>
-        <div className="mt-4 grid min-h-6 w-full grid-cols-[auto_1fr] gap-3 border-t border-[var(--linha)] pt-3 text-left text-sm text-[var(--fraco)]">
-          <p>
-            Este mês: <span data-testid="ganho-mes" className="font-semibold text-[var(--texto)]">{p ? ganhoMes(p) : "–"}</span>
+      {/* baixa: no telemóvel o valor por cima das bolinhas; no computador ao lado */}
+      <div className="flex flex-col items-center gap-2 px-4 pt-3 text-center sm:flex-row sm:justify-center sm:gap-8">
+        <div className="shrink-0">
+          <p className={ROTULO}>Ganho de hoje</p>
+          <p data-testid="ganho-hoje" className="mt-0.5 text-[40px] leading-none font-extrabold tracking-tight text-[var(--ouro)] tabular-nums">
+            {p ? <ValorQueSobe valor={p.hoje.ganho} texto={ganhoHoje(p)} /> : "–"}
           </p>
-          <p data-testid="ganho-passeios" className="text-right">{p ? textoPasseios(p.mes.meta) : ""}</p>
+        </div>
+        <div className="flex w-full flex-col items-center gap-1 sm:w-80">
+          <div className="flex min-h-11 w-full items-center">{p && <Bolinhas p={p} pintadas={pintadas} desde={desde} />}</div>
+          <p data-testid="ganho-premio" aria-live="polite" className={`min-h-6 text-[15px] leading-6 font-semibold text-balance ${batida ? "text-[var(--ouro)]" : ""}`}>
+            {m ? fraseMeta(m) : falhou ? "Os ganhos aparecem daqui a pouco." : "A ver os ganhos…"}
+          </p>
         </div>
       </div>
-      <button type="button" data-testid="ganhos-abrir" aria-expanded={aberto} disabled={!p} onClick={() => setAberto((a) => !a)} className="flex h-11 w-full cursor-pointer items-center justify-center gap-1.5 text-sm text-[var(--fraco)] hover:text-[var(--texto)] disabled:cursor-default">
-        {aberto ? "Fechar as vendas de hoje" : `Ver as vendas de hoje${p ? ` (${p.hoje.lista.length})` : ""}`}
-        <ChevronDown aria-hidden className={`size-4 ${aberto ? "rotate-180" : ""}`} />
-      </button>
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 px-4 pb-1 text-[13px] text-[var(--fraco)]">
+        <p>
+          Este mês: <span data-testid="ganho-mes" className="font-semibold text-[var(--texto)]">{p ? ganhoMes(p) : "–"}</span>
+        </p>
+        <p data-testid="ganho-passeios" className="min-h-5">{p ? textoPasseios(p.mes.meta) : ""}</p>
+        <button type="button" data-testid="ganhos-abrir" aria-expanded={aberto} disabled={!p} onClick={() => setAberto((a) => !a)} className="flex h-9 w-full cursor-pointer items-center justify-center gap-1 hover:text-[var(--texto)] disabled:cursor-default sm:w-auto">
+          {aberto ? "Fechar as vendas de hoje" : `Ver as vendas de hoje${p ? ` (${p.hoje.lista.length})` : ""}`}
+          <ChevronDown aria-hidden className={`size-4 ${aberto ? "rotate-180" : ""}`} />
+        </button>
+      </div>
       {p && aberto && (
         <div data-testid="ganhos-lista" className="flex flex-col gap-3 border-t border-[var(--linha)] p-4">
           {p.hoje.premio > 0 && (
@@ -304,12 +290,12 @@ export function MetaDoDia() {
   );
 }
 
-/** A faixa pequena, na linha do «Voltar» (a barra presa ao topo não cresce e nada fica tapado). Sai enquanto a meta grande está à vista. */
+/** A faixa pequena, na linha do «Voltar» (a barra presa ao topo não cresce e nada fica tapado). */
 export function FaixaMeta() {
-  const { p, pintadas, desde, grande } = useContext(Ctx)!;
+  const { p, pintadas, desde } = useContext(Ctx)!;
   if (!p) return null;
   return (
-    <div data-testid="faixa-meta" aria-hidden={grande} className={`flex h-10 min-w-0 flex-1 flex-col items-end justify-center gap-1.5 transition-opacity motion-reduce:transition-none ${grande ? "invisible opacity-0" : ""}`}>
+    <div data-testid="faixa-meta" className="flex h-10 min-w-0 flex-1 flex-col items-end justify-center gap-1.5">
       <p className="flex items-baseline gap-1.5 text-sm leading-none whitespace-nowrap">
         <b className="text-base leading-none text-[var(--ouro)] tabular-nums">
           <ValorQueSobe valor={p.hoje.ganho} texto={ganhoHoje(p)} />

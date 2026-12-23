@@ -77,9 +77,12 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
       await page.goto(`${BASE}/assistente`);
       await page.getByTestId("codigo").fill("ABCD-EFGH-JKLM");
       await page.getByTestId("entrar").click();
-      await page.getByTestId("proxima").waitFor();
+      await abreSeguinte(page, "C-0101");
       return page;
     };
+    // 22/12: o início é a lista; o cliente marcado «a seguir» abre com um toque
+    const marcado = (page, ref) => page.locator(`[data-testid="item-lista"][data-ref="${ref}"]:has([data-testid="a-seguir"])`);
+    const abreSeguinte = async (page, ref) => { await marcado(page, ref).locator('[data-testid="abrir-cliente"]').click(); await naFrente(page, ref); };
     const naFrente = (page, ref) => page.locator(`[data-testid="proxima"][data-ref="${ref}"]`).waitFor();
     /** Até 1 s, contado no próprio ecrã. */
     const depressa = async (o, f) => { const t0 = Date.now(); await f(); const ms = Date.now() - t0; assert.ok(ms < 1000, `${o}: ${ms} ms`); };
@@ -90,6 +93,7 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
         B.ms = LENTO;
         await dorme(300 + 2 * LENTO + 1200);
         for (const ref of ["C-0101", "C-0102"]) {
+          if (ref === "C-0102") await abreSeguinte(page, ref);
           await naFrente(page, ref);
           await depressa("histórico", async () => { await page.getByTestId("historico").locator("summary").click(); await page.getByTestId("eventos").waitFor(); });
           await depressa("orçamento", async () => { await page.getByTestId("proxima").getByTestId("fazer-orcamento").click(); await page.getByTestId("rapido").waitFor(); });
@@ -103,11 +107,12 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
         const page = await abrir();
         B.ms = LENTO;
         await page.getByTestId("resultado-COMPROU").click();
-        await depressa("cliente seguinte", async () => { await page.getByTestId("gravar").click(); await naFrente(page, "C-0102"); });
+        await depressa("cliente seguinte", async () => { await page.getByTestId("gravar").click(); await marcado(page, "C-0102").waitFor(); });
         assert.match(await page.getByTestId("a-guardar").innerText(), /A guardar… Marta · Comprou/);
         assert.equal(await page.getByTestId("celebracao").count(), 0, "ainda não há resposta");
         if (CAPTURAS) await page.screenshot({ path: `${CAPTURAS}/${nome}-a-guardar.png` });
         await semDeslize(page);
+        await abreSeguinte(page, "C-0102");
         await page.getByTestId("resultado-NAO_ATENDEU").click(); // continua a trabalhar entretanto
         await page.getByTestId("celebracao").waitFor();
         assert.match(await page.getByTestId("celebracao").innerText(), /Venda feita!/);
@@ -157,13 +162,13 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
         page.on("dialog", (d) => d.accept());
         await page.reload({ waitUntil: "commit" });
         const t0 = Date.now();
-        await naFrente(page, "C-0102");
+        await marcado(page, "C-0102").waitFor();
         assert.ok(Date.now() - t0 < 1500, `a lista guardada: ${Date.now() - t0} ms`);
         await page.getByTestId("lista-de-memoria").waitFor();
         B.clientes = B.clientes.filter((c) => c.ref !== "C-0103"); // entretanto outra pessoa tratou da Lucia
         await page.getByTestId("a-guardar").waitFor();
         await page.getByTestId("lista-de-memoria").waitFor({ state: "detached" });
-        assert.match(await page.getByTestId("ver-lista").innerText(), /\(2\)/, "a lista nova substituiu a guardada");
+        assert.match(await page.getByTestId("aba-por-ligar").innerText(), /\(2\)/, "a lista nova substituiu a guardada");
         await page.getByTestId("celebracao").waitFor({ timeout: 40_000 });
         assert.equal(B.gravadas.length, 1, "nunca duas vezes");
         await page.getByTestId("sair").click();
@@ -177,6 +182,7 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, { ...devices["iPhone 13"
         B.ms = LENTO;
         await page.reload();
         await page.getByTestId("lista-de-memoria").waitFor();
+        await abreSeguinte(page, "C-0101");
         await page.getByTestId("nota").fill("a meio");
         await page.getByTestId("resultado-INTERESSADO").click();
         B.clientes = B.clientes.filter((c) => c.ref !== "C-0101");

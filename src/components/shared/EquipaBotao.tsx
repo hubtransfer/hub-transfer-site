@@ -24,7 +24,7 @@ const ERROS: Record<string, string> = {
   ocupado: "O servidor está ocupado. Tente outra vez.",
 };
 
-export default function EquipaBotao({ cracha, tema = "escuro" }: { cracha: string; tema?: "escuro" | "claro" }) {
+export default function EquipaBotao({ cracha, tema = "escuro", compacto = false }: { cracha: string; tema?: "escuro" | "claro"; compacto?: boolean }) {
   const [e, setE] = useState<RespostaEquipa | null>(null);
   const [aMudar, setAMudar] = useState(false);
   const [perguntar, setPerguntar] = useState(false); // ao desligar: «volta às __h»
@@ -68,20 +68,20 @@ export default function EquipaBotao({ cracha, tema = "escuro" }: { cracha: strin
   const cor = !e ? (claro ? "bg-[#eee] text-[#555]" : "bg-zinc-800 text-zinc-300") : ligada ? "bg-[#15803d] text-white" : "bg-[#b42318] text-white";
 
   return (
-    <section className={`rounded-2xl border p-3 ${caixa}`} aria-label="Equipa a trabalhar" data-equipa={e?.equipa || "?"}>
-      <div className="flex flex-wrap items-center gap-3">
+    <section className={`rounded-2xl border ${compacto ? "p-2" : "p-3"} ${caixa}`} aria-label="Equipa a trabalhar" data-equipa={e?.equipa || "?"}>
+      <div className={`flex items-center gap-3 ${compacto ? "" : "flex-wrap"}`}>
         <button
           type="button"
           onClick={() => (ligada ? setPerguntar((x) => !x) : e && mudar("ligada"))}
           disabled={!e || aMudar}
           aria-pressed={ligada}
-          className={`inline-flex min-h-12 items-center whitespace-nowrap gap-2.5 rounded-xl px-4 text-base font-bold transition active:scale-[0.98] disabled:opacity-60 ${cor}`}
+          className={`inline-flex ${compacto ? "min-h-10 text-sm" : "min-h-12 text-base"} items-center whitespace-nowrap gap-2.5 rounded-xl px-4 font-bold transition active:scale-[0.98] disabled:opacity-60 ${cor}`}
         >
           <span className={`h-3 w-3 rounded-full ${!e ? "bg-zinc-400" : ligada ? "bg-white motion-safe:animate-pulse" : "bg-white/80"}`} aria-hidden="true" />
           Equipa · {!e ? "…" : ligada ? "Ligada" : "Desligada"}
         </button>
         {e && (
-          <div className={`text-sm leading-snug ${fraco}`}>
+          <div className={`${compacto ? "min-w-0 text-xs" : "text-sm"} leading-snug ${fraco}`}>
             <p className={`font-semibold ${claro ? "text-[#0b0c0c]" : "text-white"}`} data-testid="equipa-fila">
               {e.espera ?? 0} {e.espera === 1 ? "pedido" : "pedidos"} à espera · {e.prioridade ?? 0} 🔥
             </p>
