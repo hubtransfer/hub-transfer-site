@@ -8,7 +8,8 @@
 //   · uma resposta perdida é uma DÚVIDA: o passo pode já ter ficado gravado. O backend de hoje não reconhece o idPedido e grava
 //     (e avisa a equipa e o cliente) sempre que é chamado; por isso, na dúvida, primeiro lê-se o estado da viagem e só se repete
 //     se lá não estiver e já tiver passado MARGEM_DUVIDA_MS (o pedido perdido ainda podia estar a correr no servidor);
-//   · quando a resposta trouxer de volta o idPedido, o servidor já o reconhece: na dúvida repete-se logo, com o mesmo;
+//   · quando a resposta mostrar que o servidor reconhece o idPedido (devolve-o, ou diz «repetido», «atrasado» ou «repetir», como o
+//     PASSOS_MOTORISTA.js do backend), na dúvida repete-se logo, com o mesmo;
 //   · cada passo pertence ao motorista que o deu: nunca segue com o crachá de outro. Sair da conta não perde os que faltam.
 //
 //  Lógica pura (sem window, sem React): tudo o que é do telemóvel entra por «dep». Testes: tests/passos.test.mjs.
@@ -136,8 +137,8 @@ export function motivoLimpo(m: unknown): string {
 export function lerResposta(json: unknown, idPedido: string): Leitura {
   if (crachaRecusado(json)) return { r: "sessao" };
   if (!json || typeof json !== "object" || Array.isArray(json)) return { r: "duvida", mensagem: "" };
-  const j = json as { ok?: unknown; success?: unknown; motivo?: unknown; message?: unknown; error?: unknown; texto?: unknown; atualizar?: unknown; repetir?: unknown; idPedido?: unknown };
-  if (j.success === true || (j.ok === true && j.success !== false)) return { r: "gravado", conhece: j.idPedido === idPedido };
+  const j = json as { ok?: unknown; success?: unknown; motivo?: unknown; message?: unknown; error?: unknown; texto?: unknown; atualizar?: unknown; repetir?: unknown; repetido?: unknown; atrasado?: unknown; idPedido?: unknown };
+  if (j.success === true || (j.ok === true && j.success !== false)) return { r: "gravado", conhece: j.idPedido === idPedido || j.repetido === true || j.atrasado === true };
   if (j.repetir === true || j.motivo === "ocupado") return { r: "repetir" };
   const msg = j.message ?? j.texto ?? j.error;
   // Com «motivo» ou «atualizar» o servidor recusou à porta, antes de escrever. Um erro solto pode ter ficado a meio: é dúvida.
@@ -329,6 +330,8 @@ export function criarMotor(dep: Dependencias) {
     let l: Leitura;
     try { l = lerResposta(await dep.pedir(parametrosDoPasso(p), LIMITE_PEDIDO_MS), p.idPedido); falhouRede = false; }
     catch { falhouRede = true; l = { r: "duvida", mensagem: "" }; }
+    if (l.r === "repetir") notarServidor(true);
+    // Uma resposta sem sinal nenhum apaga o que se sabia: o backend pode ter voltado à versão anterior, que grava outra vez
     if (l.r === "gravado") { notarServidor(l.conhece); confirmar(p); return; }
     if (l.r === "recusado") { recusar(p, l.motivo); return; }
     if (l.r === "sessao") { alterar(p.idPedido, { enviadoEm: undefined }); sessaoAcabou(p); return; }

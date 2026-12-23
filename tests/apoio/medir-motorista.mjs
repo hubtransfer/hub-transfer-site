@@ -74,7 +74,7 @@ const tarefas = [...DEMORAS].sort((a, b) => b - a).flatMap((d) => [
   async () => Object.assign(saida[d], await entrar(d)),
   async () => { const { pedidos, gps, gravacoes, ...r } = await passos(d, "AGUARDANDO", [["A_CAMINHO", LEGENDAS.A_CAMINHO], ["NO_LOCAL", LEGENDAS.NO_LOCAL]]); Object.assign(saida[d], r, { p1: { pedidos, gps, gravacoes } }); },
   async () => { const { pedidos, gps, gravacoes, abrirViagem, ...r } = await passos(d, "NO_LOCAL", [["EM_VIAGEM", LEGENDAS.EM_VIAGEM], ["FINALIZADO", "Viagem concluída com sucesso!"]]); void abrirViagem; Object.assign(saida[d], r, { p2: { pedidos, gps, gravacoes } }); },
-].map((f, i) => async () => { try { await f(); } catch (e) { erros.push(`${d} s, parte ${i + 1}: ${String(e.message).split("\n")[0]}`); } }));
+].filter((_, i) => !process.env.PARTE || i + 1 === Number(process.env.PARTE)).map((f, i) => async () => { try { await f(); } catch (e) { erros.push(`${d} s, parte ${i + 1}: ${String(e.message).split("\n")[0]}`); } }));
 const t0 = Date.now();
 await Promise.all([1, 2, 3].map(async () => { for (let f = tarefas.shift(); f; f = tarefas.shift()) await f(); }));
 await browser.close();
