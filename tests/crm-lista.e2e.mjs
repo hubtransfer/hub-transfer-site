@@ -1,5 +1,6 @@
 // 22/12: o CRM abre na lista «Por ligar» (linhas baixas, a meta em cima), volta a ela depois de guardar, e a faixa do ensaio não tapa nada.
 // HUB-Central FALSO, clientes inventados. Antes: npm run build. Correr: node --test tests/crm-lista.e2e.mjs · Capturas: CRM_CAPTURAS=pasta
+import "./apoio/rede-fechada-browser.mjs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
