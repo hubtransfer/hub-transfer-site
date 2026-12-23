@@ -44,6 +44,30 @@ html:has(.crm) ::selection {
 .crm-mono {
   font-family: var(--font-mono), ui-monospace, monospace;
 }
+/* 22/12: a faixa do ensaio e a barra do dia ficam as duas presas ao topo, uma por baixo da outra: a faixa nunca tapa a barra */
+.crm-com-faixa {
+  --faixa: calc(2.25rem + env(safe-area-inset-top));
+}
+.crm-faixa-ensaio {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--faixa);
+  padding-top: env(safe-area-inset-top);
+  line-height: 2.25rem;
+}
+.crm-barra-dia {
+  position: sticky;
+  top: var(--faixa, 0px);
+  z-index: 30;
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+.crm-com-faixa .crm-barra-dia {
+  padding-top: 0.5rem;
+}
+.crm-abaixo-da-barra {
+  scroll-margin-top: calc(10rem + var(--faixa, 0px));
+}
 /* o brilho discreto do /login, em baixo */
 .crm-brilho {
   position: fixed;
