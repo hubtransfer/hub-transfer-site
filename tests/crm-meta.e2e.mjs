@@ -22,6 +22,12 @@ function ganhos(n, servicos = SERVICOS) {
     hoje: { dia: HOJE, ganho: n * 2 + premio, comissoes: n * 2, premio, vendas: n, meta, lista: Array.from({ length: n }, (_, i) => ({ id: `V-${i}`, tipo: "transfer", nome: "Transfer", comissao: 2, contaMeta: true, conta: 1, motivoMeta: "" })) },
     mes: { mes: HOJE.slice(0, 7), ganho: 120 + n * 2 + premio, comissoes: 120 + n * 2, premiosDia: premio, diasComPremio: [], premioMes: 0, vendas: 30, meta: { meta: 10, feitas: 4, faltam: 6, premio: 75, ganho: 0 } } };
 }
+/** junta n passeios a 10 €: a meta dos trajetos fica igual, os passeios do mês sobem */
+function comPasseios(G, n) {
+  const m = G.mes.meta, feitas = m.feitas + n;
+  return { ...G, hoje: { ...G.hoje, ganho: G.hoje.ganho + n * 10, comissoes: G.hoje.comissoes + n * 10, vendas: G.hoje.vendas + n, lista: [...G.hoje.lista, ...Array.from({ length: n }, (_, i) => ({ id: `V-P${i}`, tipo: "passeio", nome: "Passeio · 2 pessoas", comissao: 10, contaMeta: false, conta: 0, motivoMeta: "outro_tipo" }))] },
+    mes: { ...G.mes, ganho: G.mes.ganho + n * 10, meta: { ...m, feitas, faltam: 10 - feitas } } };
+}
 let B;
 const repor = () => { B = { ganhos: ganhos(0), ms: 0, n: 0, pago: false, pedidos: [] }; };
 repor();
@@ -116,10 +122,66 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
           }
         });
 
-      await caso("animações desligadas: aparece já pintado", () => { B.ganhos = ganhos(7); }, async ({ g, douradas }) => {
+      const TEXTOS = [/^Passeio de hoje$/, /^1 passeio vendido hoje$/, /^2 passeios vendidos hoje$/];
+      const ouro = (page, raiz) => page.evaluate((i) => { const e = [...document.querySelectorAll(`[data-testid="${i}"] .crm-estrela-ouro`)].find((x) => x.getClientRects().length); return Number(new DOMMatrix(getComputedStyle(e).transform).a.toFixed(2)); }, raiz);
+      const estrelaA = async (page, raiz, v) => { for (let i = 0; i < 60 && (await ouro(page, raiz)) !== v; i++) await espera(80); assert.equal(await ouro(page, raiz), v); };
+      for (const n of [0, 1, 2])
+        await caso(`24/12: ${n} passeios vendidos: a estrela, sem pintar bolinhas, no início e no cartão`, () => { B.ganhos = comPasseios(ganhos(3), n); }, async ({ page, g, texto, cheias, foto }) => {
+          await texto("passeios-hoje", TEXTOS[n]);
+          await cheias(3);
+          await estrelaA(page, "passeios-hoje", n ? 1 : 0);
+          await texto("ganho-premio", /Faltam 7 trajetos/);
+          const b = await g("bolinhas").boundingBox(), e = await g("passeios-hoje").boundingBox(), v = page.viewportSize();
+          assert.ok(b.x + b.width < e.x && e.x + e.width <= v.width && e.y < b.y + b.height && b.y < e.y + e.height, "ao lado das bolinhas, separada");
+          const l2 = await g("item-lista").nth(1).boundingBox();
+          assert.ok(l2.y + l2.height <= v.height, `dois clientes à vista: ${l2.y + l2.height} de ${v.height}`);
+          await foto(`passeios-${n}-inicio`);
+          await maisInfo(page);
+          await texto("ganho-passeios", new RegExp(`^Passeios: ${4 + n} de 10 \\(\\+75 €\\)$`));
+          await g("abrir-cliente").first().click();
+          await g("proxima").waitFor();
+          assert.equal(await g("faixa-passeios").getAttribute("aria-label"), ["Passeio de hoje", "1 passeio vendido hoje", "2 passeios vendidos hoje"][n]);
+          await estrelaA(page, "faixa-passeios", n ? 1 : 0);
+          await cheias(3, "faixa-bolinhas");
+          await foto(`passeios-${n}-cartao`);
+          if (nome === "iphone") { // estreito: a faixa não sai do ecrã nem toca no «Voltar»
+            await page.setViewportSize({ width: 320, height: 568 });
+            const f = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('[data-testid="faixa-meta"] p')); const b = r.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; }), bo = await g("faixa-bolinhas").boundingBox(), s = await g("faixa-passeios").boundingBox(), vo = await g("voltar").boundingBox();
+            assert.ok(vo.x + vo.width <= f.x && f.x + f.width < s.x && s.x + s.width <= 320 && bo.width >= 80 && vo.x + vo.width <= bo.x, JSON.stringify([vo, f, bo, s]));
+            await foto(`estreito-passeios-${n}-cartao`);
+            await g("voltar").click();
+            await g("passeios-hoje").waitFor();
+            await foto(`estreito-passeios-${n}-inicio`);
+          }
+        });
+      await caso("24/12: o primeiro passeio pinta devagar; cancelado ou dia novo, a estrela volta a ficar vazia", () => { B.ganhos = ganhos(3); }, async ({ page, texto, cheias }) => {
+        await cheias(3);
+        const chega = async (G) => { B.ganhos = G; await page.evaluate(() => window.dispatchEvent(new Event("crm:venda-paga"))); };
+        assert.equal(await ouro(page, "passeios-hoje"), 0);
+        await page.evaluate(() => { window.__v = []; const l = () => { const e = document.querySelector('[data-testid="passeios-hoje"] .crm-estrela-ouro'); window.__v.push([performance.now(), new DOMMatrix(getComputedStyle(e).transform).a]); requestAnimationFrame(l); }; l(); });
+        await chega(comPasseios(ganhos(3), 1));
+        await texto("passeios-hoje", TEXTOS[1]);
+        await estrelaA(page, "passeios-hoje", 1);
+        const v = await page.evaluate(() => window.__v), meio = v.filter(([, a]) => a > 0 && a < 1);
+        assert.ok(meio.length > 3 && meio.at(-1)[0] - meio[0][0] > 600, `devagar: ${meio.length} passos`);
+        await cheias(3);
+        await chega(comPasseios(ganhos(3), 2));
+        await texto("passeios-hoje", TEXTOS[2]);
+        assert.equal(await ouro(page, "passeios-hoje"), 1, "continua dourada");
+        await chega(comPasseios(ganhos(3), 1)); // um cancelado
+        await texto("passeios-hoje", TEXTOS[1]);
+        const G = comPasseios(ganhos(0), 0); // dia novo: a lista de hoje vazia, o mês mantém os passeios
+        await chega({ ...G, dia: daqui(1), hoje: { ...G.hoje, dia: daqui(1) }, mes: { ...G.mes, meta: { ...G.mes.meta, feitas: 6, faltam: 4 } } });
+        await texto("passeios-hoje", TEXTOS[0]);
+        await estrelaA(page, "passeios-hoje", 0);
+        await cheias(0);
+      });
+
+      await caso("animações desligadas: aparece já pintado", () => { B.ganhos = comPasseios(ganhos(7), 1); }, async ({ page, g, douradas }) => {
         await g("bolinhas").waitFor();
         await espera(120);
         assert.equal((await douradas()).filter((x) => x === 1).length, 7);
+        assert.equal(await ouro(page, "passeios-hoje"), 1);
       }, { reducedMotion: "reduce" });
 
       await caso("o cartão aberto: a faixa sempre no topo, sem tapar o nome, o «Voltar» nem o «Ligar»", () => { B.ganhos = ganhos(7); }, async ({ page, g, texto, cheias, foto }) => {

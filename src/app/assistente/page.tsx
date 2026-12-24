@@ -982,8 +982,9 @@ function BarraDia({ hoje, dia, ehHoje, onEscolher, textoVoltar, onVoltar, faixa 
     >
       {/* 22/12: o «Voltar», sempre aqui (a barra fica presa ao topo); na lista de hoje não há */}
       {textoVoltar && <div className="mb-2 flex items-center justify-between gap-3">
-        <button type="button" data-testid="voltar" onClick={onVoltar} className={`${BOTAO_LINHA} h-10 shrink-0 border-[var(--ouro)]/60 pr-4 pl-2.5 text-[var(--ouro)]`}>
-          <ChevronLeft aria-hidden className="size-5" /> {textoVoltar}
+        <button type="button" data-testid="voltar" aria-label={textoVoltar} onClick={onVoltar} className={`${BOTAO_LINHA} h-10 shrink-0 border-[var(--ouro)]/60 pr-4 pl-2.5 text-[var(--ouro)]`}>
+          <ChevronLeft aria-hidden className="size-5" /> {/* 24/12: num telemóvel estreito só «Voltar», para a faixa da meta caber ao lado */}
+          {faixa ? <span>Voltar<span className="max-[379px]:hidden">{textoVoltar.replace(/^Voltar/, "")}</span></span> : textoVoltar}
         </button>
         {faixa}
       </div>}

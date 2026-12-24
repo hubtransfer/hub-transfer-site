@@ -3,7 +3,7 @@
 import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { euros, ganhoHoje, ganhoMes, textoMotivoMeta, textoPasseios, textoPorDefinir, bolinhas, fraseCurta, fraseMeta, opcoesDaChamada } from "../src/lib/crm/ganhos.ts";
+import { euros, ganhoHoje, ganhoMes, textoMotivoMeta, textoPasseios, textoPorDefinir, bolinhas, fraseCurta, fraseMeta, opcoesDaChamada, passeiosHoje, textoEstrela } from "../src/lib/crm/ganhos.ts";
 import { SemAcessoErro, conferirLista, semAcesso } from "../src/lib/sessaoPainel.ts";
 import { SessaoRecusadaErro } from "../src/lib/motoristaSessao.ts";
 
@@ -32,6 +32,11 @@ test("a frase da meta, com os números da resposta", () => {
 test("as bolinhas: uma por trajeto da meta, qualquer que ela seja", () => {
   assert.deepEqual([0, 7, 8, 9, 10, 12].map((feitas) => bolinhas(M({ feitas })).pintadas), [0, 7, 8, 9, 10, 10]);
   assert.deepEqual([M({ meta: 6, feitas: 2 }), M({ meta: null, faltam: null }), M({ meta: 500 })].map((m) => bolinhas(m).total), [6, 0, 0]);
+});
+test("24/12: a estrela conta só os passeios de hoje, e o texto", () => {
+  const n = (...tipos) => passeiosHoje(P({ lista: tipos.map((tipo) => ({ tipo, comissao: null })) }));
+  assert.deepEqual([n(), n("transfer", "jantar", "outro"), n("passeio"), n("transfer", "passeio", "passeio")], [0, 0, 1, 2]);
+  assert.deepEqual([0, 1, 2].map(textoEstrela), ["Passeio de hoje", "1 passeio vendido hoje", "2 passeios vendidos hoje"]);
 });
 test("o que pode ganhar com a chamada: valores só do HUB-Central, e sem volta a quem já a tem", () => {
   const S = [{ servico: "TRANSFER", comissao: 2, conta: 1 }, { servico: "MESA_IDA_VOLTA", comissao: 4, conta: 2 }, ...[[1, null], [2, 10], [4, 35]].map(([pessoas, comissao]) => ({ servico: "PASSEIO", pessoas, comissao, conta: 0 }))];
