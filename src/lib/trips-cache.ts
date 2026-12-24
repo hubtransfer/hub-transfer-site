@@ -13,8 +13,12 @@ export function getCachedTrips<T>(dia: string): { data: T; age: string; ts: numb
   return r ? { data: r.data, age: idadeTexto(r.idadeMs), ts: Date.now() - r.idadeMs } : null;
 }
 
-export function setCachedTrips<T>(data: T, dia: string): void {
-  guardarDia(CACHE_KEY, dia, data);
+/** pedida = quando saiu o pedido desta lista. Sem espaço, a cópia antiga não fica para trás (ao abrir mostrava estados já passados):
+ *  apagam-se as listas e guarda-se só esta. */
+export function setCachedTrips<T>(data: T, dia: string, pedida: number): void {
+  if (guardarDia(CACHE_KEY, dia, data, pedida)) return;
+  clearCachedTrips();
+  guardarDia(CACHE_KEY, dia, data, pedida);
 }
 
 /** Limpa o cache de viagens — obrigatório ao trocar/limpar a identidade do motorista */

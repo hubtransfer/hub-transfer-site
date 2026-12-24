@@ -5,7 +5,8 @@
 
 export const MAX_DIAS_GUARDADOS = 7;
 
-type Registo<T> = { data: T; ts: number };
+/** pedida = quando saiu o pedido desta lista (só na app do motorista) */
+type Registo<T> = { data: T; ts: number; pedida?: number };
 type Arquivo<T> = { v: 2; dias: Record<string, Registo<T>> };
 
 function lerArquivo<T>(chave: string): Arquivo<T> | null {
@@ -30,15 +31,19 @@ export function lerDia<T>(chave: string, dia: string, maxIdadeMs: number): { dat
   return { data: r.data, idadeMs };
 }
 
-/** Guarda a lista desse dia; ficam só os MAX_DIAS_GUARDADOS dias mais recentes. */
-export function guardarDia<T>(chave: string, dia: string, data: T): void {
+/** Guarda a lista desse dia; ficam só os MAX_DIAS_GUARDADOS dias mais recentes. false = o telemóvel não deixou (sem espaço).
+ *  Com «pedida», uma resposta que chega atrasada nunca passa por cima de uma lista pedida depois dela. */
+export function guardarDia<T>(chave: string, dia: string, data: T, pedida?: number): boolean {
   try {
     const a = lerArquivo<T>(chave) ?? { v: 2 as const, dias: {} };
-    a.dias[dia] = { data, ts: Date.now() };
+    const la = a.dias[dia]?.pedida;
+    if (pedida !== undefined && la !== undefined && la > pedida && la <= Date.now()) return true;
+    a.dias[dia] = { data, ts: Date.now(), ...(pedida !== undefined ? { pedida } : {}) };
     const dias = Object.entries(a.dias).sort((x, y) => y[1].ts - x[1].ts).slice(0, MAX_DIAS_GUARDADOS);
     localStorage.setItem(chave, JSON.stringify({ v: 2, dias: Object.fromEntries(dias) }));
+    return true;
   } catch {
-    /* sem espaço: ignora */
+    return false;
   }
 }
 
