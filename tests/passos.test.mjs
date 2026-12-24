@@ -3,7 +3,8 @@
 import "./apoio/rede-fechada.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { criarMotor, aplicarPassos, lerResposta, motivoLimpo, limparPassosAoSair, jaGravado, CHAVE_FILA, MARGEM_DUVIDA_MS } from "../src/lib/passos.ts";
+import { criarMotor, aplicarPassos, lerResposta, motivoLimpo, limparPassosAoSair, jaGravado, CHAVE_FILA, MARGEM_DUVIDA_MS, MARGEM_LISTA_MS } from "../src/lib/passos.ts";
+import { getCachedTrips, setCachedTrips } from "../src/lib/trips-cache.ts";
 import { confirmacaoGuardada, guardarConfirmacao, chaveNome, CHAVES_DADOS_MOTORISTA } from "../src/lib/motoristaSessao.ts";
 
 const EU = "Tomé Inventado", DIA = "23/12/2026";
@@ -277,10 +278,58 @@ test("o ecrã: o passo por cima da lista, a hora do toque, «concluída» só de
   assert.equal(aplicarPassos([{ ...lista[0], status: "Cancelado" }], f.passos(), DIA, m.t)[0].statusMotorista, "EM_VIAGEM");
   const pedidaAntes = m.t - 1;
   await m.passar(1000);
-  f.listaLida(DIA, pedidaAntes);
+  f.listaLida(DIA, pedidaAntes, [v1(m)]);
   assert.equal(f.passos().length, 1, "uma lista pedida antes da gravação não o apaga");
-  f.listaLida(DIA, m.t);
+  assert.equal(f.listaLida(DIA, m.t, [v1(m)]), null, "já traz o passo: não é preciso pedir outra");
+  assert.equal(f.passos().length, 1, "mas ainda pode chegar uma resposta mais antiga");
+  m.t += MARGEM_LISTA_MS;
+  f.listaLida(DIA, m.t, [v1(m)]);
   assert.equal(f.passos().length, 0);
+});
+
+test("24/12: uma lista antiga depois de gravar não faz recuar; ao fim da margem vale o que o servidor disser", async () => {
+  const m = mundo(), f = m.ligar(), antiga = [{ ...v1(m), statusMotorista: "EM_VIAGEM" }];
+  f.dar(antiga[0], "FINALIZADO", DIA, 3);
+  await m.passar(500);
+  const espera = f.listaLida(DIA, m.t, antiga);
+  assert.ok(espera > MARGEM_LISTA_MS - 1000 && espera <= MARGEM_LISTA_MS, `pede outra daí a ${espera} ms`);
+  assert.equal(aplicarPassos(antiga, f.passos(), DIA, m.t + 10_000)[0].concluida, true);
+  m.t += espera;
+  assert.equal(f.listaLida(DIA, m.t, antiga), null);
+  assert.equal(aplicarPassos(antiga, f.passos(), DIA, m.t)[0], antiga[0], "o gestor voltou-a a pôr em viagem");
+});
+test("24/12: o gestor reabre: a viagem fica mais atrás do que já estava antes do passo e vale logo", async () => {
+  const m = mundo(), f = m.ligar();
+  f.dar({ ...v1(m), statusMotorista: "NO_LOCAL" }, "EM_VIAGEM", DIA, 2);
+  f.dar({ ...v1(m), statusMotorista: "EM_VIAGEM" }, "FINALIZADO", DIA, 2);
+  f.dar(m.folha["902"], "A_CAMINHO", DIA, 0);
+  await m.passar(500);
+  f.listaLida(DIA, m.t, [{ ...v1(m), statusMotorista: "", status: "", concluida: false }, m.folha["902"]]);
+  assert.deepEqual(f.passos().map((p) => p.viagemId), ["902"], "saem os da reaberta, ficam os das outras");
+});
+test("24/12: ao reabrir a app não há parabéns: a viagem finalizada já está nas concluídas, mesmo por guardar", () => {
+  const m = mundo({ rede: false }), f = m.ligar(), lista = [{ ...v1(m), statusMotorista: "EM_VIAGEM" }];
+  f.dar(lista[0], "FINALIZADO", DIA, 3);
+  assert.equal(aplicarPassos(lista, f.passos(), DIA, m.t + 1000)[0].concluida, false);
+  assert.equal(aplicarPassos(lista, f.passos(), DIA, m.t + 1000, m.t + 1)[0].concluida, true);
+  assert.equal(f.porGuardar(), 1);
+});
+test("24/12: a cópia guardada: uma resposta atrasada não passa por cima da mais nova; sem espaço não fica a antiga", () => {
+  const d = new Map(); let limite = Infinity;
+  globalThis.localStorage = { getItem: (k) => d.get(k) ?? null, removeItem: (k) => void d.delete(k), setItem: (k, v) => { if (v.length > limite) throw new Error("quota"); d.set(k, v); } };
+  try {
+    const t = Date.now() - 10_000;
+    setCachedTrips(["nova"], "x", t + 5000);
+    setCachedTrips(["atrasada"], "x", t);
+    assert.deepEqual(getCachedTrips("x").data, ["nova"]);
+    setCachedTrips(["y".repeat(200)], "outro", t);
+    limite = 150;
+    setCachedTrips(["mais nova"], "x", t + 6000);
+    assert.deepEqual(getCachedTrips("x").data, ["mais nova"], "largou os outros dias para caber");
+    limite = 10;
+    setCachedTrips(["já não cabe"], "x", t + 7000);
+    assert.equal(getCachedTrips("x"), null, "antes nada do que um estado antigo");
+  } finally { delete globalThis.localStorage; }
 });
 
 test("respostas: o que é recusa, dúvida, sessão; e a operadora nunca aparece ao motorista", () => {

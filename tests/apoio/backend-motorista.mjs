@@ -49,6 +49,7 @@ export function criarBackend(o = {}) {
     sessaoAcabada: false,
     conheceIdPedido: false,
     ocupado: 0,              // (backend novo) os próximos N passos ouvem «repetir» sem gravar
+    listaAntiga: null,       // uma fotografia das viagens: enquanto lá estiver, a lista responde com ela (dados mais antigos do que o que já gravou)
     emCurso: new Set(),
     presas: new Set(),       // pedidos interceptados ainda sem resposta
     viagens: [viagem(1), viagem(2), viagem(3, { statusMotorista: "FINALIZADO", status: "CONCLUIDA", concluida: true })],
@@ -62,6 +63,7 @@ export function criarBackend(o = {}) {
   };
   srv.conta = (a) => srv.pedidos.filter((p) => !a || p.a === a).length;
   srv.gravou = (status) => srv.gravacoes.filter((g) => !status || g.status === status).length;
+  srv.fotografar = () => structuredClone(srv.viagens);
   srv.achar = (q) => srv.viagens.find((v) => (q.id ? v.id === q.id : String(v.rowIndex) === String(q.rowIndex ?? q.row)));
 
   function gravar(a, q) {
@@ -132,7 +134,7 @@ export function criarBackend(o = {}) {
     if (a === "lastChange") { await mandar({ lastChange: srv.mudou }); return; }
     if (a === "viagens") {
       const dia = q.data || diaLisboa();
-      await mandar({ viagens: srv.viagens.filter((v) => v.date === dia && (!q.motorista || v.driver === q.motorista)), data: dia, timestamp: new Date().toISOString() });
+      await mandar({ viagens: (srv.listaAntiga ?? srv.viagens).filter((v) => v.date === dia && (!q.motorista || v.driver === q.motorista)), data: dia, timestamp: new Date().toISOString() });
       return;
     }
     await mandar({ ok: false, motivo: "desligada" }); // a ajuda entre colegas, desligada

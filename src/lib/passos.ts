@@ -10,6 +10,9 @@
 //     se lá não estiver e já tiver passado MARGEM_DUVIDA_MS (o pedido perdido ainda podia estar a correr no servidor);
 //   · quando a resposta mostrar que o servidor reconhece o idPedido (devolve-o, ou diz «repetido», «atrasado» ou «repetir», como o
 //     PASSOS_MOTORISTA.js do backend), na dúvida repete-se logo, com o mesmo;
+//   · (24/12) um passo confirmado continua por cima da lista até haver uma lista pedida MARGEM_LISTA_MS depois de ele ficar gravado:
+//     uma resposta com dados mais antigos nunca faz o ecrã recuar. Se a lista mostrar por começar uma viagem que o servidor já tinha
+//     mostrado começada antes do passo, foi o gestor que a reabriu: vale logo a lista;
 //   · cada passo pertence ao motorista que o deu: nunca segue com o crachá de outro. Sair da conta não perde os que faltam.
 //
 //  Lógica pura (sem window, sem React): tudo o que é do telemóvel entra por «dep». Testes: tests/passos.test.mjs.
@@ -36,6 +39,8 @@ export interface Passo {
   /** ms da última tentativa SEM resposta certa. Preenchido = dúvida (pode já estar gravado). */
   enviadoEm?: number;
   proximaEm: number;
+  /** O lugar da viagem na lista do servidor quando o passo foi dado (lugarNoServidor). */
+  antes?: number;
   faltas?: number;        // vezes seguidas em que a viagem não apareceu na lista
   mensagem?: string;      // o que o servidor disse na última falha
   confirmadoEm?: number;
@@ -53,6 +58,7 @@ export interface ViagemPasso {
 export const CHAVE_FILA = "hub_passos_fila";
 export const CHAVE_SERVIDOR = "hub_passos_servidor";       // «1» = o servidor já devolve o idPedido
 export const MARGEM_DUVIDA_MS = 60_000;                    // antes disto nunca se repete um passo em dúvida
+export const MARGEM_LISTA_MS = 60_000;                     // uma lista pedida antes disto pode ainda não trazer o passo já gravado
 export const LIMITE_PEDIDO_MS = 50_000;
 export const ATRASADO_MS = 120_000;                        // passo por enviar há mais do que isto: ver primeiro o estado
 export const GPS_DO_TOQUE_MS = 30_000;                     // uma posição mais tardia já não é a do toque
@@ -60,6 +66,7 @@ const GPS_ESPERA_MS = 12_000;
 export const PARABENS_MS = 4_000;                          // quanto tempo fica o «Viagem concluída com sucesso!» no cartão
 const GUARDADO_MS = 2_500;
 const UM_DIA_MS = 86_400_000;
+const CONFIRMADO_MS = 2 * UM_DIA_MS;                       // mais do que as 36 h da lista guardada (trips-cache.ts): nunca fica ela sozinha
 const MAX_RECUSAS_SERVIDOR = 5;
 
 const ORDEM: Record<TipoPasso, number> = { A_CAMINHO: 1, NO_LOCAL: 2, EM_VIAGEM: 3, FINALIZADO: 4, CONCLUIR: 5, NO_SHOW: 5 };
@@ -84,6 +91,9 @@ export function nivel(status: unknown): number {
   return 0;
 }
 
+/** 0 (por começar) … 4 (concluída), 5 (no-show): até onde vai a viagem nesta lista. */
+export const lugarNoServidor = (v: ViagemPasso): number => (ehNoShow(v) ? 5 : ehConcluida(v) ? 4 : nivel(v.statusMotorista));
+
 /** O servidor já tem este passo (ou um mais adiantado)? */
 export function jaGravado(v: ViagemPasso, tipo: TipoPasso): boolean {
   if (tipo === "NO_SHOW") return ehNoShow(v);
@@ -98,8 +108,9 @@ export function horaLisboa(iso: string): string {
   return new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 }
 
-/** A lista do servidor com os passos do motorista por cima: é isto que o ecrã mostra. Sem passos, devolve a MESMA lista. */
-export function aplicarPassos<T extends ViagemPasso>(viagens: T[], passos: readonly Passo[], dia: string, agora: number): T[] {
+/** A lista do servidor com os passos do motorista por cima: é isto que o ecrã mostra. Sem passos, devolve a MESMA lista.
+ *  desde = quando a app abriu: os parabéns só ficam no cartão a quem viu o toque; ao reabrir, a viagem já está nas concluídas. */
+export function aplicarPassos<T extends ViagemPasso>(viagens: T[], passos: readonly Passo[], dia: string, agora: number, desde = 0): T[] {
   const doDia = passos.filter((p) => p.dia === dia);
   if (!doDia.length) return viagens;
   return viagens.map((v) => {
@@ -111,7 +122,7 @@ export function aplicarPassos<T extends ViagemPasso>(viagens: T[], passos: reado
       const campo = HORA_DO_PASSO[p.tipo]!;
       if (nivel(r.statusMotorista) < ORDEM[p.tipo]) r = { ...r, statusMotorista: p.tipo, [campo]: r[campo] || horaLisboa(p.feitoEm) };
       // O «Viagem concluída com sucesso!» fica uns segundos no cartão; só depois a viagem passa para as concluídas
-      if (p.tipo === "FINALIZADO" && !ehConcluida(r) && agora - Date.parse(p.feitoEm) >= PARABENS_MS) r = { ...r, concluida: true, status: "CONCLUIDA" };
+      if (p.tipo === "FINALIZADO" && !ehConcluida(r) && (Date.parse(p.feitoEm) < desde || agora - Date.parse(p.feitoEm) >= PARABENS_MS)) r = { ...r, concluida: true, status: "CONCLUIDA" };
     }
     return r;
   });
@@ -402,22 +413,22 @@ export function criarMotor(dep: Dependencias) {
       suspenso = false;
       const agora = dep.agora();
       const g = ler(), n = g.passos.length + g.recusas.length;
-      g.passos = g.passos.filter((p) => p.estado === "pendente" || agora - (p.confirmadoEm ?? 0) < UM_DIA_MS);
+      g.passos = g.passos.filter((p) => p.estado === "pendente" || agora - (p.confirmadoEm ?? 0) < CONFIRMADO_MS);
       g.recusas = g.recusas.filter((r) => agora - r.em < UM_DIA_MS);
       if (g.passos.length + g.recusas.length !== n) gravar(g);
       dep.aoMudar();
       bombear();
     },
 
-    /** O toque. Guarda e devolve logo; false = este passo já lá está (toque repetido). */
-    dar(v: ViagemPasso, tipo: TipoPasso, dia: string): boolean {
+    /** O toque. Guarda e devolve logo; false = este passo já lá está (toque repetido). antes = o lugar da viagem na lista do servidor. */
+    dar(v: ViagemPasso, tipo: TipoPasso, dia: string, antes = 0): boolean {
       if (!motorista) return false;
       const viagemId = String(v.id ?? ""), rowIndex = String(v.rowIndex ?? ""), alvo = { dia, viagemId, rowIndex };
       if (jaGravado(v, tipo) || meus().some((p) => chave(p) === chave(alvo) && ORDEM[p.tipo] >= ORDEM[tipo])) return false;
       const barra = tipo !== "CONCLUIR" && tipo !== "NO_SHOW", pos = barra ? dep.posicaoRecente(10_000) : null;
       const p: Passo = {
         idPedido: dep.novoId(), motorista, viagemId, rowIndex, dia, tipo, feitoEm: new Date(dep.agora()).toISOString(),
-        ...(pos ?? {}), gps: barra && !pos ? "a_pedir" : "feito", estado: "pendente", tentativas: 0, proximaEm: 0,
+        ...(pos ?? {}), gps: barra && !pos ? "a_pedir" : "feito", estado: "pendente", tentativas: 0, proximaEm: 0, antes,
       };
       mudar((g) => { g.passos.push(p); g.recusas = g.recusas.filter((r) => r.viagemId !== viagemId || r.dia !== dia); });
       // Um segundo passo dado enquanto o primeiro grava: a posição é a deste toque, pede-se já
@@ -439,10 +450,18 @@ export function criarMotor(dep: Dependencias) {
       for (const f of [...soltarGps.values()]) f(pos);
     },
 
-    /** Chegou uma lista pedida em «inicio»: os passos confirmados antes disso já lá estão e saem. */
-    listaLida(dia: string, inicio: number) {
-      const sai = (p: Passo) => p.estado === "confirmado" && p.motorista === motorista && p.dia === dia && (p.confirmadoEm ?? 0) <= inicio;
-      if (ler().passos.some(sai)) mudar((g) => { g.passos = g.passos.filter((p) => !sai(p)); });
+    /** Chegou uma lista pedida em «inicio»: saem os passos confirmados que ela já não pode ignorar. Devolve daqui a quantos ms é preciso
+     *  pedir outra (a lista ainda não traz um passo gravado há pouco: ou é antiga, ou o gestor mexeu na viagem), ou null. */
+    listaLida(dia: string, inicio: number, viagens: readonly ViagemPasso[]): number | null {
+      const vistos = meus().filter((p) => p.estado === "confirmado" && p.dia === dia && (p.confirmadoEm ?? 0) <= inicio);
+      if (!vistos.length) return null;
+      const da = (p: Passo) => viagens.find((v) => mesmaViagem(v, p));
+      // Está outra vez por começar e o servidor já a tinha mostrado começada antes do passo: o gestor reabriu-a
+      const reabertas = new Set(vistos.filter((p) => { const v = da(p); return !!v && lugarNoServidor(v) === 0 && (p.antes ?? 0) > 0; }).map(chave));
+      const saem = new Set(vistos.filter((p) => reabertas.has(chave(p)) || inicio - (p.confirmadoEm ?? 0) >= MARGEM_LISTA_MS).map((p) => p.idPedido));
+      if (saem.size) mudar((g) => { g.passos = g.passos.filter((p) => !saem.has(p.idPedido)); });
+      const faltam = vistos.filter((p) => { const v = da(p); return !saem.has(p.idPedido) && !!v && !ehCancelada(v) && lugarNoServidor(v) < Math.min(4, ORDEM[p.tipo]); });
+      return faltam.length ? Math.max(1_000, Math.max(...faltam.map((p) => p.confirmadoEm ?? 0)) + MARGEM_LISTA_MS - dep.agora()) : null;
     },
     fecharRecusa(idPedido: string) { mudar((g) => { g.recusas = g.recusas.filter((r) => r.idPedido !== idPedido); }); },
     passos: () => (motorista ? meus() : []),

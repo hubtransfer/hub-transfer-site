@@ -13,7 +13,7 @@ import { pedidoUnico, diaSeguinte } from '@/lib/listaDoDia';
 import { crachaPara } from '@/lib/auth';
 import { crachaRecusado } from '@/lib/motoristaSessao';
 import { semRepetidas } from '@/lib/contagem';
-import { aplicarPassos, type Recusa, type Sinal, type TipoPasso } from '@/lib/passos';
+import { aplicarPassos, lugarNoServidor, type Recusa, type Sinal, type TipoPasso } from '@/lib/passos';
 import { usePassos } from '@/hooks/usePassos';
 
 // ── Helpers ─────────────────────────────────────────────────
@@ -132,10 +132,10 @@ export function useDriverStore(): DriverStore {
     if (!me || !amanha || preCarregadoRef.current === `${me}|${amanha}`) return;
     preCarregadoRef.current = `${me}|${amanha}`;
     pedirDia(name, amanha, amanha)
-      .then(({ json }) => {
+      .then(({ json, inicio }) => {
         if (crachaRecusado(json) || chaveMotorista(driverNameRef.current) !== me) return;
         const raw: HubViagem[] = Array.isArray(json) ? json : (json.viagens || []);
-        setCachedTrips(soAsDele(raw, me), amanha + ':' + me);
+        setCachedTrips(soAsDele(raw, me), amanha + ':' + me, inicio);
       })
       .catch(() => { preCarregadoRef.current = ''; });
   }, [pedirDia]);
@@ -193,11 +193,11 @@ export function useDriverStore(): DriverStore {
 
       // Cinto e suspensórios: só viagens cujo driver é EXACTAMENTE este motorista.
       const filtered = soAsDele(raw, me);
-      setCachedTrips(filtered, dateKey);
+      setCachedTrips(filtered, dateKey, inicio);
 
       // Entretanto o motorista foi para outro dia: esta lista fica guardada, não vai para o ecrã
       mostrarLista(filtered, dia, inicio, Date.parse(json?.timestamp) || 0);
-      listaLidaRef.current(dia, inicio);
+      listaLidaRef.current(dia, inicio, filtered);
       // Hoje no ecrã: o dia seguinte carrega-se por trás, para o «Amanhã» abrir logo
       if (dia === todayStr()) preCarregarAmanha(name);
     } catch (err) {
@@ -227,7 +227,7 @@ export function useDriverStore(): DriverStore {
       // sem lista (erro do servidor) não se conclui nada: nem que está gravado, nem que não está
       if (!Array.isArray(raw) || chaveMotorista(driverNameRef.current) !== me) throw new Error('sem lista');
       const lista = soAsDele(raw, me);
-      setCachedTrips(lista, dia + ':' + me);
+      setCachedTrips(lista, dia + ':' + me, inicio);
       mostrarLista(lista, dia, inicio, Date.parse(json?.timestamp) || 0);
       return { viagens: lista };
     } finally {
@@ -235,32 +235,43 @@ export function useDriverStore(): DriverStore {
     }
   }, [gasUrl, mostrarLista]);
 
-  const passos = usePassos(driverName, {
+  const passos = usePassos({
     lerDia: lerDiaAgora,
     aoSessaoRecusada: () => setSessaoRecusada(true),
     aoRecusar: () => { void syncViagensSilent(); },
   });
-  const listaLidaRef = useRef(passos.listaLida);
-  listaLidaRef.current = passos.listaLida;
+  // Chegou uma lista: os passos que ela já traz saem. Se ainda não trouxer um gravado há pouco, pede-se outra daí a pouco (24/12)
+  const outraListaRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(outraListaRef.current), []);
+  const listaLida = (dia: string, inicio: number, lista: HubViagem[]) => {
+    const espera = passos.listaLida(dia, inicio, lista);
+    clearTimeout(outraListaRef.current);
+    if (espera !== null) outraListaRef.current = setTimeout(() => { if (document.visibilityState === 'visible') void syncViagensSilent(); }, espera + 100);
+  };
+  const listaLidaRef = useRef(listaLida);
+  listaLidaRef.current = listaLida;
 
   // O que o ecrã mostra: a lista do servidor com os passos dele por cima
   const vistas = useMemo(
-    () => aplicarPassos(viagens, passos.passos, diaDaLista, passos.agora),
-    [viagens, passos.passos, passos.agora, diaDaLista],
+    () => aplicarPassos(viagens, passos.passos, diaDaLista, passos.agora, passos.desde),
+    [viagens, passos.passos, passos.agora, passos.desde, diaDaLista],
   );
-  const { dar } = passos;
-  const darPasso = useCallback((v: HubViagem, tipo: TipoPasso) => { dar(v, tipo, diaDaLista || todayStr()); }, [dar, diaDaLista]);
+  const { dar, iniciar } = passos;
+  const darPasso = useCallback((v: HubViagem, tipo: TipoPasso) => {
+    const naLista = viagens.find((x) => x.id === v.id); // como o servidor a mostrou, sem os passos por cima
+    dar(v, tipo, diaDaLista || todayStr(), naLista ? lugarNoServidor(naLista) : 0);
+  }, [dar, diaDaLista, viagens]);
 
   const prepararLista = useCallback((nome: string) => {
     const me = chaveMotorista(nome), dia = todayStr();
     if (!me || driverNameRef.current) return;
     pedirDia(nome, dia, '')
-      .then(({ json }) => {
+      .then(({ json, inicio }) => {
         if (crachaRecusado(json)) return; // quem trata da sessão é o pedido da lista oficial
         const raw: HubViagem[] = Array.isArray(json) ? json : (json.viagens || []);
         // Já entrou (o pedido foi partilhado e ele próprio guarda) ou saiu entretanto: não se guarda nada aqui
         if (driverNameRef.current || !crachaPara(gasUrl)) return;
-        setCachedTrips(soAsDele(raw, me), dia + ':' + me);
+        setCachedTrips(soAsDele(raw, me), dia + ':' + me, inicio);
       })
       .catch(() => { /* o pedido normal volta a tentar */ });
   }, [pedirDia, gasUrl]);
@@ -282,6 +293,7 @@ export function useDriverStore(): DriverStore {
     }
     setDriverNameState(name);
     driverNameRef.current = name;
+    if (changed) iniciar(name); // os passos dele entram no mesmo desenho que a lista guardada
     // O nome nunca se guarda no telemóvel: vem sempre da sessão do login (crachá).
     if (!name || !changed) return;
     const dia = selectedDateRef.current || todayStr(), guardada = getCachedTrips<HubViagem[]>(dia + ':' + me);
@@ -295,7 +307,7 @@ export function useDriverStore(): DriverStore {
       return;
     }
     void syncViagensSilent();
-  }, [syncViagens, syncViagensSilent, mostrarGuardada, preCarregarAmanha]);
+  }, [syncViagens, syncViagensSilent, mostrarGuardada, preCarregarAmanha, iniciar]);
 
   // Trocar de dia: mostra logo a última lista guardada desse dia (se houver) e actualiza por trás («a actualizar…»);
   // sem lista guardada, esvazia e mostra o «a carregar» até chegar. Nunca fica a lista do dia anterior no ecrã.

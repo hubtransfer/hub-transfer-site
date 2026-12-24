@@ -35,14 +35,16 @@ interface Opcoes {
   aoRecusar: () => void;
 }
 
-export function usePassos(motorista: string, o: Opcoes) {
+export function usePassos(o: Opcoes) {
   const opc = useRef(o);
   opc.current = o;
   const motor = useRef<Motor | null>(null);
-  const [estado, setEstado] = useState<{ passos: Passo[]; recusas: Recusa[]; sinal: Sinal; agora: number }>({ passos: [], recusas: [], sinal: null, agora: 0 });
+  const [estado, setEstado] = useState<{ passos: Passo[]; recusas: Recusa[]; sinal: Sinal; agora: number; desde: number }>({ passos: [], recusas: [], sinal: null, agora: 0, desde: 0 });
+  const quem = useRef("");
 
   useEffect(() => {
     let anterior = "";
+    const desde = Date.now(); // a app abriu agora
     const mostrar = () => {
       const m = motor.current;
       if (!m) return;
@@ -50,7 +52,7 @@ export function usePassos(motorista: string, o: Opcoes) {
       const chave = JSON.stringify([novo.passos.map((p) => [p.idPedido, p.estado]), novo.recusas, novo.sinal]);
       if (chave === anterior) return;
       anterior = chave;
-      setEstado({ ...novo, agora: Date.now() });
+      setEstado({ ...novo, agora: Date.now(), desde });
     };
     const m = criarMotor({
       armazem: window.localStorage,
@@ -68,6 +70,7 @@ export function usePassos(motorista: string, o: Opcoes) {
       libertarEspaco: () => { clearCachedTrips(); apagarProvasJaEnviadas(); },
     });
     motor.current = m;
+    if (quem.current) m.iniciar(quem.current);
     const acordar = () => { if (document.visibilityState === "visible") { m.acordar(); mostrar(); } };
     const visibilidade = () => (document.visibilityState === "visible" ? acordar() : m.adormecer());
     const semRede = () => mostrar();
@@ -89,7 +92,9 @@ export function usePassos(motorista: string, o: Opcoes) {
     };
   }, []);
 
-  useEffect(() => { motor.current?.iniciar(motorista); }, [motorista]);
+  // 24/12: quem mostra a lista chama isto na MESMA altura, para os passos já virem por cima dela no primeiro desenho. (Era um efeito à
+  // parte: a lista guardada aparecia um instante sozinha, com a viagem no estado antigo.)
+  const iniciar = useCallback((motorista: string) => { quem.current = motorista; motor.current?.iniciar(motorista); }, []);
 
   // «Viagem concluída com sucesso!» fica PARABENS_MS no cartão; depois a viagem passa para as concluídas
   useEffect(() => {
@@ -99,9 +104,9 @@ export function usePassos(motorista: string, o: Opcoes) {
     return () => clearTimeout(h);
   }, [estado]);
 
-  const dar = useCallback((v: HubViagem, tipo: TipoPasso, dia: string) => motor.current?.dar(v, tipo, dia) ?? false, []);
-  const listaLida = useCallback((dia: string, inicio: number) => motor.current?.listaLida(dia, inicio), []);
+  const dar = useCallback((v: HubViagem, tipo: TipoPasso, dia: string, antes: number) => motor.current?.dar(v, tipo, dia, antes) ?? false, []);
+  const listaLida = useCallback((dia: string, inicio: number, viagens: HubViagem[]) => motor.current?.listaLida(dia, inicio, viagens) ?? null, []);
   const fecharRecusa = useCallback((id: string) => motor.current?.fecharRecusa(id), []);
   const porGuardar = useCallback(() => motor.current?.porGuardar() ?? 0, []);
-  return { ...estado, dar, listaLida, fecharRecusa, porGuardar };
+  return { ...estado, iniciar, dar, listaLida, fecharRecusa, porGuardar };
 }
