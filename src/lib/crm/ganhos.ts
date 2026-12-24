@@ -80,6 +80,13 @@ export function bolinhas(m: MetaGanho): { total: number; pintadas: number } {
   return { total, pintadas: Math.max(0, Math.min(total, Math.floor(m.feitas))) };
 }
 
+/** O tempo da estrela dos passeios a pintar: mais devagar do que uma bolinha. */
+export const ESTRELA_MS = 1100;
+/** PURA: os passeios vendidos hoje. O HUB-Central usa a mesma regra (tipo «passeio», paga e não cancelada) para «Passeios: 1 de 10». */
+export const passeiosHoje = (p: GanhosPessoa): number => p.hoje.lista.filter((v) => v.tipo === "passeio").length;
+/** PURA: o texto da estrela. */
+export const textoEstrela = (n: number): string => (n < 1 ? "Passeio de hoje" : n === 1 ? "1 passeio vendido hoje" : `${n} passeios vendidos hoje`);
+
 /** PURA: a frase por baixo das bolinhas. */
 export function fraseMeta(m: MetaGanho): string {
   if (m.ganho > 0) return `Meta batida! Prémio de ${euros(m.ganho)} ganho`;

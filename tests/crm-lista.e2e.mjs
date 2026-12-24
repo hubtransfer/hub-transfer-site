@@ -108,8 +108,8 @@ for (const [nome, motor, opcoes] of [["iphone", webkit, devices["iPhone 13"]], [
         const vp = page.viewportSize(), l1 = await linha("C-101").boundingBox(), l2 = await linha("C-102").boundingBox();
         assert.equal(await page.evaluate(() => scrollY), 0);
         assert.ok(l2.y + l2.height <= vp.height - 12, `o 2.º cliente acaba em ${l2.y + l2.height} de ${vp.height}`);
-        const v = await g("ganho-hoje").boundingBox(), b = await g("bolinhas").boundingBox(), q = await g("resumo").boundingBox(), eq = await page.getByRole("button", { name: /Equipa ·/ }).boundingBox();
-        assert.ok(Math.abs(b.x + b.width / 2 - vp.width / 2) < 3 && v.y < b.y && b.y < eq.y && q.y + q.height < l1.y, "a meta em cima e ao centro");
+        const v = await g("ganho-hoje").boundingBox(), b = await g("bolinhas").boundingBox(), es = await g("passeios-hoje").boundingBox(), q = await g("resumo").boundingBox(), eq = await page.getByRole("button", { name: /Equipa ·/ }).boundingBox();
+        assert.ok(Math.abs((b.x + es.x + es.width) / 2 - vp.width / 2) < 3 && v.y < b.y && b.y < eq.y && q.y + q.height < l1.y, "a meta em cima e ao centro");
         for (const id of ["contagem", "ganho-premio", "resumo-mais"]) assert.equal(await g(id).count(), 1, id);
         const resto = ["ganho-mes", "ganho-passeios", "ganhos-abrir", "equipa-fila", "incentivo", "cont-atendidas", "cont-vendas-hoje", "cont-vendas-semana", "cont-google-pedidas", "cont-google-feitas"];
         for (const id of resto) assert.equal(await g(id).count(), 0, `${id} recolhido`);

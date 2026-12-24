@@ -3,16 +3,18 @@
 // 22/12: os ganhos e a meta do dia da assistente. Um só pedido (crmGanhos) para tudo: ao abrir, quando uma venda passa a «Pago» e, com a
 // página à vista, no máximo de 2 em 2 minutos. Se falhar, fica o último valor. Todos os números vêm do HUB-Central.
 //   MetaDoDia     o ecrã inicial: o ganho de hoje, uma bolinha por trajeto da meta e a frase
+//   Estrela       24/12: os passeios vendidos hoje, ao lado das bolinhas (outra meta: não pinta bolinhas nem mexe nos ganhos)
 //   FaixaMeta     a faixa pequena ao lado do «Voltar» (o cartão do cliente e o «Novo cliente»)
 //   PodeGanhar    no cartão: a volta, o jantar e o passeio
 // O estado vive no GanhosProvider: quando muda, só estas peças se desenham outra vez (nunca a página toda).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, MapPinned, Plane, Trophy, UtensilsCrossed } from "lucide-react";
+import { ChevronDown, ChevronRight, MapPinned, Plane, Star, Trophy, UtensilsCrossed } from "lucide-react";
 import { CrmErro, type Cartao, type RespostaBase } from "@/lib/crm/crm";
 import {
   BOLA_MS,
   BOLA_PASSO_MS,
+  ESTRELA_MS,
   EVENTO_VENDA_PAGA,
   bolinhas,
   euros,
@@ -21,7 +23,9 @@ import {
   ganhoHoje,
   ganhoMes,
   opcoesDaChamada,
+  passeiosHoje,
   semGanhos,
+  textoEstrela,
   textoMotivoMeta,
   textoPasseios,
   textoPorDefinir,
@@ -43,6 +47,8 @@ interface Estado {
   /** quantas bolinhas já estão douradas no ecrã, e a partir de qual começa esta pintura */
   pintadas: number;
   desde: number;
+  /** a estrela dos passeios já está dourada no ecrã */
+  estrela: boolean;
 }
 const Ctx = createContext<Estado | null>(null);
 
@@ -51,6 +57,7 @@ export function GanhosProvider({ pedir, children }: { pedir: Pedir; children: Re
   const [falhou, setFalhou] = useState(false);
   const [escondido, setEscondido] = useState(false);
   const [bolas, setBolas] = useState({ pintadas: 0, desde: 0 });
+  const [estrela, setEstrela] = useState(false);
   const [festa, setFesta] = useState("");
   const ultimo = useRef(0);
   const aPedir = useRef(false);
@@ -136,13 +143,19 @@ export function GanhosProvider({ pedir, children }: { pedir: Pedir; children: Re
       clearTimeout(t2);
     };
   }, [alvo, dia, nome, ganhouPremio]);
+  // a estrela: desenha-se vazia e só depois se pinta, como as bolinhas
+  const temPasseio = !!p && passeiosHoje(p) > 0;
+  useEffect(() => {
+    const t = setTimeout(() => setEstrela(temPasseio), semAnimacoes() ? 0 : 60);
+    return () => clearTimeout(t);
+  }, [temPasseio]);
   useEffect(() => {
     if (!festa) return;
     const t = setTimeout(() => setFesta(""), 4500);
     return () => clearTimeout(t);
   }, [festa]);
 
-  const valor = useMemo<Estado>(() => ({ r, p, falhou, escondido, ...bolas }), [r, p, falhou, escondido, bolas]);
+  const valor = useMemo<Estado>(() => ({ r, p, falhou, escondido, ...bolas, estrela }), [r, p, falhou, escondido, bolas, estrela]);
   return (
     <Ctx.Provider value={valor}>
       {children}
@@ -214,12 +227,22 @@ function Bolinhas({ p, pintadas, desde, pequenas = false }: { p: GanhosPessoa; p
   );
 }
 
+/** O contorno e, por cima, a mesma estrela dourada que cresce do centro. O texto ao lado diz o mesmo: para o leitor de ecrã é só desenho. */
+function Estrela({ pintada, className }: { pintada: boolean; className: string }) {
+  return (
+    <span aria-hidden data-testid="estrela" data-pintada={pintada ? "1" : "0"} style={{ "--dura": `${ESTRELA_MS}ms` } as CSSProperties} className={`crm-estrela ${className}`}>
+      <Star className="size-full text-[#f4f4f2]" strokeWidth={1.5} />
+      <Star className="crm-estrela-ouro size-full fill-current text-[var(--ouro)]" strokeWidth={1.5} />
+    </span>
+  );
+}
+
 /** 23/12: no telemóvel a meta, a equipa e os números do dia são um só quadro (a moldura é a de fora, na página). */
 const NO_QUADRO = "max-sm:border-0 max-sm:bg-transparent";
 
 /** O ecrã inicial. A altura é a mesma antes e depois de os valores chegarem. */
 export function MetaDoDia({ mais }: { /** no telemóvel: mostrar também o mês, os passeios e as vendas (no computador estão sempre) */ mais: boolean }) {
-  const { r, p, falhou, escondido, pintadas, desde } = useContext(Ctx)!;
+  const { r, p, falhou, escondido, pintadas, desde, estrela } = useContext(Ctx)!;
   const [aberto, setAberto] = useState(false);
 
   if (escondido) return null;
@@ -237,20 +260,25 @@ export function MetaDoDia({ mais }: { /** no telemóvel: mostrar também o mês,
   const batida = !!m && m.ganho > 0;
   return (
     <section data-testid="ganhos" aria-label="A minha meta de hoje" data-batida={batida || undefined} className={`${CARTAO} ${NO_QUADRO} ${batida ? "border-[var(--ouro)]/60" : ""}`}>
-      {/* baixa: no telemóvel o valor por cima das bolinhas; no computador ao lado */}
-      <div className="flex flex-col items-center gap-2 px-4 pt-3 text-center max-sm:gap-0.5 max-sm:pt-1.5 sm:flex-row sm:justify-center sm:gap-8">
-        <div className="shrink-0 max-sm:flex max-sm:items-center max-sm:gap-2.5">
-          <p className={ROTULO}>Ganho de hoje</p>
-          <p data-testid="ganho-hoje" className="mt-0.5 text-[40px] leading-none max-sm:mt-0 max-sm:text-[28px] font-extrabold tracking-tight text-[var(--ouro)] tabular-nums">
+      {/* baixa: no telemóvel o valor por cima das bolinhas, a estrela ao lado dos dois e a frase por baixo; no computador tudo numa linha */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 pt-1.5 text-center sm:grid-cols-[auto_minmax(0,20rem)_auto] sm:justify-center sm:gap-x-8 sm:pt-3">
+        <div className="flex items-center justify-center gap-2.5 sm:row-span-2 sm:block">
+          <p className={`${ROTULO} max-[379px]:tracking-normal!`}>Ganho de hoje</p>
+          <p data-testid="ganho-hoje" className="text-[28px] leading-none font-extrabold tracking-tight text-[var(--ouro)] tabular-nums sm:mt-0.5 sm:text-[40px]">
             {p ? <ValorQueSobe valor={p.hoje.ganho} texto={ganhoHoje(p)} /> : "–"}
           </p>
         </div>
-        <div className="flex w-full flex-col items-center gap-1 sm:w-80">
-          <div className="flex min-h-11 w-full max-sm:min-h-10 items-center">{p && <Bolinhas p={p} pintadas={pintadas} desde={desde} />}</div>
-          <p data-testid="ganho-premio" aria-live="polite" className={`min-h-6 text-[15px] leading-6 font-semibold text-balance max-sm:min-h-5 max-sm:leading-5 ${batida ? "text-[var(--ouro)]" : ""}`}>
-            {m ? fraseMeta(m) : falhou ? "Os ganhos aparecem daqui a pouco." : "A ver os ganhos…"}
+        <div className="col-start-1 flex min-h-10 w-full items-center sm:col-start-2 sm:row-start-1 sm:min-h-11">{p && <Bolinhas p={p} pintadas={pintadas} desde={desde} />}</div>
+        {/* outra meta: um traço separa-a das bolinhas */}
+        <div data-testid="passeios-hoje" className="col-start-2 row-span-2 row-start-1 flex w-24 flex-col items-center justify-center gap-0.5 border-l border-[var(--linha)] pl-3 sm:col-start-3 sm:w-36 sm:pl-8">
+          <Estrela pintada={estrela} className="size-8 sm:size-9" />
+          <p aria-live="polite" className="flex min-h-[30px] items-center text-xs leading-[15px] font-semibold text-balance sm:min-h-8 sm:text-[13px] sm:leading-4">
+            {p ? textoEstrela(passeiosHoje(p)) : ""}
           </p>
         </div>
+        <p data-testid="ganho-premio" aria-live="polite" className={`col-span-2 min-h-5 text-[15px] leading-5 font-semibold text-balance sm:col-span-1 sm:col-start-2 sm:row-start-2 sm:min-h-6 sm:leading-6 ${batida ? "text-[var(--ouro)]" : ""}`}>
+          {m ? fraseMeta(m) : falhou ? "Os ganhos aparecem daqui a pouco." : "A ver os ganhos…"}
+        </p>
       </div>
       <div className={`mt-1.5 flex flex-wrap items-center justify-between gap-x-3 px-4 pb-1 text-[13px] text-[var(--fraco)] ${mais ? "" : "max-sm:hidden"}`}>
         <p>
@@ -295,17 +323,28 @@ export function MetaDoDia({ mais }: { /** no telemóvel: mostrar também o mês,
 
 /** A faixa pequena, na linha do «Voltar» (a barra presa ao topo não cresce e nada fica tapado). */
 export function FaixaMeta() {
-  const { p, pintadas, desde } = useContext(Ctx)!;
+  const { p, pintadas, desde, estrela } = useContext(Ctx)!;
   if (!p) return null;
+  const n = passeiosHoje(p);
   return (
-    <div data-testid="faixa-meta" className="flex h-10 min-w-0 flex-1 flex-col items-end justify-center gap-1.5">
-      <p className="flex items-baseline gap-1.5 text-sm leading-none whitespace-nowrap">
-        <b className="text-base leading-none text-[var(--ouro)] tabular-nums">
-          <ValorQueSobe valor={p.hoje.ganho} texto={ganhoHoje(p)} />
-        </b>
-        <span className="text-[var(--fraco)]">{fraseCurta(p.hoje.meta)}</span>
-      </p>
-      <Bolinhas p={p} pintadas={pintadas} desde={desde} pequenas />
+    <div data-testid="faixa-meta" className="flex h-10 min-w-0 flex-1 items-center justify-end gap-2.5">
+      <div className="flex min-w-0 flex-1 flex-col items-end gap-1.5">
+        <p className="flex max-w-full items-baseline gap-1.5 text-sm leading-none whitespace-nowrap">
+          <b className="text-base leading-none text-[var(--ouro)] tabular-nums">
+            <ValorQueSobe valor={p.hoje.ganho} texto={ganhoHoje(p)} />
+          </b>
+          <span className="min-w-0 truncate leading-4 text-[var(--fraco)]">{fraseCurta(p.hoje.meta)}</span>
+        </p>
+        <Bolinhas p={p} pintadas={pintadas} desde={desde} pequenas />
+      </div>
+      <div data-testid="faixa-passeios" role="img" aria-label={textoEstrela(n)} className="flex w-8 shrink-0 flex-col items-center gap-0.5 border-l border-[var(--linha)] pl-2 sm:w-[4.5rem]">
+        <Estrela pintada={estrela} className="size-5" />
+        <span className="text-[11px] leading-none whitespace-nowrap text-[var(--fraco)]">
+          {/* no telemóvel não há lugar para a palavra: só o número (o leitor de ecrã ouve o texto todo) */}
+          {n > 0 && n}
+          <span className="max-sm:hidden">{n === 1 || !n ? " passeio" : " passeios"}</span>
+        </span>
+      </div>
     </div>
   );
 }
