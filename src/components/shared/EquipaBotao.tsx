@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Lock } from "lucide-react";
 import { quandoMudou, type RespostaEquipa } from "@/lib/reserva/equipa";
 
 /* «Equipa a trabalhar» (Frente A): o interruptor dos painéis (admin /admin/trips — Junior e Roberta — e CRM /assistente).
@@ -57,10 +58,14 @@ export default function EquipaBotao({ cracha, tema = "escuro", compacto = false,
       setE(r);
       setPerguntar(false);
       setVolta("");
+    } else if (r.estado === "so_ver") {
+      setPerguntar(false);
+      setErro(r.message || "Pode ver a equipa, mas não mudar.");
     } else setErro(ERROS[r.estado || ""] || "Não foi possível mudar. Tente outra vez.");
   }
 
   if (!cracha) return null;
+  const soVer = !!e?.soVer; // 26/12: o vendedor
   const ligada = e?.equipa === "ligada";
   const claro = tema === "claro";
   const caixa = claro ? "bg-white border-[#e5e5e0] text-[#0b0c0c]" : "bg-[#141414] border-white/10 text-white";
@@ -73,12 +78,14 @@ export default function EquipaBotao({ cracha, tema = "escuro", compacto = false,
         <button
           type="button"
           onClick={() => (ligada ? setPerguntar((x) => !x) : e && mudar("ligada"))}
-          disabled={!e || aMudar}
+          disabled={!e || aMudar || soVer}
+          title={soVer ? "Pode ver a equipa, mas não mudar." : undefined}
           aria-pressed={ligada}
-          className={`inline-flex ${compacto ? "min-h-10 text-sm" : "min-h-12 text-base"} items-center whitespace-nowrap gap-2.5 rounded-xl px-4 font-bold transition active:scale-[0.98] disabled:opacity-60 ${curto ? "max-sm:gap-1.5 max-sm:px-2.5 max-sm:text-[13px]" : ""} ${cor}`}
+          className={`inline-flex ${compacto ? "min-h-10 text-sm" : "min-h-12 text-base"} items-center whitespace-nowrap gap-2.5 rounded-xl px-4 font-bold transition ${soVer ? "cursor-not-allowed" : "active:scale-[0.98] disabled:opacity-60"} ${curto ? "max-sm:gap-1.5 max-sm:px-2.5 max-sm:text-[13px]" : ""} ${cor}`}
         >
           <span className={`h-3 w-3 rounded-full ${!e ? "bg-zinc-400" : ligada ? "bg-white motion-safe:animate-pulse" : "bg-white/80"}`} aria-hidden="true" />
           Equipa · {!e ? "…" : ligada ? "Ligada" : "Desligada"}
+          {soVer && <Lock aria-hidden data-testid="equipa-so-ver" className="size-4" strokeWidth={2.5} />}
           {curto && (e?.espera ?? 0) > 0 && <span data-testid="equipa-espera" className="rounded-full bg-black/25 px-1.5 text-xs sm:hidden">{e?.espera}<span className="sr-only"> à espera</span></span>}
         </button>
         {e && (
@@ -94,7 +101,7 @@ export default function EquipaBotao({ cracha, tema = "escuro", compacto = false,
           </div>
         )}
       </div>
-      {perguntar && ligada && (
+      {perguntar && ligada && !soVer && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <label htmlFor="equipa-volta" className="text-sm font-semibold">
             Volta às

@@ -2,7 +2,7 @@
 
 export interface RespostaEquipa {
   ok: boolean;
-  estado?: string; // nos erros: sem_acesso · invalido · dados · ocupado · erro
+  estado?: string; // nos erros: sem_acesso · so_ver · invalido · dados · ocupado · erro
   equipa?: "ligada" | "desligada";
   volta?: number | null; // a hora (0–23) a que a equipa volta, ou null
   mudouPor?: string;
@@ -11,6 +11,8 @@ export interface RespostaEquipa {
   espera?: number; // pedidos à espera
   prioridade?: number; // desses, quantos pediram prioridade (🔥)
   erros?: string[];
+  soVer?: boolean; // 26/12: o vendedor vê o estado, mas não o muda
+  message?: string; // com «so_ver»: a explicação do servidor
 }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -22,11 +24,13 @@ export function equipaLimpa(j: unknown): RespostaEquipa {
   if (r.ok !== true) {
     const estado = typeof r.estado === "string" ? r.estado.slice(0, 30) : "erro";
     const out: RespostaEquipa = { ok: false, estado };
+    if (typeof r.message === "string") out.message = r.message.slice(0, 200);
     if (Array.isArray(r.erros)) out.erros = r.erros.map((x) => String(typeof x === "object" && x ? (x as { campo?: unknown }).campo ?? "" : x).slice(0, 40)).slice(0, 5);
     return out;
   }
   if (r.equipa !== "ligada" && r.equipa !== "desligada") return { ok: false, estado: "erro" };
   const out: RespostaEquipa = { ok: true, equipa: r.equipa };
+  if (r.soVer === true) out.soVer = true;
   const v = num(r.volta);
   out.volta = v !== undefined && Number.isInteger(v) && v >= 0 && v <= 23 ? v : null;
   if (typeof r.mudouPor === "string") out.mudouPor = r.mudouPor.slice(0, 60);

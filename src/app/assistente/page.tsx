@@ -23,7 +23,6 @@ import {
   Mic,
   Plane,
   Square,
-  Phone,
   PhoneOff,
   PlaneLanding,
   PlaneTakeoff,
@@ -93,6 +92,8 @@ import { telefoneComIndicativo, type RespostaServicos } from "@/lib/crm/venda";
 import { novaChave } from "@/lib/hotel/portal";
 import { avisosJaTem, malasDaUltima, preenchidoDoCliente } from "@/lib/crm/orcamentoCliente";
 import { BotoesGoogle, SeloGoogle } from "./AvaliacaoGoogle";
+import { avisoLimite, fraseLimite, limiteDe, type Limite } from "@/lib/crm/emChamada";
+import { AvisoLigar, BotaoLigar, LigarProvider, useLigacoes } from "./Ligar";
 
 // 22/12: «Voltar» — cada camada aberta dentro de um ecrã (o orçamento, a venda, a gravação) diz como se fecha; devolve o «já fechou»
 interface Camada {
@@ -287,7 +288,13 @@ function Entrada({ aviso, onEntrar }: { aviso: string; onEntrar: (s: Sessao) => 
 
 function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir: Pedir; onSair: () => void }) {
   // 22/12: as leituras do próximo cliente pedem-se antes; abrir o histórico ou o orçamento usa o que já veio
-  const { pedir, preparar, esquecer } = useMemo(() => comPreparacao(pedirDireto), [pedirDireto]);
+  // 26/12: «Em chamada com…» — o que está no ecrã (se mudar durante a reserva, a chamada já não abre) e as reservas dos outros
+  const [ecra, setEcra] = useState("");
+  const { pedir: pedirMarcas, absorver, esquecer: esquecerReserva, valor: ligacoes } = useLigacoes(pedirDireto, ecra);
+  const { pedir, preparar, esquecer } = useMemo(() => comPreparacao(pedirMarcas), [pedirMarcas]);
+  /** 26/12: só o vendedor tem limite de dias (vem do servidor) */
+  const [limite, setLimite] = useState<Limite | null>(null);
+  const [avisoDia, setAvisoDia] = useState("");
   const [hoje, setHoje] = useState(() => hojeLisboa());
   /** o dia escolhido; null = hoje (a fila) */
   const [diaSel, setDiaSel] = useState<string | null>(null);
@@ -373,6 +380,8 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
         jaVistos.current = antiga.r.clientes.length;
         if (antiga.r.hoje) setHoje(antiga.r.hoje);
         setDados(antiga.r);
+        setLimite(limiteDe(antiga.r));
+        absorver(antiga.r.clientes, antiga.em);
         setDeMemoria(antiga.em);
       }
       try {
@@ -382,6 +391,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
         if ((silencioso || antiga) && jaVistos.current > 50) corpo.max = Math.min(200, jaVistos.current);
         const r = await pedir<RespostaFila>(corpo);
         if (n !== pedidoAtual.current) return; // entretanto escolheu outro dia
+        setLimite(limiteDe(r));
         if (r.hoje) setHoje(r.hoje);
         // um backend antigo ignora o «dia» e devolve a fila de hoje: não a mostrar como se fosse desse dia
         if (diaSel && r.modo !== "dia") {
@@ -402,7 +412,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
         if (n === pedidoAtual.current) setACarregar(false);
       }
     },
-    [pedir, diaSel, sessao.cracha],
+    [pedir, diaSel, sessao.cracha, absorver],
   );
 
   // 05/12: «Ver mais» — a página seguinte junta-se à lista (sem repetir ninguém)
@@ -439,6 +449,9 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
 
   const escolherDia = (d: string | null) => {
     const novo = d === null || d >= hoje ? null : d;
+    // 26/12: o calendário do iPhone deixa escolher dias antes do mínimo
+    if (novo && limite && novo < limite.desde) return setAvisoDia(avisoLimite(limite));
+    setAvisoDia("");
     setNovoAberto(false);
     if (novo === diaSel) return;
     guardarPos();
@@ -478,7 +491,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
     return [...m.values()].sort((a, b) => String(b.ultimaChamada).localeCompare(String(a.ultimaChamada)));
   }, [dados?.feitas, feitasLocais]);
 
-  const p = dados?.placar ?? dados?.resumo; // 05/12: o resumo do crmFila (a meta de 30 e as chamadas da equipa hoje)
+  const p = dados?.placar ?? dados?.resumo; // 05/12: o resumo do crmFila (a meta de 30; 26/12: as chamadas de quem está a ver)
   const feitas = p?.chamadas ?? Math.max(dia.chamadas, Number(dados?.foraDaFila?.JA_CHAMADO_HOJE) || 0);
   const porMostrar = Math.max(0, (dados?.total || 0) - (dados?.mostrados || 0));
   const meta = p?.meta ?? Math.max(1, Math.min(META_DIARIA, feitas + fila.length + porMostrar + (ehHoje ? porGuardar.length : 0)));
@@ -575,6 +588,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
 
   const gravar = (c: Cartao, resultado: string, corpo: Record<string, unknown>) => {
     const chave = novaChave();
+    esquecerReserva(c.ref); // registar a chamada larga a reserva no servidor
     const x: PorGuardar = { chave, quem: sessao.nome, cartao: c, resultado, corpo: { ...corpo, chave }, em: agoraLisboa(), estado: "a-guardar", saiuEm: 0 };
     mudarLista((l) => [...l.filter((y) => !(y.cartao.ref === c.ref && y.estado === "erro")), x]);
     setAbertos((l) => l.filter((y) => y.cartao.ref !== c.ref)); // guardou-se: o próximo cartão deste cliente começa limpo
@@ -687,6 +701,8 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
   }, []);
 
   const atual = fila[0];
+  const ecraAgora = [vista, diaSel || "", aba, novoAberto ? "novo" : "", vista === "proxima" ? atual?.ref || "" : ""].join("|");
+  if (ecra !== ecraAgora) setEcra(ecraAgora);
   // «a seguir»: o primeiro da lista que ainda está por ligar (o que ela abriu e já saiu da fila não conta)
   const seguinte = naLista.find((c) => (vista === "lista" || c.ref !== atual?.ref) && !!dados?.clientes.some((x) => x.ref === c.ref));
   const depois = vista === "lista" ? naLista[naLista.findIndex((c) => c.ref === seguinte?.ref) + 1] : undefined;
@@ -750,6 +766,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
 
   return (
     <GanhosProvider pedir={pedirDireto}>
+    <LigarProvider value={ligacoes}>
     <div className="flex flex-col gap-3">
       <header className="flex items-center justify-between gap-3">
         <Logo />
@@ -766,7 +783,13 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
         </div>
       </header>
 
-      <BarraDia hoje={hoje} dia={diaVisto} ehHoje={ehHoje} onEscolher={escolherDia} textoVoltar={textoVoltar} onVoltar={voltar} faixa={cartaoAVista || novoAberto ? <FaixaMeta /> : null} />
+      <BarraDia hoje={hoje} dia={diaVisto} ehHoje={ehHoje} onEscolher={escolherDia} desde={limite?.desde} textoVoltar={textoVoltar} onVoltar={voltar} faixa={cartaoAVista || novoAberto ? <FaixaMeta /> : null} />
+
+      {avisoDia && (
+        <p data-testid="aviso-dia" role="status" className="rounded-lg border-l-2 border-[var(--ouro)] bg-[var(--ouro-suave)] px-4 py-2.5 text-[15px]">
+          {avisoDia}
+        </p>
+      )}
 
       {/* 22/12: a meta do dia — não espera pela fila nem a faz esperar; num cliente aberto fica a faixa pequena, no topo */}
       {/* 23/12: no telemóvel é um só quadro baixo; no computador (sm:contents) os três cartões ficam como estavam */}
@@ -861,6 +884,12 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
         </div>
       )}
 
+      {limite && dados && ehHoje && vista === "lista" && aba === "por-ligar" && (
+        <p data-testid="frase-limite" className="px-1 text-sm text-[var(--fraco)]">
+          {fraseLimite(limite)}
+        </p>
+      )}
+
       {dados && vista === "lista" && !(ehHoje && aba === "feitas") && (
         <Lista
           fila={naLista}
@@ -875,6 +904,7 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
           haMais={haMais}
           aMais={aMais}
           onVerMais={verMais}
+          textoMais={limite ? "Ver mais" : "Ver mais 50"}
           onEscolher={abrirCartao}
           onNovo={ehHoje ? undefined : abrirNovo}
           vazia={ehHoje ? semNinguem : undefined}
@@ -950,13 +980,14 @@ function Painel({ sessao, pedir: pedirDireto, onSair }: { sessao: Sessao; pedir:
         onFechar={(chave) => setGuardadas((g) => g.filter((x) => x.chave !== chave))}
       />
     </div>
+    </LigarProvider>
     </GanhosProvider>
   );
 }
 
 // ── O dia escolhido (sempre visível no topo) ─────────────────────
 
-function BarraDia({ hoje, dia, ehHoje, onEscolher, textoVoltar, onVoltar, faixa }: { hoje: string; dia: string; ehHoje: boolean; onEscolher: (d: string | null) => void; textoVoltar: string; onVoltar: () => void; faixa?: React.ReactNode }) {
+function BarraDia({ hoje, dia, ehHoje, onEscolher, desde = "", textoVoltar, onVoltar, faixa }: { hoje: string; dia: string; ehHoje: boolean; onEscolher: (d: string | null) => void; /** 26/12: o primeiro dia que o vendedor pode ver */ desde?: string; textoVoltar: string; onVoltar: () => void; faixa?: React.ReactNode }) {
   const calendario = useRef<HTMLInputElement>(null);
   const atalhos = [
     { id: "dia-hoje", t: "Hoje", d: hoje },
@@ -990,7 +1021,7 @@ function BarraDia({ hoje, dia, ehHoje, onEscolher, textoVoltar, onVoltar, faixa 
       </div>}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
       <div className="flex flex-1 items-center justify-between gap-2">
-        <button type="button" aria-label="Dia anterior" data-testid="dia-anterior" onClick={() => onEscolher(diaMais(dia, -1))} className={`${BOTAO_PEQUENO} w-9 px-0`}>
+        <button type="button" aria-label="Dia anterior" data-testid="dia-anterior" disabled={dia <= desde} onClick={() => onEscolher(diaMais(dia, -1))} className={`${BOTAO_PEQUENO} w-9 px-0 disabled:cursor-not-allowed disabled:opacity-30`}>
           <ChevronLeft aria-hidden className="size-4" />
         </button>
         <div className="min-w-0 text-center" aria-live="polite">
@@ -1017,8 +1048,9 @@ function BarraDia({ hoje, dia, ehHoje, onEscolher, textoVoltar, onVoltar, faixa 
             type="button"
             data-testid={a.id}
             aria-pressed={dia === a.d}
+            disabled={a.d < desde}
             onClick={() => onEscolher(a.id === "dia-hoje" ? null : a.d)}
-            className={`h-9 cursor-pointer truncate rounded-lg border px-1 text-[13px] font-medium transition ${ESCOLHA(dia === a.d)}`}
+            className={`h-9 cursor-pointer truncate rounded-lg border px-1 text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-30 ${ESCOLHA(dia === a.d)}`}
           >
             {a.t}
           </button>
@@ -1039,6 +1071,7 @@ function BarraDia({ hoje, dia, ehHoje, onEscolher, textoVoltar, onVoltar, faixa 
             type="date"
             data-testid="dia-escolher"
             aria-label="Escolher outro dia no calendário"
+            min={desde || undefined}
             max={hoje}
             value={dia}
             onChange={(e) => e.target.value && onEscolher(e.target.value)}
@@ -1248,17 +1281,6 @@ function PaisLingua({ c }: { c: Cartao }) {
   );
 }
 
-function BotaoLigar({ c, onClick, grande = false, linha = false, rotulo = "Ligar" }: { c: Cartao; onClick?: () => void; grande?: boolean; linha?: boolean; rotulo?: string }) {
-  const tel = telHref(c.telefone);
-  if (!tel) return <span className="text-xs text-[var(--dim)]">Sem número</span>;
-  return (
-    <a href={tel} data-testid="ligar" onClick={onClick} className={linha ? `${BOTAO_NA_LINHA} bg-[var(--ouro)] text-[#0a0a0a] hover:bg-[var(--ouro-hover)]` : `${BOTAO_OURO} ${grande ? "h-12 w-full text-base" : "h-10 shrink-0 px-4"}`}>
-      <Phone aria-hidden className="size-4" strokeWidth={2.5} />
-      {rotulo}
-    </a>
-  );
-}
-
 // ── O cartão de um cliente (a próxima chamada) ───────────────────
 
 function ProximaChamada({
@@ -1396,6 +1418,7 @@ function ProximaChamada({
             setTimeout(() => resultadosRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 600);
           }}
         />
+        <AvisoLigar c={c} completo />
         {!telHref(c.telefone) && <p className="text-sm text-[var(--fraco)]">Sem número. Registe «Número errado».</p>}
         <BotaoOrcamento grande aberto={orcamento} onClick={() => setOrcamento((x) => !x)} />
         <PodeGanhar
@@ -1994,6 +2017,7 @@ function Lista({
   haMais = false,
   aMais = false,
   onVerMais,
+  textoMais = "Ver mais 50",
   vazia,
   aSeguir,
   onEscolher,
@@ -2009,6 +2033,7 @@ function Lista({
   haMais?: boolean;
   aMais?: boolean;
   onVerMais?: () => void;
+  textoMais?: string;
   /** hoje: o que mostrar quando já não há ninguém */
   vazia?: React.ReactNode;
   aSeguir?: string;
@@ -2072,6 +2097,9 @@ function Lista({
                   {onOrcamento && <BotaoOrcamento linha onClick={() => onOrcamento(c.ref)} />}
                 </div>
               </div>
+              <div className="relative z-10 not-empty:mt-2">
+                <AvisoLigar c={c} />
+              </div>
               {!ehHoje && c.ultimaChamada && (
                 <p data-testid="ja-ligado" className="mt-1.5 text-xs text-[var(--fraco)]">
                   Já ligado: {dataPt(c.ultimaChamada)}
@@ -2085,7 +2113,7 @@ function Lista({
       </ol>
       {haMais && onVerMais && (
         <button type="button" data-testid="ver-mais" onClick={onVerMais} disabled={aMais} className={`${BOTAO_LINHA} self-center`}>
-          {aMais ? "A carregar…" : "Ver mais 50"}
+          {aMais ? "A carregar…" : textoMais}
         </button>
       )}
       {fora.length > 0 && (
@@ -2128,6 +2156,9 @@ function Feitas({ feitas, hoje }: { feitas: Cartao[]; hoje: string }) {
               <div className="mt-2 flex items-end justify-between gap-3">
                 <Factos c={c} hoje={hoje} />
                 <BotaoLigar c={c} rotulo="Ligar outra vez" />
+              </div>
+              <div className="not-empty:mt-2">
+                <AvisoLigar c={c} />
               </div>
             </li>
           ))}
