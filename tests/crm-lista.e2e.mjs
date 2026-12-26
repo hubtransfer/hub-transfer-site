@@ -26,7 +26,7 @@ function crm(p) {
     case "crmFila": { const l = CLIENTES.filter((c) => !B.gravadas.includes(c.ref)); return { ok: true, hoje: HOJE, dia: HOJE, modo: "fila", total: l.length, mostrados: l.length, foraDaFila: {}, clientes: l, seguinte: null, feitas: [] }; }
     case "crmRegistar": if (!B.ensaio) B.gravadas.push(p.ref); return { ok: true, ensaio: B.ensaio };
     case "crmCliente": return { ok: true, cliente: CLIENTES[0], ficha: {}, naFila: true, eventos: [] };
-    case "crmVendaServicos": return { ok: true, descontoMax: 15, admin: false, ensaio: false, falta: [], envio: "age", servicos: [{ codigo: "TRANSFER", nome: "Transfer", viagens: 1, transfer: true }] };
+    case "crmVendaServicos": return { ok: true, descontoMax: 15, admin: false, ensaio: false, falta: [], modos: { VIAGEM: "age" }, envio: "age", servicos: [{ codigo: "TRANSFER", nome: "Transfer", viagens: 1, transfer: true }] };
     case "crmGanhos": return GANHOS;
   }
   return { ok: true };

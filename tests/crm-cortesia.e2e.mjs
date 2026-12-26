@@ -19,7 +19,7 @@ function crm(p) {
     case "crmEntrar": return { ok: true, cracha: "cracha-falso", nome: "Rita", expiraEm: new Date(Date.now() + 3.6e6).toISOString() };
     case "crmFila": return { ok: true, hoje: HOJE, dia: HOJE, modo: "fila", total: 0, mostrados: 0, foraDaFila: {}, clientes: [], seguinte: null, feitas: [] };
     case "crmNovoCliente": return { ok: true, criado: true, ref: "C-0999" };
-    case "crmVendaServicos": return { ok: true, descontoMax: 15, admin: false, ensaio: false, falta: [], envio: "age", servicos: [["TRANSFER", "Transfer", 1, true], ["PASSEIO_SINTRA", "Passeio a Sintra", 1, true], ["MESA_IDA_VOLTA", "Mesa com ida e volta", 2, false], ["MESA", "Marcação de mesa", 0, false]].map(([codigo, nome, viagens, cortesia]) => ({ codigo, nome, viagens, transfer: codigo === "TRANSFER", ...(B.antigo ? {} : { cortesia }) })) };
+    case "crmVendaServicos": return { ok: true, descontoMax: 15, admin: false, ensaio: false, falta: [], modos: { VIAGEM: "age" }, envio: "age", servicos: [["TRANSFER", "Transfer", 1, true], ["PASSEIO_SINTRA", "Passeio a Sintra", 1, true], ["MESA_IDA_VOLTA", "Mesa com ida e volta", 2, false], ["MESA", "Marcação de mesa", 0, false]].map(([codigo, nome, viagens, cortesia]) => ({ codigo, nome, viagens, transfer: codigo === "TRANSFER", ...(B.antigo ? {} : { cortesia }) })) };
     case "crmVendaCotar": return { ok: true, sugerido: sug, regra: "tabela", viatura: "", descontoMax: 15, admin: false, valor: sug, desconto: 0, precisaAprovacao: false, motivoAprovacao: "", horaRecolhaSugerida: "", erros: [], avisos: [] };
     case "crmVendaCriar": {
       if (B.recusar) return { ok: false, motivo: "dados", erros: B.recusar };

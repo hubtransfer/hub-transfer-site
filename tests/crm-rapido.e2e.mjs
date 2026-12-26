@@ -34,7 +34,7 @@ function crm(p) {
     if (B.registar === "perde") return null; // gravou, mas a resposta perdeu-se
     return { ok: true, etiqueta: "QUENTE", link: null, avisos: [] };
   }
-  if (p.action === "crmVendaServicos") return { ok: true, servicos: [{ codigo: "TRANSFER", nome: "Transfer", viagens: 1, transfer: true }], descontoMax: 15, admin: false, ensaio: false, falta: [], envio: "age" };
+  if (p.action === "crmVendaServicos") return { ok: true, servicos: [{ codigo: "TRANSFER", nome: "Transfer", viagens: 1, transfer: true }], descontoMax: 15, admin: false, ensaio: false, falta: [], modos: { VIAGEM: "age" }, envio: "age" };
   if (p.action === "crmVendaCotar") return { ok: true, sugerido: 22, regra: "tabela", viatura: "MPV", descontoMax: 15, admin: false, valor: 22, desconto: 0, precisaAprovacao: false, motivoAprovacao: "", erros: [], avisos: [] };
   if (p.action === "crmVendaCriar") return { ok: true, bilhete: bilhete(), venda: venda("aprovada"), precisaAprovacao: false };
   if (p.action === "crmVendaEstado") return { ok: true, bilhete: bilhete(), venda: venda(B.paga ? "paga" : "link"), pago: B.paga };

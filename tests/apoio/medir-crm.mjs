@@ -26,7 +26,7 @@ const responder = (p) => ({
   crmFila: () => { const l = CL.filter((c) => !feitos.has(c.ref)); return { ok: true, hoje: HOJE, dia: HOJE, modo: "fila", total: l.length, mostrados: l.length, foraDaFila: {}, clientes: l, seguinte: null, feitas: [] }; },
   crmCliente: () => ({ ok: true, cliente: CL.find((c) => c.ref === p.ref), ficha: {}, naFila: true, eventos: [{ quando: `${daqui(-1)} 09:00`, viagem: "", tipo: "NO_LOCAL", produto: "", resultado: "", quem: "sistema", resumo: "" }] }),
   crmRegistar: () => (feitos.add(p.ref), { ok: true, etiqueta: "QUENTE", link: null, avisos: [] }),
-  crmVendaServicos: () => ({ ok: true, servicos: [{ codigo: "TRANSFER", nome: "Transfer", viagens: 1, transfer: true }], descontoMax: 15, admin: false, ensaio: false, falta: [], envio: "age" }),
+  crmVendaServicos: () => ({ ok: true, servicos: [{ codigo: "TRANSFER", nome: "Transfer", viagens: 1, transfer: true }], descontoMax: 15, admin: false, ensaio: false, falta: [], modos: { VIAGEM: "age" }, envio: "age" }),
   crmVendaCotar: () => ({ ok: true, sugerido: 22, regra: "tabela", viatura: "MPV", descontoMax: 15, admin: false, valor: 22, desconto: 0, precisaAprovacao: false, motivoAprovacao: "", erros: [], avisos: [] }),
   crmVendaCriar: () => ({ ok: true, bilhete: bilhete("V-0001"), venda: venda("aprovada"), precisaAprovacao: false }),
   crmVendaEstado: () => ({ ok: true, bilhete: bilhete("V-0001"), venda: venda("link"), pago: false }),

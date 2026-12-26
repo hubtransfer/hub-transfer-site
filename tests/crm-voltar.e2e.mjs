@@ -31,7 +31,7 @@ function crm(p) {
   if (p.action === "crmFila") { const l = NOMES.map((_, n) => cliente(n, p.dia ? "2" : "1")); return { ok: true, hoje: HOJE, dia: p.dia || HOJE, modo: p.dia ? "dia" : "fila", total: l.length, mostrados: l.length, foraDaFila: {}, clientes: l, seguinte: null, feitas: [] }; }
   if (p.action === "crmCliente") return { ok: true, cliente: cliente(0, "1"), ficha: {}, naFila: true, eventos: [] };
   if (p.action === "crmNovoCliente") return { ok: true, criado: true, ref: "C-0999" };
-  if (p.action === "crmVendaServicos") return { ok: true, servicos: SERVICOS, descontoMax: 15, admin: false, ensaio: false, falta: [], envio: "age" };
+  if (p.action === "crmVendaServicos") return { ok: true, servicos: SERVICOS, descontoMax: 15, admin: false, ensaio: false, falta: [], modos: { VIAGEM: "age" }, envio: "age" };
   if (p.action === "crmVendaCotar") { const s = preco(p); return { ok: true, sugerido: s, regra: "tabela", viatura: "MPV", descontoMax: 15, admin: false, valor: s, desconto: 0, precisaAprovacao: s === null, motivoAprovacao: "", horaRecolhaSugerida: p.horaMesa ? "19:30" : "", erros: [], avisos: [] }; }
   if (p.action === "crmVendaCriar") return { ok: true, venda: { id: "V-0001", estado: "espera", servico: p.servico, resumo: "Venda inventada", sugerido: preco(p), valor: p.preco, desconto: 0, aprovadoPor: "", carrinho: "", pagamento: "", enviado: false, reenvios: 2 } };
   return { ok: true };

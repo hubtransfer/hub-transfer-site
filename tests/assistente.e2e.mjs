@@ -191,7 +191,7 @@ function crm(p) {
     return { sug, valor, desconto, aprovar: sug === null || desconto > 15 };
   };
   const pub = (v) => ({ id: v.id, estado: v.estado, servico: v.servico, resumo: v.resumo, sugerido: v.sug, valor: v.valor, desconto: v.desconto, aprovadoPor: v.aprovadoPor || "", carrinho: v.carrinho || "", pagamento: v.pagamento || "", enviado: !!v.enviado, reenvios: 2 });
-  if (p.action === "crmVendaServicos") return { ok: true, servicos: SERVICOS, descontoMax: 15, admin: false, ensaio: modo === "ensaio", falta: modo === "ensaio" ? ["HIBRIDO_CRM"] : [], envio: "age" };
+  if (p.action === "crmVendaServicos") return { ok: true, servicos: SERVICOS, descontoMax: 15, admin: false, ensaio: modo === "ensaio", falta: modo === "ensaio" ? ["HIBRIDO_CRM"] : [], modos: { VIAGEM: "age" }, envio: "age" };
   if (p.action === "crmVendaCotar") {
     const c = cotar();
     return { ok: true, sugerido: c.sug, regra: c.sug === 22 ? "aeroporto ↔ Lisboa" : "tabela", viatura: "MPV", descontoMax: 15, admin: false, valor: c.valor, desconto: c.desconto, precisaAprovacao: c.aprovar, motivoAprovacao: c.sug === null ? "sem_preco" : c.aprovar ? "desconto" : "", erros: [], avisos: [] };

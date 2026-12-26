@@ -91,7 +91,7 @@ import FaixaGuardar, { type AvisoGuardado } from "./FaixaGuardar";
 import { comPreparacao, ficouEmDuvida, gravarPorGuardar, guardarChamada, guardarLista, lerLista, lerPorGuardar, type PorGuardar } from "@/lib/crm/rapidez";
 import { telefoneComIndicativo, type RespostaServicos } from "@/lib/crm/venda";
 import { novaChave } from "@/lib/hotel/portal";
-import { avisosJaTem, preenchidoDoCliente } from "@/lib/crm/orcamentoCliente";
+import { avisosJaTem, malasDaUltima, preenchidoDoCliente } from "@/lib/crm/orcamentoCliente";
 import { BotoesGoogle, SeloGoogle } from "./AvaliacaoGoogle";
 
 // 22/12: «Voltar» — cada camada aberta dentro de um ecrã (o orçamento, a venda, a gravação) diz como se fecha; devolve o «já fechou»
@@ -1420,7 +1420,7 @@ function ProximaChamada({
         <Activity mode={orcamento ? "visible" : "hidden"}>
         <div ref={orcamentoRef} data-testid="orcamento-cliente" className="crm-abaixo-da-barra">
           <FecharVenda
-            cliente={{ ref: c.ref, nome: c.nome, telefone: c.telefone, lingua: String(c.lingua || "") }}
+            cliente={{ ref: c.ref, nome: c.nome, telefone: c.telefone, lingua: String(c.lingua || ""), malas: malasDaUltima(c) }}
             preenchido={preenchido}
             abrirServico={abrirServico}
             pedir={pedir}
@@ -1709,7 +1709,7 @@ function Registar({
           {/* 07/12: fechar a venda durante a chamada (o link sai daqui, sem passar pelo posto) */}
           {vendaMontada && (
             <Activity mode={vendaAVista ? "visible" : "hidden"}>
-              <FecharVenda cliente={{ ref: c.ref, nome: c.nome, telefone: c.telefone }} pedir={pedir} onFechar={() => setVendaAberta(false)} />
+              <FecharVenda cliente={{ ref: c.ref, nome: c.nome, telefone: c.telefone, malas: malasDaUltima(c) }} pedir={pedir} onFechar={() => setVendaAberta(false)} />
             </Activity>
           )}
           {falaProduto && !vendaAberta && (

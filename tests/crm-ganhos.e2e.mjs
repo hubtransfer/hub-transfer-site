@@ -32,7 +32,7 @@ function crm(p) {
     case "crmEntrar": return { ok: true, cracha: "cracha-falso", nome: "Rita", expiraEm: new Date(Date.now() + 3.6e6).toISOString() };
     case "crmFila": return { ok: true, hoje: HOJE, dia: HOJE, modo: "fila", total: 1, mostrados: 1, foraDaFila: {}, clientes: [cli], seguinte: null, feitas: [] };
     case "crmCliente": return { ok: true, cliente: cli, ficha: {}, naFila: true, eventos: [] };
-    case "crmVendaServicos": return { ok: true, servicos: [["TRANSFER", "Transfer", 1, true], ["PASSEIO_SINTRA", "Passeio a Sintra", 1, false]].map(([codigo, nome, viagens, transfer]) => ({ codigo, nome, viagens, transfer })), descontoMax: 15, admin: false, ensaio: false, falta: [], envio: "age" };
+    case "crmVendaServicos": return { ok: true, servicos: [["TRANSFER", "Transfer", 1, true], ["PASSEIO_SINTRA", "Passeio a Sintra", 1, false]].map(([codigo, nome, viagens, transfer]) => ({ codigo, nome, viagens, transfer })), descontoMax: 15, admin: false, ensaio: false, falta: [], modos: { VIAGEM: "age" }, envio: "age" };
     case "crmVendaCotar": return { ok: true, sugerido: 159, regra: "tabela", viatura: "MPV", descontoMax: 15, admin: false, valor: 159, desconto: 0, precisaAprovacao: false, motivoAprovacao: "", horaRecolhaSugerida: "", erros: [], avisos: [] };
     case "crmVendaCriar": case "crmVendaEstado": return { ok: true, venda };
     case "crmGanhos": B.n++; return B.ganhos;

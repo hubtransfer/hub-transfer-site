@@ -82,7 +82,9 @@ const chaveDe = (corpo: Record<string, unknown>) => `${String(corpo.action)}|${S
 export function comPreparacao(pedir: Pedir, agora: () => number = Date.now) {
   const m = new Map<string, { em: number; p: Promise<RespostaBase> }>();
   const esquecer = (ref: string) => m.delete(chaveDe({ action: "crmCliente", ref }));
-  const pedirJa: Pedir = async <T extends RespostaBase>(corpo: Record<string, unknown>): Promise<T> => {
+  const pedirJa: Pedir = async <T extends RespostaBase>(pedido: Record<string, unknown>): Promise<T> => {
+    // 26/12: «semMemoria» = não serve o que está em memória (não vai ao servidor)
+    const { semMemoria, ...corpo } = pedido;
     const accao = String(corpo.action), vale = VALE_MS[accao];
     if (!vale) {
       if (!MUDAM.has(accao)) return pedir<T>(corpo);
@@ -95,7 +97,7 @@ export function comPreparacao(pedir: Pedir, agora: () => number = Date.now) {
       }
     }
     const k = chaveDe(corpo), ja = m.get(k);
-    if (ja && agora() - ja.em < vale) return ja.p as Promise<T>;
+    if (!semMemoria && ja && agora() - ja.em < vale) return ja.p as Promise<T>;
     const p = pedir<T>(corpo);
     const eu = { em: agora(), p: p as Promise<RespostaBase> };
     m.set(k, eu);

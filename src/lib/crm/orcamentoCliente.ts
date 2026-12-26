@@ -56,6 +56,12 @@ export function avisosJaTem(c: CartaoOrc): string[] {
   return marcadas(c).map((r) => `Já tem ${NOME_TIPO[String(r.tipo || "").toUpperCase()] || "uma viagem"}: ${diaAsHora(r.em || "")}`);
 }
 
+/** 26/12: as malas da última viagem. Sem um número inteiro de 0 a 20 vindo do servidor → undefined (nunca se inventa). */
+export function malasDaUltima(c: Pick<Cartao, "malasUltima">): number | undefined {
+  const s = String(c.malasUltima ?? "").trim();
+  return /^\d{1,2}$/.test(s) && Number(s) <= 20 ? Number(s) : undefined;
+}
+
 /** O cliente chegou ao aeroporto e ainda não tem a volta → sugere a volta; senão null (o orçamento abre em branco). */
 export function preenchidoDoCliente(c: CartaoOrc): Preenchido | null {
   if (marcadas(c).some(ehPartida)) return null;

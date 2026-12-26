@@ -38,7 +38,7 @@ function crm(p) {
     case "crmEntrar": return { ok: true, cracha: "cracha-falso", nome: "Rita", expiraEm: new Date(Date.now() + 3.6e6).toISOString() };
     case "crmFila": return { ok: true, hoje: HOJE, dia: HOJE, modo: "fila", total: 2, mostrados: 2, foraDaFila: {}, clientes: CLIENTES, seguinte: null, feitas: [] };
     case "crmCliente": return { ok: true, cliente: CLIENTES[0], ficha: {}, naFila: true, eventos: [] };
-    case "crmVendaServicos": return { ok: true, descontoMax: 15, admin: false, ensaio: false, falta: [], envio: "age", servicos: [["TRANSFER", "Transfer", 1], ["MESA_IDA_VOLTA", "Mesa com ida e volta", 2], ["PASSEIO_SINTRA", "Passeio a Sintra", 1]].map(([codigo, nome, viagens]) => ({ codigo, nome, viagens, transfer: codigo === "TRANSFER" })) };
+    case "crmVendaServicos": return { ok: true, descontoMax: 15, admin: false, ensaio: false, falta: [], modos: { VIAGEM: "age" }, envio: "age", servicos: [["TRANSFER", "Transfer", 1], ["MESA_IDA_VOLTA", "Mesa com ida e volta", 2], ["PASSEIO_SINTRA", "Passeio a Sintra", 1]].map(([codigo, nome, viagens]) => ({ codigo, nome, viagens, transfer: codigo === "TRANSFER" })) };
     case "crmVendaCotar": return { ok: true, sugerido: sug, regra: "tabela", viatura: "", descontoMax: 15, admin: false, valor: sug, desconto: 0, precisaAprovacao: false, motivoAprovacao: "", horaRecolhaSugerida: p.horaMesa ? "19:30" : "", erros: [], avisos: [] };
     case "crmVendaCriar": case "crmVendaEstado": return { ok: true, venda };
     case "crmGanhos": B.n++; return B.ganhos;
