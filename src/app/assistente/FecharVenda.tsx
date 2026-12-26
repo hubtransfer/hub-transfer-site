@@ -7,13 +7,14 @@
 // «Gerar link» (a sessão de pagamento da Stripe), «Enviar pelo WhatsApp» ou «Copiar link», e o ecrã «À espera do pagamento…» muda
 // sozinho para «✅ Pago». Em ensaio nada é criado nem enviado: os botões «Simular … (ensaio)» mostram o resto do caminho.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CarFront, Check, Copy, CreditCard, Ellipsis, MapPinned, Send, UserPlus, UtensilsCrossed, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CarFront, Check, Copy, CreditCard, Ellipsis, MapPinned, Send, UserPlus, UtensilsCrossed, X } from "lucide-react";
 import { CrmErro, ehSessaoRecusada, hojeLisboa, type RespostaBase } from "@/lib/crm/crm";
 import { EVENTO_VENDA_PAGA, type ServicoAbrir } from "@/lib/crm/ganhos";
 import {
   ESTADO_TXT,
   LINK_TENTATIVAS,
+  NAO_PODE_VENDER,
   MAX_MALAS,
   MAX_PAX,
   SENTIDO_TXT,
@@ -31,8 +32,10 @@ import {
   juntarVenda,
   linkAPreparar,
   linkSiteIndisponivel,
+  mesmoLugar,
   minutosAntes,
   mudarServico,
+  podeVender,
   sentidoDe,
   telefoneComIndicativo,
   textoCampo,
@@ -42,6 +45,7 @@ import {
   type ErroCampoVenda,
   type FormVenda,
   type LugarVenda,
+  type PodeVender,
   type RespostaCotar,
   type RespostaEnviar,
   type RespostaEstado,
@@ -56,7 +60,9 @@ import {
   type Venda,
 } from "@/lib/crm/venda";
 import { BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CAMPO, CARTAO, ESCOLHA, ROTULO } from "./estilo";
+import { procurarSitio } from "@/lib/reserva/google";
 import { LugarCampo, Numero, SeletorHora } from "./CamposVenda";
+import { VoltarMorada } from "./VoltarMorada";
 import { MesaCortesia, ResumoMesa } from "./MesaCortesia";
 import { OpcoesServico } from "./OpcoesServico";
 import { AEROPORTO, OrcamentoRapido, notaParaLink, type NotaRapida } from "./OrcamentoRapido";
@@ -74,6 +80,8 @@ export interface ClienteVenda {
   telefone: string;
   /** a língua escolhida no cliente novo (senão o servidor usa a da ficha ou a do indicativo) */
   lingua?: string;
+  /** 26/12: as malas da última viagem (undefined = o servidor não as manda) */
+  malas?: number;
 }
 
 /** 22/12: os últimos serviços conhecidos nesta sessão — o orçamento abre logo com eles e confirma-os por trás (o preço e a venda são
@@ -83,6 +91,8 @@ export const lembrarServicos = (r: RespostaServicos | null) => {
   ultimosServicos = r;
 };
 
+/** 26/12: o servidor recusou porque a criação de viagens está desligada. */
+const viagensDesligadas = (e: unknown) => e instanceof CrmErro && e.motivo === "viagens_desligadas";
 const msgErro = (e: unknown) => (e instanceof CrmErro ? e.message : "Erro no sistema.");
 
 // ── Fechar a venda ───────────────────────────────────────────────
@@ -121,8 +131,8 @@ interface LinkVenda {
 const VOLTA: Preenchido = { deTexto: "", paraAeroporto: true, pessoas: 1 };
 
 /** 15/12: o formulário já com o que o sistema sabe do cliente da fila (a volta ao aeroporto); a assistente muda tudo. */
-const formPreenchido = (nome: string, p: Preenchido | null | undefined): FormVenda => {
-  const f = formVazio(nome);
+const formPreenchido = (nome: string, p: Preenchido | null | undefined, malas = 0): FormVenda => {
+  const f = { ...formVazio(nome), malasGrandes: malas };
   if (!p) return f;
   return {
     ...f,
@@ -153,7 +163,7 @@ export function FecharVenda({
   const hoje = hojeLisboa();
   const [cat, setCat] = useState<RespostaServicos | null>(() => (ultimosServicos ? { ...ultimosServicos, ensaio: false } : null));
   const [erroCat, setErroCat] = useState("");
-  const [f, setF] = useState<FormVenda>(() => formPreenchido(c.nome || "", preenchido));
+  const [f, setF] = useState<FormVenda>(() => formPreenchido(c.nome || "", preenchido, c.malas));
   const [precoEditado, setPrecoEditado] = useState(false);
   const [cot, setCot] = useState<RespostaCotar | null>(null);
   // 22/12: a que formulário respondeu a última cotação (o preço e a recolha sugerida não servem para outro)
@@ -176,6 +186,10 @@ export function FecharVenda({
   const [tipo, setTipo] = useState<Tipo>("transfer");
   const linguaInicial = (["PT", "EN", "ES", "FR", "IT"].includes(String(c.lingua || "").toUpperCase()) ? String(c.lingua).toUpperCase() : linguaDoTelefone(c.telefone)) as Lingua;
   const [nota, setNota] = useState<NotaRapida>({ pt: "", L: linguaInicial, traducao: "", de: "", volta: "", estado: "" });
+  // 26/12: sem a criação de viagens ligada, um pagamento não chegava à Central: não se gera o link
+  const [pode, setPode] = useState<PodeVender>("a-ver");
+  const [aRever, setARever] = useState(false);
+  const revisto = useRef<{ em: number; p: Promise<PodeVender> } | null>(null);
   const [notaNoLink, setNotaNoLink] = useState<"" | "sem" | "foi" | "fora" | "ja_havia_link">("");
 
   // os serviços, o desconto máximo e os interruptores deste cliente
@@ -184,13 +198,36 @@ export function FecharVenda({
     pedir<RespostaServicos>({ action: "crmVendaServicos", ref: c.ref, telefone })
       .then((r) => {
         lembrarServicos(r);
-        if (vivo) setCat(r);
+        if (!vivo) return;
+        setCat(r);
+        setPode(podeVender(r));
       })
-      .catch((e) => vivo && !ehSessaoRecusada(e) && setErroCat(msgErro(e)));
+      .catch((e) => {
+        if (!vivo || ehSessaoRecusada(e)) return;
+        setErroCat(msgErro(e));
+        setPode("nao-sei");
+      });
     return () => {
       vivo = false;
     };
   }, [pedir, c.ref, telefone]);
+
+  /** Pergunta outra vez ao servidor, sem usar o que está em memória. */
+  const rever = useCallback((): Promise<PodeVender> => {
+    const p = pedir<RespostaServicos>({ action: "crmVendaServicos", ref: c.ref, telefone, semMemoria: true }).then(
+      (r) => {
+        lembrarServicos(r);
+        setCat(r);
+        setErroCat("");
+        return podeVender(r);
+      },
+      (): PodeVender => "nao-sei",
+    );
+    revisto.current = { em: Date.now(), p };
+    return p.then((x) => (setPode(x), x));
+  }, [pedir, c.ref, telefone]);
+  const naoPode = pode === "nao" || pode === "nao-sei";
+  const textoPode = naoPode ? "Não é possível vender agora" : pode === "a-ver" ? "A confirmar se pode vender…" : "";
 
   const servicos = useMemo(() => cat?.servicos || [], [cat]);
   const servTransfer = servicos.find((s) => s.transfer);
@@ -249,6 +286,24 @@ export function FecharVenda({
   const passeio = ehPasseio(f.servico);
   const comVoo = !!serv?.transfer && sentido !== "entre_moradas";
 
+  // 26/12: «Voltar à morada do cliente» — a recolha que veio preenchida, com o lugar do Google (a zona) quando ele responde
+  const [morada, setMorada] = useState(() => (preenchido?.deTexto && f.origem ? { origem: f.origem, origemAero: f.origemAero } : null));
+  const [verMorada, setVerMorada] = useState(0);
+  const mudouMorada = !!morada && !mesmoLugar(f.origem, morada.origem);
+  const fAgora = useRef(f);
+  useEffect(() => {
+    fAgora.current = f;
+  });
+  const confirmarMorada = useCallback(async (de: string) => {
+    const e = await procurarSitio(de, de);
+    if (!e) return;
+    setMorada({ origem: e.lugar, origemAero: e.aeroporto });
+    // só se a assistente ainda não lhe mexeu
+    if (!mesmoLugar(fAgora.current.origem, { texto: de })) return;
+    setF((x) => ({ ...x, origem: e.lugar, origemAero: e.aeroporto }));
+    setVerMorada((n) => n + 1);
+  }, []);
+
   // a cotação (o preço da tabela): sem o preço escrito, para que o preço posto pela tabela não volte a pedir outra
   const precoDe = chavePreco(f);
   const recolhaDe = chaveRecolha(f);
@@ -288,6 +343,26 @@ export function FecharVenda({
   // 22/12: com o preço de outro destino ou de outras pessoas ainda no ecrã, não se confirma (229 € de 2 passava por desconto em 3)
   const precoPorVer = !!serv && cotDe.preco !== precoDe;
 
+  // o preço que estava com a morada do cliente, para o repor com ela
+  const comMorada = useRef<{ chave: string; preco: string; precoEditado: boolean; cot: RespostaCotar | null; cotDe: typeof cotDe } | null>(null);
+  useEffect(() => {
+    if (morada && !mudouMorada && !precoPorVer && !venda) comMorada.current = { chave: precoDe, preco: f.preco, precoEditado, cot, cotDe };
+  });
+  /** true: o preço também voltou; false: mudou mais alguma coisa (o destino, as pessoas…) e o preço pede-se outra vez. */
+  const voltarMorada = (): boolean => {
+    if (!morada) return false;
+    const volta = { ...f, ...morada }, a = comMorada.current, mesmo = !!a && a.chave === chavePreco(volta);
+    if (a && mesmo) {
+      setCot(a.cot);
+      setCotDe({ ...a.cotDe, falhou: "" });
+      setPrecoEditado(a.precoEditado);
+      setF({ ...volta, preco: a.preco });
+    } else setF(volta);
+    setVerMorada((n) => n + 1);
+    if (!("placeId" in morada.origem && morada.origem.placeId)) void confirmarMorada(morada.origem.texto);
+    return mesmo;
+  };
+
   const valor = lerEuros(f.preco);
   const sugerido = cot?.sugerido ?? null;
   const pct = descontoPct(sugerido, valor);
@@ -306,8 +381,9 @@ export function FecharVenda({
   const mesaCortesia = serv?.cortesia === true ? <MesaCortesia f={f} hoje={hoje} muda={muda} erroDe={erroDe} /> : null;
 
   const confirmar = async () => {
-    if (falta.length || ocupado || precoPorVer || semPreco) return;
+    if (falta.length || ocupado || precoPorVer || semPreco || textoPode) return;
     setOcupado(true);
+    void rever(); // ao mesmo tempo que a venda, para não atrasar: o link só sai com esta resposta
     setErro("");
     setErrosCampo([]);
     try {
@@ -317,6 +393,7 @@ export function FecharVenda({
       setEnsaio(!!r.ensaio);
     } catch (e) {
       if (ehSessaoRecusada(e)) return;
+      if (viagensDesligadas(e)) setPode("nao");
       const erros = e instanceof CrmErro && Array.isArray(e.resposta.erros) ? (e.resposta.erros as ErroCampoVenda[]) : [];
       if (erros.length) setErrosCampo(erros);
       setErro(erros.length && (jantar || erros.some((x) => x.campo.startsWith("cortesia"))) ? erros.map((x) => textoCampo(x, f.servico)).join(" ") : msgErro(e));
@@ -328,6 +405,8 @@ export function FecharVenda({
   // 08/12: «A preparar o link…» — o servidor ainda não conseguiu (a tranca do sistema): o ecrã tenta sozinho de 5 em 5 s, até 3 min
   const [aPreparar, setAPreparar] = useState(0);
   const pedidoLink = useRef(false);
+  // 26/12: a sério o link sai sozinho, com o mesmo toque; o botão só aparece se ele não saiu
+  const [linkFalhou, setLinkFalhou] = useState(false);
   // 08/12: o link sai do SITE (1–2 s): o bilhete assinado pelo servidor autoriza; sem ele (ou sem as variáveis na Vercel), o backend como antes
   const bilhete = useRef("");
   const linkAgora = useRef<LinkVenda | null>(null);
@@ -352,7 +431,18 @@ export function FecharVenda({
     pedidoLink.current = true;
     setOcupado(true);
     setErro("");
+    setLinkFalhou(false);
     try {
+      if (!ensaio) {
+        const r = revisto.current;
+        const x = await (r && Date.now() - r.em < 60_000 ? r.p : rever());
+        if (x !== "pode") {
+          setPode(x === "nao" ? x : "nao-sei"); // uma venda a sério só tem link com um «pode» do servidor
+          setAPreparar(0);
+          setLinkFalhou(true);
+          return;
+        }
+      }
       if (await linkDoSite(venda)) {
         setAPreparar(0);
         setEnvio({ estado: "", msg: "" });
@@ -375,7 +465,9 @@ export function FecharVenda({
       if (linkAPreparar(e)) setAPreparar((n) => n + 1);
       else {
         setAPreparar(0);
-        if (!ehSessaoRecusada(e)) setErro(msgErro(e));
+        setLinkFalhou(true);
+        if (viagensDesligadas(e)) setPode("nao"); // o aviso já aparece aqui ao lado
+        else if (!ehSessaoRecusada(e)) setErro(msgErro(e));
       }
     } finally {
       pedidoLink.current = false;
@@ -389,7 +481,8 @@ export function FecharVenda({
     if (!aPreparar) return;
     if (aPreparar > LINK_TENTATIVAS) {
       setAPreparar(0);
-      setErro("O link está a demorar. Carregue outra vez em «Gerar link de pagamento».");
+      setLinkFalhou(true);
+      setErro("O link está a demorar. Carregue em «Tentar gerar o link outra vez».");
       return;
     }
     const t = setTimeout(() => void gerarLinkRef.current(), VENDA_POLL_MS);
@@ -500,12 +593,51 @@ export function FecharVenda({
     setCopiado(false);
   }, [venda?.estado, link]);
 
+  // 26/12: o formulário (alto) dá lugar ao resultado (baixo) e o ecrã ficava em «Como correu a chamada?». Uma vez por venda e outra
+  // quando o link chega; se ela estiver a escrever noutro sítio, não se lhe tira o ecrã.
+  const resultadoEl = useRef<HTMLDivElement>(null);
+  const jaMostrado = useRef("");
+  const comLink = !!link;
+  useLayoutEffect(() => {
+    const chave = vendaId ? `${vendaId}|${comLink}` : "";
+    if (jaMostrado.current === chave) return;
+    jaMostrado.current = chave;
+    const a = document.activeElement;
+    const aEscrever = !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !resultadoEl.current?.closest("section")?.contains(a);
+    if (chave && !aEscrever) resultadoEl.current?.scrollIntoView({ block: "start" });
+  }, [vendaId, comLink]);
+
+  const tentarVender = async () => {
+    if (aRever) return;
+    setARever(true);
+    const x = await rever();
+    setARever(false);
+    if (x === "pode") setErro("");
+    if (x === "pode" && venda?.estado === "aprovada" && !link) void gerarLinkRef.current();
+  };
+
   const voltarAoFormulario = () => {
     setVenda(null);
     setLink(null);
     setEnvio({ estado: "", msg: "" });
     setErro("");
   };
+
+  const aSairSozinho = !ensaio && venda?.estado === "aprovada" && !link && !linkFalhou;
+
+  // antes da venda, no topo; depois, junto ao resultado (no topo ficava atrás da barra do dia)
+  const avisoBloqueio =
+    naoPode && !link && venda?.estado !== "paga" ? (
+      <div data-testid="venda-bloqueada" role="alert" className="flex flex-col gap-3 rounded-xl border-2 border-[var(--erro)] bg-[var(--erro)]/10 p-3">
+        <p className="flex items-start gap-2 text-base font-bold text-[var(--erro)]">
+          <AlertTriangle aria-hidden className="mt-0.5 size-5 shrink-0" />
+          {NAO_PODE_VENDER}
+        </p>
+        <button type="button" data-testid="venda-bloqueada-tentar" disabled={aRever} onClick={tentarVender} className={`${BOTAO_LINHA} self-start`}>
+          {aRever ? "A verificar…" : "Tentar outra vez"}
+        </button>
+      </div>
+    ) : null;
 
   // ── o ecrã ──
   return (
@@ -526,7 +658,8 @@ export function FecharVenda({
           Ensaio: nada é criado na Stripe nem enviado ao cliente.
         </p>
       )}
-      {erroCat && (
+      {!venda && avisoBloqueio}
+      {erroCat && !naoPode && (
         <p role="alert" className="text-sm text-[var(--erro)]">
           {erroCat}
         </p>
@@ -597,6 +730,11 @@ export function FecharVenda({
           falta={falta}
           erro={erro}
           preencher={preenchido}
+          morada={mudouMorada ? morada!.origem.texto : ""}
+          verMorada={verMorada}
+          confirmarMorada={confirmarMorada}
+          voltarMorada={voltarMorada}
+          textoPode={textoPode}
           precoPorVer={precoPorVer}
           cotFalhou={cotFalhou}
           tentarPreco={tentarPreco}
@@ -631,6 +769,7 @@ export function FecharVenda({
                 <div className="flex flex-col gap-3">
                   {comMoradas && (
                     <LugarCampo
+                      key={`origem${verMorada}`}
                       id="origem"
                       rotulo="Recolha"
                       valor={f.origem}
@@ -639,6 +778,7 @@ export function FecharVenda({
                       {...(serv.transfer ? {} : { exemplo: "Hotel ou morada", dica: "Escolha a sugestão do Google, se aparecer." })}
                     />
                   )}
+                  {comMoradas && mudouMorada && <VoltarMorada texto={morada!.origem.texto} onClick={voltarMorada} />}
                   <LugarCampo
                     key={jantar ? "restaurante" : passeio ? f.servico : "destino"}
                     id="destino"
@@ -815,8 +955,8 @@ export function FecharVenda({
                   Falta: {falta.join(", ")}.
                 </p>
               )}
-              <button type="button" data-testid="venda-confirmar" disabled={!!falta.length || ocupado || precoPorVer || semPreco || valor === null} onClick={confirmar} className={`${BOTAO_OURO} h-12 w-full font-bold`}>
-                {ocupado ? "A confirmar…" : precoPorVer ? (cotFalhou ? "Falta o preço da tabela" : "A confirmar o preço…") : semPreco ? "Preço por confirmar" : vaiAoGrupo ? "Pedir aprovação" : modo === "rapido" && servTransfer ? "Gerar o link ›" : "Confirmar a venda"}
+              <button type="button" data-testid="venda-confirmar" disabled={!!falta.length || ocupado || precoPorVer || semPreco || valor === null || !!textoPode} onClick={confirmar} className={`${BOTAO_OURO} h-12 w-full font-bold`}>
+                {ocupado ? "A confirmar…" : textoPode ? textoPode : precoPorVer ? (cotFalhou ? "Falta o preço da tabela" : "A confirmar o preço…") : semPreco ? "Preço por confirmar" : vaiAoGrupo ? "Pedir aprovação" : modo === "rapido" && servTransfer ? "Gerar o link ›" : "Confirmar a venda"}
               </button>
             </>
           )}
@@ -824,7 +964,7 @@ export function FecharVenda({
       )}
 
       {venda && (
-        <div className="flex flex-col gap-3">
+        <div ref={resultadoEl} data-testid="venda-resultado" className="crm-abaixo-da-barra flex flex-col gap-3">
           <div className="rounded-lg bg-[var(--elevado)] p-3">
             <p className="text-sm text-[var(--fraco)]">{venda.resumo}</p>
             <p className="mt-1 text-lg font-bold">
@@ -836,11 +976,13 @@ export function FecharVenda({
           </div>
 
           <p data-testid="venda-estado" role="status" aria-live="polite" className={`text-base font-semibold ${venda.estado === "paga" ? "text-[var(--ouro)]" : ""}`}>
-            {(venda.estado === "espera" || venda.estado === "link") && (
+            {(venda.estado === "espera" || venda.estado === "link" || aSairSozinho) && (
               <span className="mr-2 inline-block size-4 animate-spin rounded-full border-2 border-[var(--linha)] border-t-[var(--ouro)] align-[-2px]" aria-hidden />
             )}
-            {(venda.estado === "aprovada" || venda.estado === "link") && !link && (ocupado || aPreparar) ? "Aprovada. A preparar o link…" : venda.estado === "aprovada" && !link ? "Aprovada. Gere o link de pagamento." : ESTADO_TXT[venda.estado]}
+            {aSairSozinho || ((venda.estado === "aprovada" || venda.estado === "link") && !link && (ocupado || aPreparar)) ? "Aprovada. A preparar o link…" : venda.estado === "aprovada" && !link ? !ensaio ? "O link não foi gerado." : "Aprovada. Gere o link de pagamento." : ESTADO_TXT[venda.estado]}
           </p>
+
+          {avisoBloqueio}
 
           {venda.estado === "espera" && ensaio && (
             <button type="button" data-testid="venda-simular-aprovacao" onClick={() => setVenda({ ...venda, estado: "aprovada", aprovadoPor: "ensaio" })} className={BOTAO_LINHA}>
@@ -854,10 +996,10 @@ export function FecharVenda({
             </button>
           )}
 
-          {(venda.estado === "aprovada" || venda.estado === "expirada") && (
+          {(venda.estado === "expirada" || (venda.estado === "aprovada" && !aSairSozinho)) && (ensaio || !naoPode) && (
             <button type="button" data-testid="venda-gerar-link" disabled={ocupado || aPreparar > 0} onClick={gerarLink} className={`${BOTAO_OURO} h-12 font-bold`}>
               <CreditCard aria-hidden className="size-5" />
-              {ocupado || aPreparar > 0 ? "A preparar o link…" : venda.estado === "expirada" ? "Gerar outro link" : "Gerar link de pagamento"}
+              {ocupado || aPreparar > 0 ? "A preparar o link…" : venda.estado === "expirada" ? "Gerar outro link" : ensaio ? "Gerar link de pagamento" : "Tentar gerar o link outra vez"}
             </button>
           )}
 

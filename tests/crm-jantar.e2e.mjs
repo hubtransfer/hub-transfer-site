@@ -22,7 +22,7 @@ function crm(p) {
   if (p.action === "crmEntrar") return { ok: true, cracha: "cracha-falso", nome: "Rita", expiraEm: new Date(Date.now() + 3.6e6).toISOString() };
   if (p.action === "crmFila") return { ok: true, hoje: HOJE, dia: HOJE, modo: "fila", total: 0, mostrados: 0, foraDaFila: {}, clientes: [], seguinte: null, feitas: [] };
   if (p.action === "crmNovoCliente") return { ok: true, criado: true, ref: "C-0999" };
-  if (p.action === "crmVendaServicos") return { ok: true, servicos: SERVICOS, descontoMax: 15, admin: false, ensaio: false, falta: [], envio: "age" };
+  if (p.action === "crmVendaServicos") return { ok: true, servicos: SERVICOS, descontoMax: 15, admin: false, ensaio: false, falta: [], modos: { VIAGEM: "age" }, envio: "age" };
   const mesa = /^MESA/.test(p.servico || ""), sug = PRECO[p.servico]?.(p.pessoas) ?? null;
   if (p.action === "crmVendaCotar") {
     if (B.cotarFalha) return null;

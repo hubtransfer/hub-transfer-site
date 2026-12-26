@@ -31,6 +31,7 @@ import {
   type Zona,
 } from "@/lib/venda/orcamento";
 import { avisosDaNota, type Lingua } from "@/lib/venda/vigia";
+import { VoltarMorada } from "./VoltarMorada";
 import { LugarCampo, Numero, SeletorHora } from "./CamposVenda";
 import { BOTAO_LINHA, BOTAO_OURO, BOTAO_PEQUENO, CAMPO, ESCOLHA } from "./estilo";
 
@@ -98,6 +99,11 @@ export function OrcamentoRapido({
   falta,
   erro,
   preencher,
+  morada,
+  verMorada,
+  confirmarMorada,
+  voltarMorada,
+  textoPode,
   precoPorVer,
   cotFalhou,
   tentarPreco,
@@ -118,6 +124,13 @@ export function OrcamentoRapido({
   erro: string;
   /** 15/12: o cliente da fila — o que veio preenchido (o ecrã troca o texto pelo lugar do Google, para o preço) */
   preencher?: Preenchido | null;
+  /** 26/12: a morada do cliente, quando a recolha já não é ela («» = nada para repor); verMorada muda quando o ecrã a repõe */
+  morada: string;
+  verMorada: number;
+  confirmarMorada: (de: string) => void;
+  voltarMorada: () => boolean;
+  /** 26/12: porque é que não se pode vender agora («» = pode) */
+  textoPode: string;
   /** 22/12: o preço do que está no ecrã ainda não chegou (o que houver é de outro destino ou de outras pessoas): não se confirma */
   precoPorVer: boolean;
   cotFalhou: boolean;
@@ -157,13 +170,7 @@ export function OrcamentoRapido({
     jaPreenchido.current = true;
     const soTexto = (l: LugarVenda | null) => !!l && !("placeId" in l && l.placeId);
     const de = preencher.deTexto;
-    if (de && soTexto(fAgora.current.origem) && fAgora.current.origem?.texto === de)
-      void procurarSitio(de, de).then((e) => {
-        if (e && fAgora.current.origem?.texto === de && soTexto(fAgora.current.origem)) {
-          muda({ origem: e.lugar, origemAero: e.aeroporto });
-          setVerO((n) => n + 1);
-        }
-      });
+    if (de) confirmarMorada(de);
     if (preencher.paraAeroporto && fAgora.current.destinoAero && soTexto(fAgora.current.destino))
       void procurarSitio("Aeroporto Humberto Delgado Lisboa", AEROPORTO).then((e) => {
         if (e && fAgora.current.destinoAero && soTexto(fAgora.current.destino)) {
@@ -171,7 +178,7 @@ export function OrcamentoRapido({
           setVerD((n) => n + 1);
         }
       });
-  }, [preencher, google, muda]);
+  }, [preencher, google, muda, confirmarMorada]);
 
   // ── o carro e o preço ──
   const categoria = categoriaPara(f.pessoas, f.malasGrandes);
@@ -202,6 +209,16 @@ export function OrcamentoRapido({
     setPrecoEditado(pct > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabela, pct, aEsperar]);
+  // 26/12: o desconto que estava com a morada do cliente volta com ela
+  const pctMorada = useRef(0);
+  useEffect(() => {
+    if (!morada) pctMorada.current = pct;
+  }, [morada, pct]);
+  const repor = () => {
+    if (!voltarMorada()) return;
+    daTabela.current = false; // o preço reposto fica, mesmo quando a morada não tem preço na tabela
+    setPct(pctMorada.current);
+  };
   const valor = lerEuros(f.preco);
   const pctReal = descontoPct(tabela ?? null, valor);
   const vaiAoGrupo = valor !== null && (tabela === null || tabela === undefined || (!cat.admin && pctReal > max));
@@ -269,7 +286,9 @@ export function OrcamentoRapido({
   }, [nota.pt, nota.L, notaOk, iaDesligada]);
 
   const vaiSemNota = !!nota.pt.trim() && notaOk && nota.L !== "PT" && (nota.estado === "falhou" || nota.estado === "sem" || iaDesligada);
-  const bloqueio = avisos.length
+  const bloqueio = textoPode
+    ? textoPode
+    : avisos.length
     ? "Corrija a nota para enviar"
     : nota.estado === "a-traduzir"
         ? "A traduzir a nota…"
@@ -287,7 +306,8 @@ export function OrcamentoRapido({
     <div data-testid="rapido" className="flex flex-col gap-4">
       {/* De */}
       <div className="flex flex-col gap-2">
-        <LugarCampo key={`o${verO}`} id="origem" rotulo="De" semAtalho valor={f.origem} onEscolher={(l, a) => muda({ origem: l, origemAero: a })} />
+        <LugarCampo key={`o${verO}-${verMorada}`} id="origem" rotulo="De" semAtalho valor={f.origem} onEscolher={(l, a) => muda({ origem: l, origemAero: a })} />
+        {morada && <VoltarMorada texto={morada} onClick={repor} />}
         <div className="grid grid-cols-3 gap-1.5">
           <button type="button" data-testid="rapido-de-AERO" aria-pressed={f.origemAero} onClick={() => atalho("origem", "AERO")} className={B(f.origemAero)}>
             Aeroporto

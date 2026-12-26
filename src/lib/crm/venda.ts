@@ -44,6 +44,24 @@ export interface RespostaServicos extends RespostaBase {
   ensaio: boolean;
   falta: string[];
   envio: "age" | "regista" | "nada";
+  /** o estado de cada parte para este cliente; null = o servidor não sabe de que cliente se fala */
+  modos?: { VIAGEM?: string } | null;
+}
+
+/** 26/12: pode vender-se agora? «ensaio» = treino (nada é criado); «nao» = a criação de viagens está desligada; «nao-sei» = sem resposta. */
+export type PodeVender = "a-ver" | "pode" | "ensaio" | "nao" | "nao-sei";
+export const NAO_PODE_VENDER = "Não é possível vender agora. Fale com o Junior.";
+/** PURA: só «pode» quando o servidor diz que cria as viagens deste cliente. Na dúvida, não se vende. */
+export function podeVender(r: Pick<RespostaServicos, "ensaio" | "modos"> | null | undefined): PodeVender {
+  if (!r || !r.modos || typeof r.modos.VIAGEM !== "string" || typeof r.ensaio !== "boolean") return "nao-sei";
+  if (r.ensaio) return "ensaio";
+  return r.modos.VIAGEM === "age" ? "pode" : "nao";
+}
+
+/** PURA: o mesmo sítio (o texto e o lugar do Google). */
+export function mesmoLugar(a: LugarVenda | null, b: LugarVenda | null): boolean {
+  const id = (l: LugarVenda) => ("placeId" in l && l.placeId) || "";
+  return !!a && !!b && a.texto === b.texto && id(a) === id(b);
 }
 
 export interface ErroCampoVenda {

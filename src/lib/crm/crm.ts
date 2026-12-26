@@ -54,6 +54,8 @@ export interface Cartao {
   regressoAeroporto?: string;
   /** 15/12 (pedido _pedidos/2026-12-15-orcamento-cliente-da-fila.md): a chegada mais recente — onde o deixámos e quantos eram */
   chegada?: { em?: string; destino?: string; pessoas?: number | string } | null;
+  /** 26/12 (pedido _pedidos/2026-12-26-venda-malas-e-bloqueio.md): as malas da última viagem; sem o campo = não se sabe */
+  malasUltima?: number | string | null;
   /** 15/12 (mesmo pedido): as viagens futuras já marcadas (no máximo 3) */
   reservadas?: { tipo?: string; em?: string; de?: string; para?: string }[] | null;
   /** 16/12 (pedido _pedidos/2026-12-16-avaliacao-google.md): a avaliação no Google pedida pelo cartão e se o cliente já avaliou */
@@ -248,6 +250,7 @@ const TEXTOS_ERRO: Record<string, string> = {
   // 07/12: fechar a venda durante a chamada (CRM_VENDA.js). As que o servidor explica (stripe, envio_desligado, …) usam a mensagem dele.
   so_post: "Pedido inválido.",
   dados: "Faltam dados ou há um campo por corrigir.",
+  viagens_desligadas: "Não é possível vender agora. Fale com o Junior.",
   falta_preco: "Sem preço na tabela: escreva o preço que quer propor ao grupo.",
   sem_telefone: "Falta o telefone com o indicativo do país (ex.: +44…).",
   nao_aprovada: "A venda ainda não foi aprovada.",
