@@ -7,12 +7,12 @@ import { formDaViagem, validarVolta, corpoVolta, lerPreco, lerRespostaVolta, ago
 
 const AGORA = new Date("2026-12-26T10:00:00Z"); // 10:00 em Lisboa
 const viagem = (x = {}) => ({ id: "99900501", client: "Ana Inventada", phone: "+351 900 000 001", origin: "Aeroporto Humberto Delgado, T1", destination: "Rua Inventada 10, Lisboa", pax: "3", bags: "2", pickupTime: "09:00", flight: "XX123", language: "PT", driver: "", platform: "", concluida: true, ...x });
-const cheio = (x = {}) => ({ ...formDaViagem(viagem()), data: "2026-12-30", horaPickup: "09:30", valorTotal: "35,50", ...x });
+const cheio = (x = {}) => ({ ...formDaViagem(viagem()), data: "2026-12-30", horaPickup: "09:30", valorTotal: "35,50", modoPagamento: "Cartão", ...x });
 
 test("preenchido: recolha onde ficou, destino no aeroporto, pessoas, nome e contacto; dia, hora, voo e preço em branco", () => {
   const f = formDaViagem(viagem());
   assert.deepEqual([f.origem, f.destino, f.numeroPessoas, f.numeroBagagens, f.nomeCliente, f.contacto], ["Rua Inventada 10, Lisboa", "Aeroporto Humberto Delgado, T1", "3", "2", "Ana Inventada", "+351 900 000 001"]);
-  assert.deepEqual([f.data, f.horaPickup, f.numeroVoo, f.valorTotal], ["", "", "", ""]);
+  assert.deepEqual([f.data, f.horaPickup, f.numeroVoo, f.valorTotal, f.modoPagamento], ["", "", "", "", ""]);
   assert.equal(formDaViagem(viagem({ origin: "Hotel Inventado" })).destino, "Aeroporto de Lisboa");
 });
 test("quem ficou no aeroporto: a volta é do aeroporto para donde partiu, nunca aeroporto → aeroporto", () => {
@@ -21,13 +21,16 @@ test("quem ficou no aeroporto: a volta é do aeroporto para donde partiu, nunca 
 });
 test("campos em falta na viagem não rebentam e ficam por preencher", () => {
   const e = validarVolta(formDaViagem({ id: "1" }), AGORA);
-  assert.deepEqual(Object.keys(e).sort(), ["contacto", "data", "horaPickup", "nomeCliente", "numeroPessoas", "origem", "valorTotal"]);
+  assert.deepEqual(Object.keys(e).sort(), ["contacto", "data", "horaPickup", "modoPagamento", "nomeCliente", "numeroPessoas", "origem", "valorTotal"]);
 });
 test("o preço é obrigatório e só aceita um valor", () => {
   assert.ok(validarVolta(cheio({ valorTotal: "" }), AGORA).valorTotal);
   for (const m of ["0", "abc", "-5", "10000", "3.500,00", "35,555"]) assert.ok(validarVolta(cheio({ valorTotal: m }), AGORA).valorTotal, m);
   for (const [t, n] of [["35", 35], ["35,5", 35.5], ["35.50 €", 35.5]]) assert.equal(lerPreco(t), n);
   assert.deepEqual(validarVolta(cheio(), AGORA), {});
+});
+test("o pagamento tem de ser escolhido: vazio ou fora da lista não passa", () => {
+  for (const m of ["", "Outro"]) assert.ok(validarVolta(cheio({ modoPagamento: m }), AGORA).modoPagamento, m);
 });
 test("o dia e a hora que já passaram em Lisboa não passam", () => {
   assert.ok(validarVolta(cheio({ data: "2026-12-25" }), AGORA).data);
@@ -46,7 +49,7 @@ test("pessoas, malas, contacto e moradas iguais", () => {
 test("o pedido leva os campos que a HUB-Central espera, e não inventa referência nem estado", () => {
   assert.deepEqual(corpoVolta(cheio({ numeroVoo: "tp123 ", numeroBagagens: "" }), "pedido-0001", "99900501"), {
     action: "marcarVolta", idPedido: "pedido-0001", idViagemOrigem: "99900501", nomeCliente: "Ana Inventada", contacto: "+351 900 000 001", numeroPessoas: 3, numeroBagagens: 0,
-    data: "2026-12-30", horaPickup: "09:30", origem: "Rua Inventada 10, Lisboa", destino: "Aeroporto Humberto Delgado, T1", numeroVoo: "TP123", valorTotal: 35.5, modoPagamento: "Dinheiro", observacoes: "",
+    data: "2026-12-30", horaPickup: "09:30", origem: "Rua Inventada 10, Lisboa", destino: "Aeroporto Humberto Delgado, T1", numeroVoo: "TP123", valorTotal: 35.5, modoPagamento: "Cartão", observacoes: "",
   });
 });
 test("só está marcada com ok, id e o mesmo idPedido; tudo o que não se percebe repete o mesmo pedido", () => {

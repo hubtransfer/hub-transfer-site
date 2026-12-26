@@ -89,7 +89,7 @@ const abrirCartao = (c) => c.evaluate((el) => el.querySelector(":scope > .cursor
 const janela = (p) => p.getByTestId("volta-janela"), campo = (p, c) => p.getByTestId(`volta-${c}`);
 const fase = (p, f, ms = 15_000) => p.locator(`[data-testid=volta-janela][data-fase=${f}]`).waitFor({ timeout: ms });
 async function abrirVolta(p, nome = "Ana Inventada") { const c = cartao(p, nome); if (!(await c.getByTestId("marcar-volta").count())) await abrirCartao(c); await c.getByTestId("marcar-volta").click(); await fase(p, "formulario"); }
-async function preencher(p, x = {}) { for (const [c, v] of Object.entries({ data: DAQUI_4, horaPickup: "09:30", valorTotal: "35,50", ...x })) await campo(p, c).fill(v); }
+async function preencher(p, x = {}) { for (const [c, v] of Object.entries({ data: DAQUI_4, horaPickup: "09:30", valorTotal: "35,50", modoPagamento: "Cartão", ...x })) await (c === "modoPagamento" ? campo(p, c).selectOption(v) : campo(p, c).fill(v)); }
 const foto = async (p, nome) => { if (CAPTURAS) { await p.waitForTimeout(500); await p.screenshot({ path: `${CAPTURAS}/${QUAL}-${nome}.png` }); } };
 const semSairDoEcra = async (p) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll("[data-testid=volta-janela] *")].every((e) => { const r = e.getBoundingClientRect(); return !r.width || (r.left >= -1 && r.right <= innerWidth + 1); })), "nada sai pelos lados");
 const caso = (nome, fn) => test(`${QUAL}: ${nome}`, { timeout: 90_000 }, fn);
@@ -100,17 +100,20 @@ caso("1. o botão está no cartão; o formulário vem preenchido, tudo se muda e
   await c.getByTestId("marcar-volta").scrollIntoViewIfNeeded(); await p.waitForTimeout(500);
   await c.getByTestId("marcar-volta").evaluate((e) => e.scrollIntoView({ block: "center" })); await foto(p, "1-botao-no-cartao");
   await abrirVolta(p);
-  const v = Object.fromEntries(await Promise.all(["origem", "destino", "nomeCliente", "contacto", "numeroPessoas", "data", "horaPickup", "valorTotal"].map(async (k) => [k, await campo(p, k).inputValue()])));
-  assert.deepEqual(v, { origem: "Hotel Inventado, Rua Falsa 10, Lisboa", destino: "Aeroporto de Lisboa, Terminal 1", nomeCliente: "Ana Inventada", contacto: "+351900000001", numeroPessoas: "3", data: "", horaPickup: "", valorTotal: "" });
+  const v = Object.fromEntries(await Promise.all(["origem", "destino", "nomeCliente", "contacto", "numeroPessoas", "data", "horaPickup", "valorTotal", "modoPagamento"].map(async (k) => [k, await campo(p, k).inputValue()])));
+  assert.deepEqual(v, { origem: "Hotel Inventado, Rua Falsa 10, Lisboa", destino: "Aeroporto de Lisboa, Terminal 1", nomeCliente: "Ana Inventada", contacto: "+351900000001", numeroPessoas: "3", data: "", horaPickup: "", valorTotal: "", modoPagamento: "" });
   assert.equal(await campo(p, "data").getAttribute("type"), "date"); assert.equal(await campo(p, "horaPickup").getAttribute("type"), "time");
   await semSairDoEcra(p); await foto(p, "2-formulario");
   await p.getByTestId("volta-confirmar").click();
-  for (const k of ["data", "horaPickup", "valorTotal"]) await campo(p, `${k}-erro`).waitFor();
+  for (const k of ["data", "horaPickup", "valorTotal", "modoPagamento"]) await campo(p, `${k}-erro`).waitFor();
   assert.equal(s.pedidos.length, 0, "nada saiu"); await foto(p, "3-falta-preencher");
+  for (const [k, v] of [["data", DAQUI_4], ["horaPickup", "09:30"], ["valorTotal", "35,50"]]) await campo(p, k).fill(v);
+  await p.getByTestId("volta-confirmar").click(); await campo(p, "modoPagamento-erro").waitFor(); await campo(p, "modoPagamento").scrollIntoViewIfNeeded(); await foto(p, "3b-falta-o-pagamento");
+  assert.equal(s.pedidos.length, 0, "só falta o pagamento: também não sai");
   await preencher(p, { origem: "Outra Morada 7, Lisboa", destino: "Estação Inventada", nomeCliente: "Ana I.", contacto: "+351900000099", numeroPessoas: "4", numeroBagagens: "1" });
   await semSairDoEcra(p); await foto(p, "4-formulario-preenchido");
   await p.getByTestId("volta-confirmar").click(); await fase(p, "marcada");
-  const [q] = s.pedidos;
+  const [q] = s.pedidos; assert.equal(q.modoPagamento, "Cartão");
   assert.deepEqual([q.origem, q.destino, q.nomeCliente, q.contacto, q.numeroPessoas, q.numeroBagagens, q.valorTotal, q.data, q.horaPickup, q.idViagemOrigem], ["Outra Morada 7, Lisboa", "Estação Inventada", "Ana I.", "+351900000099", 4, 1, 35.5, DAQUI_4, "09:30", "99900701"]);
   await ctx.close();
 });

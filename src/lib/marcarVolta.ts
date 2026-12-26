@@ -27,7 +27,7 @@ const MAX_PESSOAS = 20, MAX_BAGAGENS = 50, MAX_VALOR = 9999.99; // os limites do
 const soNumero = (s: unknown): string => /\d+/.exec(String(s ?? ""))?.[0] ?? "";
 
 /** O formulário de uma viagem. Recolha = onde o cliente ficou; destino = o aeroporto (o da chegada dele, se veio de lá). Quem ficou no
- *  aeroporto volta para donde partiu. A data, a hora, o voo e o preço são de quem marca. */
+ *  aeroporto volta para donde partiu. A data, a hora, o voo, o preço e o pagamento são de quem marca. */
 export function formDaViagem(v: HubViagem): FormVolta {
   const origem = String(v.origin ?? "").trim(), onde = String(v.destination ?? "").trim();
   return {
@@ -38,7 +38,7 @@ export function formDaViagem(v: HubViagem): FormVolta {
     data: "", horaPickup: "",
     origem: onde,
     destino: temAeroporto(origem) || temAeroporto(onde) ? origem : AEROPORTO_LISBOA,
-    numeroVoo: "", valorTotal: "", modoPagamento: "Dinheiro", observacoes: "",
+    numeroVoo: "", valorTotal: "", modoPagamento: "", observacoes: "",
   };
 }
 
@@ -76,6 +76,8 @@ export function validarVolta(f: FormVolta, agora: Date = new Date()): ErrosVolta
   const preco = lerPreco(f.valorTotal);
   if (!t("valorTotal")) e.valorTotal = "Escreva o preço.";
   else if (!(preco > 0 && preco <= MAX_VALOR)) e.valorTotal = "Escreva só o valor, por exemplo 35 ou 35,50.";
+  // Sem escolha não segue: a HUB-Central poria «Dinheiro», e o motorista da HUB nunca recebe dinheiro do cliente
+  if (!(PAGAMENTOS as readonly string[]).includes(f.modoPagamento)) e.modoPagamento = "Escolha o pagamento.";
   return e;
 }
 

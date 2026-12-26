@@ -80,8 +80,8 @@ export default function MarcarVolta({ volta, onVerDia }: { volta: MarcarVoltaEst
 
   const resumo = (
     <dl data-testid="volta-resumo" className="space-y-2 rounded-lg border border-[#3A3A3A] bg-black/40 px-4 py-3 text-sm">
-      {([["Cliente", form.nomeCliente], ["Quando", quando], ["Recolha", form.origem], ["Destino", form.destino], ["Pessoas", form.numeroPessoas], ["Preço", `${form.valorTotal.replace(/[\s€]/g, "").replace(".", ",")} €`]] as const).map(([k, v]) => (
-        <div key={k} className="flex gap-3"><dt className="w-16 shrink-0 text-texto-2">{k}</dt><dd className="min-w-0 break-words text-white">{v}</dd></div>
+      {([["Cliente", form.nomeCliente], ["Quando", quando], ["Recolha", form.origem], ["Destino", form.destino], ["Pessoas", form.numeroPessoas], ["Preço", `${form.valorTotal.replace(/[\s€]/g, "").replace(".", ",")} €`], ["Pagamento", form.modoPagamento]] as const).map(([k, v]) => (
+        <div key={k} className="flex gap-3"><dt className="w-[5.5rem] shrink-0 text-texto-2">{k}</dt><dd className="min-w-0 break-words text-white">{v}</dd></div>
       ))}
     </dl>
   );
@@ -118,9 +118,12 @@ export default function MarcarVolta({ volta, onVerDia }: { volta: MarcarVoltaEst
                 {campo("valorTotal", "Preço (€)", { inputMode: "decimal", placeholder: "Obrigatório" })}
                 <div className="min-w-0">
                   <label htmlFor="volta-modoPagamento" className="mb-1 block text-xs font-semibold text-texto-2">Pagamento</label>
-                  <select id="volta-modoPagamento" data-testid="volta-modoPagamento" value={form.modoPagamento} onChange={(e) => volta.mudar("modoPagamento", e.target.value)} className={`${CAIXA} h-12 border-[#3A3A3A]`}>
+                  <select id="volta-modoPagamento" data-testid="volta-modoPagamento" value={form.modoPagamento} onChange={(e) => volta.mudar("modoPagamento", e.target.value)} aria-invalid={!!erros.modoPagamento} aria-describedby={erros.modoPagamento ? "volta-modoPagamento-erro" : undefined}
+                    className={`${CAIXA} h-12 ${erros.modoPagamento ? "border-[#FF8A8A]" : "border-[#3A3A3A]"}`}>
+                    <option value="" disabled>Escolher</option>
                     {PAGAMENTOS.map((p) => <option key={p}>{p}</option>)}
                   </select>
+                  {erros.modoPagamento && <p id="volta-modoPagamento-erro" data-testid="volta-modoPagamento-erro" className="mt-1 text-xs text-txt-vermelho">{erros.modoPagamento}</p>}
                 </div>
                 {campo("numeroVoo", "Voo (opcional)", {}, true)}
                 <div className="col-span-2">
