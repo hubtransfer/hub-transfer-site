@@ -11,6 +11,9 @@ import HistoricoTrocas from "@/components/admin/HistoricoTrocas";
 import DriverNameplate from "@/components/driver/DriverNameplate";
 import NoShowModal from "@/components/driver/NoShowModal";
 import RestaurantsTab from "@/components/admin/RestaurantsTab";
+import MarcarVolta, { BotaoMarcarVolta } from "@/components/admin/MarcarVolta";
+import { useMarcarVolta } from "@/hooks/useMarcarVolta";
+import { diaPt } from "@/lib/marcarVolta";
 import EsperaControl from "@/components/admin/EsperaControl";
 import ReferenciaCopiar from "@/components/admin/ReferenciaCopiar";
 import SeloSemVoo from "@/components/shared/SeloSemVoo";
@@ -223,6 +226,10 @@ export default function TripsPage() {
     data: String(cancelarAlvo.viagem.date || cancelarAlvo.viagem.flightDate || ""),
     hora: cleanHora(String(cancelarAlvo.viagem.pickupTime ?? "")),
   }), [cancelarAlvo]);
+
+  // 26/12: «Marcar volta». Gravada, a lista desse dia actualiza-se logo, se for a que está à vista
+  const volta = useMarcarVolta((iso) => { if (diaPt(iso) === (store.selectedDate || todayStr())) void store.syncViagensSilent(); });
+  const verDiaDaVolta = (iso: string) => { limparFiltros(); store.switchTab("dia"); store.loadDate(diaPt(iso)); };
 
   // Local URL input
   const [urlInput, setUrlInput] = useState("");
@@ -627,7 +634,7 @@ export default function TripsPage() {
                     viagem={viagem}
                     drivers={store.drivers}
                     onSetDriver={store.diaSetDriver}
-                    extraGestor={<HistoricoTrocas historico={viagem.historico} diaDoCartao={viagem.date || store.selectedDate || ""} />}
+                    extraGestor={<><HistoricoTrocas historico={viagem.historico} diaDoCartao={viagem.date || store.selectedDate || ""} />{!isCanceladaViagem(viagem) && <BotaoMarcarVolta onClick={() => volta.abrir(viagem)} />}</>}
                     onDarBaixa={store.darBaixa}
                     onNoShow={store.markNoShow}
                     onDispatch={handleDispatch}
@@ -698,6 +705,7 @@ export default function TripsPage() {
                         className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-amber-400 hover:border-amber-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
                         <span className="inline-flex items-center gap-1"><Icone de={RotateCcw} /> Reactivar</span>
                       </button>
+                      <BotaoMarcarVolta linha onClick={() => volta.abrir(viagem)} />
                       <button onClick={() => openCancelar(viagem, "noshow")}
                         className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-red-400 hover:border-red-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
                         <span className="inline-flex items-center gap-1"><Icone de={Ban} /> No-Show</span>
@@ -748,6 +756,7 @@ export default function TripsPage() {
                           className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-amber-400 hover:border-amber-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
                           <span className="inline-flex items-center gap-1"><Icone de={RotateCcw} /> Reactivar</span>
                         </button>
+                        {!noShow && !cancelada && <BotaoMarcarVolta linha onClick={() => volta.abrir(viagem)} />}
                         {!noShow && !cancelada && (
                           <button onClick={() => openCancelar(viagem, "noshow")}
                             className="text-[10px] font-mono bg-zinc-800 border border-zinc-700 text-texto-2 hover:text-red-400 hover:border-red-400/30 px-2 py-0.5 rounded cursor-pointer transition-colors">
@@ -969,6 +978,9 @@ export default function TripsPage() {
           {resetToast}
         </div>
       )}
+
+      {/* ─── MARCAR VOLTA (26/12) ─── */}
+      <MarcarVolta volta={volta} onVerDia={verDiaDaVolta} />
 
       {/* ─── CANCELAR / NO-SHOW ─── */}
       <CancelarViagemModal
