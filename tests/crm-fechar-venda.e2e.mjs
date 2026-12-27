@@ -60,7 +60,7 @@ before(async () => {
     });
   });
   await new Promise((r) => back.listen(PB, "127.0.0.1", r));
-  site = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORTA), "-H", "127.0.0.1"], { stdio: "ignore",
+  site = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORTA), "-H", "127.0.0.1", "--keepAliveTimeout", "70000"], { stdio: "ignore",
     env: { ...process.env, GAS_WEBAPP_URL: `http://127.0.0.1:${PB}/exec`, CRM_LINK_SEGREDO: SEG, STRIPE_SECRET_KEY: "rk_test_falsa", HIBRIDO_PAGAR_SEGREDO: "x", GEMINI_API_KEY: "", STRIPE_FALSA: "1", STRIPE_FALSA_MS: "200", NODE_OPTIONS: "--import ./tests/apoio/stripe-falsa.mjs" } });
   for (let i = 0; i < 200; i++) { try { if ((await fetch(`${BASE}/assistente`)).ok) return; } catch { /* a arrancar */ } await dorme(300); }
   throw new Error("o site não arrancou");

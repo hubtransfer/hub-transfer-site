@@ -60,6 +60,8 @@ export interface Cartao {
   reservadas?: { tipo?: string; em?: string; de?: string; para?: string }[] | null;
   /** 16/12 (pedido _pedidos/2026-12-16-avaliacao-google.md): a avaliação no Google pedida pelo cartão e se o cliente já avaliou */
   google?: EstadoGoogle | null;
+  /** 26/12: só quando OUTRA pessoa está a ligar a este cliente (src/lib/crm/emChamada.ts) */
+  emChamada?: { com?: string; ate?: string; restaS?: number; message?: string } | null;
 }
 
 /** 16/12: «yyyy-MM-dd HH:mm» (Lisboa); vazio = ainda não */
@@ -109,10 +111,12 @@ export interface RespostaFila extends RespostaBase {
   /** 05/12: páginas de 50 — «desde» é o início desta página; «seguinte» o da próxima (null/ausente = não há mais) */
   desde?: number;
   seguinte?: number | null;
-  /** 06/12 (2): as chamadas feitas hoje (toda a equipa), só na 1.ª página da fila de hoje; a hora em «ultimaChamada» */
+  /** 06/12 (2): as chamadas feitas hoje (toda a equipa; 26/12: o vendedor só recebe as dos clientes que pode ver), só na 1.ª página da fila de hoje; a hora em «ultimaChamada» */
   feitas?: Cartao[];
   /** 06/12 (2): quantos ainda não chegaram à hora de entrar (1h30 depois da viagem) */
   porEntrar?: number;
+  /** 26/12: só para o vendedor — os dias que ele vê */
+  limite?: { dias: number; desde: string } | null;
 }
 
 export interface RespostaCliente extends RespostaBase {

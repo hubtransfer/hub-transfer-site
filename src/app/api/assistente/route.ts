@@ -21,6 +21,8 @@ const ACCOES = new Set([
   "crmGooglePedir", "crmGoogleAvaliou",
   // 22/12: os ganhos da assistente (só leitura)
   "crmGanhos",
+  // 26/12: «Em chamada com…» — reservar o cliente ao ligar e ver as reservas dos outros
+  "crmReservar", "crmReservas",
 ]);
 const MAX_CORPO = 16_000; // 06/12 (2): a nota ditada pode ter até 4000 caracteres
 const MAX_AUDIO = 4_300_000; // a Vercel aceita até 4,5 MB por pedido
