@@ -46,7 +46,7 @@ import { validateLogin, getSession } from "@/lib/auth";
 import PastilhaTopo from "@/components/admin/PastilhaTopo";
 import ResumoDoDia from "@/components/admin/ResumoDoDia";
 import { SEM_MOTORISTA, contarViagens, estadoDaViagem, motoristaDaViagem, nViagens, nomeEstado, quando, semRepetidas, type EstadoViagem } from "@/lib/contagem";
-import { ChartColumn, PlaneLanding, Hotel, Map as IconeMapa, UtensilsCrossed, Car, Van, Briefcase, Gem, CircleHelp, CalendarDays, Flag, CircleX, Settings, Users, RotateCcw, Ban, Paperclip, Zap, Plane, Check, X, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import { ChartColumn, PlaneLanding, Hotel, Map as IconeMapa, UtensilsCrossed, Car, Van, Briefcase, Gem, CircleHelp, CalendarDays, Flag, CircleX, Settings, Users, RotateCcw, Ban, Paperclip, Zap, Plane, Check, X, ChevronDown, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import Icone from "@/components/shared/Icone";
 import ChangePasswordModal from "@/components/shared/ChangePasswordModal";
 
@@ -59,9 +59,9 @@ const TABS: { key: TabType; icon: LucideIcon; label: string; mobileLabel: string
   { key: "dia",       icon: CalendarDays,    label: "Dia Completo",  mobileLabel: "Hoje" },
   { key: "chegadas",  icon: PlaneLanding,    label: "Chegadas",      mobileLabel: "Chegadas" },
   { key: "recolhas",  icon: Hotel,           label: "Recolhas",      mobileLabel: "Recolhas" },
-  { key: "past",      icon: Flag,            label: "Passadas",      mobileLabel: "Past" },
-  { key: "cancelled", icon: CircleX,         label: "Canceladas",    mobileLabel: "Cancelled" },
-  { key: "restaurantes", icon: UtensilsCrossed, label: "Restaurantes", mobileLabel: "Rest" },
+  { key: "past",      icon: Flag,            label: "Passadas",      mobileLabel: "Passadas" },
+  { key: "cancelled", icon: CircleX,         label: "Canceladas",    mobileLabel: "Canceladas" },
+  { key: "restaurantes", icon: UtensilsCrossed, label: "Restaurantes", mobileLabel: "Restaur." },
 ];
 
 /* ================================================================== */
@@ -574,7 +574,8 @@ export default function TripsPage() {
               >
                 Amanhã <ChevronRight size={14} className="shrink-0" aria-hidden="true" />
               </button>
-              <input
+              {/* 28/12: a altura é da caixa e não do campo — no iPhone o campo da data fazia-se 2 px mais alto do que a lista */}
+              <div data-caixa className="col-span-3 flex h-9 min-w-0 items-center overflow-hidden rounded-[6px] border border-zinc-700 bg-zinc-900 focus-within:border-hub-gold xl:w-[144px]"><input
                 type="date"
                 aria-label="Dia"
                 value={dateToISO(store.selectedDate || todayStr())}
@@ -583,18 +584,18 @@ export default function TripsPage() {
                   const [y, m, d] = e.target.value.split("-");
                   store.loadDate(`${d}/${m}/${y}`);
                 }}
-                className="col-span-3 h-9 min-w-0 rounded-[6px] border border-zinc-700 bg-zinc-900 px-3 text-xs text-white [color-scheme:dark] focus:border-hub-gold focus:outline-none xl:w-[144px]"
-              />
-              <select
+                className="m-0 h-[34px] w-full min-w-0 appearance-none border-0 bg-transparent px-3 py-0 text-xs leading-[34px] text-white [color-scheme:dark] focus:outline-none [&::-webkit-date-and-time-value]:m-0 [&::-webkit-date-and-time-value]:min-h-0 [&::-webkit-date-and-time-value]:text-left [&::-webkit-date-and-time-value]:leading-[34px]"
+              /></div>
+              <div data-caixa className="col-span-3 flex h-9 min-w-0 items-center overflow-hidden rounded-[6px] border border-zinc-700 bg-zinc-900 focus-within:border-hub-gold relative xl:w-[208px]"><select
                 aria-label="Motorista"
                 value={store.selectedDriver}
                 onChange={(e) => store.filterDriver(e.target.value)}
-                className="col-span-3 h-9 min-w-0 rounded-[6px] border border-zinc-700 bg-zinc-900 px-3 text-xs text-white focus:border-hub-gold focus:outline-none xl:w-[208px]"
+                className="m-0 h-[34px] w-full min-w-0 appearance-none truncate border-0 bg-transparent py-0 pl-3 pr-8 text-xs leading-[34px] text-white focus:outline-none [&>option]:bg-zinc-900"
               >
                 <option value="">Todos motoristas</option>
                 {opcoesMotorista.map((k) => <option key={k} value={k}>{nomeMotorista(k)}</option>)}
                 <option value={SEM_MOTORISTA}>Sem motorista</option>
-              </select>
+              </select><ChevronDown size={14} className="pointer-events-none absolute right-2.5 shrink-0 text-texto-2" aria-hidden="true" /></div>
               <div className="col-span-6 flex min-w-0 items-center justify-between gap-4 xl:ml-auto">
                 <span className="flex min-w-0 items-center gap-2 text-xs text-texto-2">
                   <span className={`size-2 shrink-0 rounded-full ${syncDot(store.hubViagensSyncStatus)}`} />
@@ -926,7 +927,7 @@ export default function TripsPage() {
           <button
             key={tab.key}
             onClick={() => store.switchTab(tab.key)}
-            className={`flex-shrink-0 flex flex-col items-center justify-center px-4 h-full text-xs transition-all ${
+            className={`flex-auto flex flex-col items-center justify-center px-0.5 h-full text-xs transition-all ${
               store.currentTab === tab.key
                 ? "text-hub-gold"
                 : "text-texto-2 hover:text-zinc-300"

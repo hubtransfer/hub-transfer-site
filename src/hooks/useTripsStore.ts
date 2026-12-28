@@ -5,7 +5,7 @@ import { lerDia, guardarDia, pedidoUnico, diaSeguinte } from "@/lib/listaDoDia";
 import { crachaPara, getSession } from "@/lib/auth";
 import { SessaoRecusadaErro, avisarSeRecusada } from "@/lib/motoristaSessao";
 import { SemAcessoErro, TEXTO_SEM_ACESSO, conferirLista } from "@/lib/sessaoPainel";
-import { crachaParam } from "@/lib/cracha";
+import { crachaCampo, crachaParam } from "@/lib/cracha";
 import type {
   TripService,
   HubViagem,
@@ -23,9 +23,10 @@ import {
   todayStr,
   isCanceladaViagem,
   ordenarViagensPelaHora,
+  dateToISO,
 } from "@/lib/trips";
 import { contarCategorias } from "@/lib/rotuloViagem";
-import { contarViagens, estadoDaViagem, motoristaDaViagem, semRepetidas, type Contagem } from "@/lib/contagem";
+import { SEM_MOTORISTA, contarViagens, estadoDaViagem, motoristaDaViagem, semRepetidas, type Contagem } from "@/lib/contagem";
 
 // ─── LocalStorage Keys ───
 const LS_VIAGENS_URL = "hub_viagens_url";
@@ -91,6 +92,8 @@ interface TabCounts {
 // ─── Store Return Type ───
 /** semResposta: não se sabe se ficou gravada */
 export type RespostaTroca = { ok: boolean; motivo: string; semResposta?: boolean };
+/** 28/12: a resposta do escalaGravar, cartão a cartão; «desconhecida» = o servidor no ar ainda não tem esta acção e não gravou nada */
+export type RespostaVarias = "desconhecida" | Record<string, RespostaTroca>;
 
 interface TripsStore {
   // Core data
@@ -155,6 +158,8 @@ interface TripsStore {
   limparAvisoTroca: () => void;
   /** 28/12, a escala automática: dá o motorista e espera pela resposta; recusada ou sem resposta, o cartão volta ao que estava */
   darMotorista: (viagem: HubViagem, driver: string) => Promise<RespostaTroca>;
+  /** 28/12: o mesmo, várias viagens do mesmo dia num só pedido */
+  darVarias: (dia: string, dar: { v: HubViagem; motorista: string }[]) => Promise<RespostaVarias>;
   /** Lê já as viagens desse dia (com as trocas acabadas de fazer aqui); null se não se conseguir */
   lerDiaAgora: (dia: string) => Promise<HubViagem[] | null>;
   /** As viagens de um dia sem mexer no ecrã nem na memória do aparelho; null se falhar */
@@ -708,6 +713,52 @@ export function useTripsStore(): TripsStore {
     return resposta;
   }, [hubViagensUrl]);
 
+  // 28/12: todas num só pedido. No iPhone, mudar de app a meio já não pára nada: o servidor acaba sozinho
+  const darVarias = useCallback(async (dia: string, dar: { v: HubViagem; motorista: string }[]): Promise<RespostaVarias> => {
+    const base = hubViagensUrl || HUB_CENTRAL_URL, cartao = (v: HubViagem) => String(v.id || String(v.client || "x").replace(/\W/g, ""));
+    const antes: Record<string, string | undefined> = {}, pedidas: Record<string, number> = {}, novos: Record<string, string> = {};
+    for (const { v, motorista } of dar) {
+      const id = cartao(v);
+      antes[id] = diaDriverMapRef.current[id]; novos[id] = motorista;
+      pedidas[id] = trocaPedidaRef.current[id] = (trocaPedidaRef.current[id] ?? 0) + 1;
+      delete trocaRespondidaRef.current[id];
+    }
+    setDiaDriverMap((prev) => ({ ...prev, ...novos }));
+    const todas = (r: RespostaTroca) => Object.fromEntries(Object.keys(novos).map((id) => [id, r]));
+    let resposta: RespostaVarias;
+    try {
+      // text/plain: pedido «simples», sem preflight. O crachá vai no corpo e não no endereço
+      const res = await fetch(`${base}?action=escalaGravar&t=${ts()}`, {
+        method: "POST", headers: { "Content-Type": "text/plain" }, redirect: "follow", signal: AbortSignal.timeout(180_000),
+        body: JSON.stringify({
+          action: "escalaGravar", dia: dateToISO(dia), ...(crachaPara(base) ? crachaCampo() : {}),
+          dar: dar.map(({ v, motorista }) => ({ id: String(v.id ?? ""), rowIndex: String(v.rowIndex ?? ""), de: motoristaDaViagem(v) === SEM_MOTORISTA ? "" : String(v.driver ?? ""), para: motorista })),
+        }),
+      });
+      const r = (await res.json()) as { gravadas?: unknown; falhadas?: unknown; message?: string; motivo?: string };
+      if (avisarSeRecusada(r)) resposta = todas({ ok: false, motivo: "a sessão terminou" });
+      else if (Array.isArray(r?.gravadas)) {
+        const gravadas = new Set(r.gravadas.map(String)), falhadas = new Map((Array.isArray(r.falhadas) ? (r.falhadas as { id?: unknown; motivo?: unknown }[]) : []).map((x) => [String(x?.id), String(x?.motivo || "o servidor recusou")]));
+        // uma de que o servidor não fala não se sabe se ficou
+        resposta = Object.fromEntries(dar.map(({ v }) => { const id = String(v.id ?? ""); return [cartao(v), gravadas.has(id) ? { ok: true, motivo: "" } : falhadas.has(id) ? { ok: false, motivo: falhadas.get(id)! } : { ok: false, motivo: "o servidor não confirmou", semResposta: true }]; }));
+      } else {
+        const motivo = String(r?.message || r?.motivo || "o servidor recusou");
+        resposta = /desconhecid/i.test(motivo) ? "desconhecida" : todas({ ok: false, motivo });
+      }
+    } catch {
+      resposta = todas({ ok: false, motivo: "o servidor não respondeu", semResposta: true });
+    }
+    // onde alguém escolheu outro motorista entretanto, manda essa escolha
+    const voltam = Object.keys(novos).filter((id) => trocaPedidaRef.current[id] === pedidas[id] && (trocaRespondidaRef.current[id] = Date.now()) && (resposta === "desconhecida" || !resposta[id].ok));
+    const repor = (prev: Record<string, string>) => {
+      const novo = { ...prev };
+      for (const id of voltam) { if (prev[id] !== novos[id]) continue; if (antes[id] === undefined) delete novo[id]; else novo[id] = antes[id]!; }
+      return novo;
+    };
+    if (voltam.length) { diaDriverMapRef.current = repor(diaDriverMapRef.current); setDiaDriverMap(repor); }   // já na referência: quem grava uma a uma a seguir não pode ver estes nomes
+    return resposta;
+  }, [hubViagensUrl]);
+
   const viagemAgora = useCallback((cardId: string): HubViagem | undefined => {
     const v = hubViagensRef.current.find((x) => String(x.id || String(x.client || "x").replace(/\W/g, "")) === cardId);
     const driver = diaDriverMapRef.current[cardId];
@@ -1119,6 +1170,7 @@ export function useTripsStore(): TripsStore {
     diaSetDriver,
     avisoTroca,
     darMotorista,
+    darVarias,
     lerDiaAgora,
     espreitarDia,
     diaGuardado,

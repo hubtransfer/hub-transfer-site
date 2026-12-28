@@ -29,10 +29,11 @@ const ACAO = {
 };
 
 export function EscalaBarra({ escala: e }: { escala: EscalaEstado }) {
-  const parado = e.ligado === null || e.aMudar || e.aTrabalhar;
-  const frase = e.aMudar ? "A mudar…" : e.erro || (e.ligado === null ? "A ler…" : e.ligado ? "Os motoristas veem tudo" : "Os motoristas só veem hoje");
+  if (e.passado) return null;   // um dia que já passou não tem escala para mostrar nem para esconder
+  const parado = e.ligado === null || e.aMudar || e.mudaOutro || e.aTrabalhar;
+  const frase = e.eHoje ? "Os motoristas veem sempre" : e.aMudar ? "A mudar…" : e.erro || (e.ligado === null ? "A ler…" : e.ligado ? "Os motoristas já veem" : "Os motoristas não veem");
   const comErro = !e.aMudar && !!e.erro;
-  const [titulo, sub] = e.aTrabalhar && !e.janela ? ["A dar motoristas", e.fase === "contas" ? "A fazer as contas" : `${e.progresso.feitas} de ${e.progresso.total}`]
+  const [titulo, sub] = e.aTrabalhar && !e.janela ? ["A dar motoristas", e.fase === "contas" ? "A fazer as contas" : e.progresso.deUmaVez ? `${nViagens(e.progresso.total)} de uma vez` : `${e.progresso.feitas} de ${e.progresso.total}`]
     : e.porLer ? ["Viagens por ler", noDia(e.diaNoEcra)]
     : !e.total ? ["Sem viagens", noDia(e.diaNoEcra)]
     : e.semMotorista ? [`${e.semMotorista} sem motorista`, `de ${nViagens(e.total)} ${noDia(e.diaNoEcra)}`]
@@ -42,14 +43,18 @@ export function EscalaBarra({ escala: e }: { escala: EscalaEstado }) {
   return (
     <section data-testid="escala-barra" aria-label="Escala" className="rounded-[12px] border border-zinc-800 bg-hub-black-card font-display lg:flex lg:items-center lg:justify-between lg:px-4 lg:py-3">
       <div className={`${METADE} lg:justify-start`}>
-        <div className="min-w-0 lg:w-[172px]">
-          <p className="text-[15px] font-bold leading-5 text-white">Escala</p>
+        <div className="min-w-0 lg:w-[188px]">
+          <p className="text-[15px] font-bold leading-5 text-white" data-testid="escala-titulo">Escala de {nomeDoDia(e.diaNoEcra)}</p>
           <p data-testid="escala-estado" role={comErro ? "alert" : "status"} className={`text-[13px] leading-5 ${comErro ? "text-txt-vermelho" : "text-texto-2"}`}>
             {frase}
             {comErro && e.ligado === null && <button type="button" onClick={() => void e.lerEstado()} className="block font-bold underline underline-offset-2">Ler outra vez</button>}
           </p>
         </div>
-        <div role="radiogroup" aria-label="Escala" aria-busy={e.aMudar} data-testid="escala-interruptor"
+        {e.eHoje ? (
+          <div data-testid="escala-interruptor" className={`grid ${LARGURA} rounded-[8px] border border-[#3A3A3A] bg-hub-black p-[3px] text-[13px] font-bold`}>
+            <span className="grid cursor-default place-items-center rounded-[6px] bg-green-700 text-white">ON</span>
+          </div>
+        ) : <div role="radiogroup" aria-label={`Escala de ${nomeDoDia(e.diaNoEcra)}`} aria-busy={e.aMudar} data-testid="escala-interruptor"
           className={`grid ${LARGURA} grid-cols-2 gap-1 rounded-[8px] border border-[#3A3A3A] bg-hub-black p-[3px] text-[13px] font-bold ${parado ? "pointer-events-none" : ""} ${e.aMudar || e.aTrabalhar ? "opacity-60" : ""}`}>
           {([false, true] as const).map((on) => {
             const posto = e.ligado === on;
@@ -58,22 +63,18 @@ export function EscalaBarra({ escala: e }: { escala: EscalaEstado }) {
                 className={`rounded-[6px] ${posto ? (on ? "bg-green-700 text-white" : "bg-zinc-200 text-black") : "text-texto-2 hover:text-white"}`}>{on ? "ON" : "OFF"}</button>
             );
           })}
-        </div>
+        </div>}
       </div>
-      {!e.passado && (
-        <>
-          <div className="mx-4 border-t border-zinc-800 lg:hidden" />
-          <div className={METADE}>
-            <div data-testid="escala-conta" className="min-w-0 lg:text-right">
-              <p className="text-[15px] font-bold leading-5 text-white">{titulo}</p>
-              <p className="text-[13px] leading-5 text-texto-2">{sub}</p>
-            </div>
-            <button type="button" data-testid="escala-automatico" disabled={acao === "apagado"} onClick={e.abrir} className={`${LARGURA} rounded-[8px] text-[14px] font-bold ${ACAO[acao]}`}>
-              {acao === "refazer" ? "Refazer" : "Automático"}
-            </button>
-          </div>
-        </>
-      )}
+      <div className="mx-4 border-t border-zinc-800 lg:hidden" />
+      <div className={METADE}>
+        <div data-testid="escala-conta" className="min-w-0 lg:text-right">
+          <p className="text-[15px] font-bold leading-5 text-white">{titulo}</p>
+          <p className="text-[13px] leading-5 text-texto-2">{sub}</p>
+        </div>
+        <button type="button" data-testid="escala-automatico" disabled={acao === "apagado"} onClick={e.abrir} className={`${LARGURA} rounded-[8px] text-[14px] font-bold ${ACAO[acao]}`}>
+          {acao === "refazer" ? "Refazer" : "Automático"}
+        </button>
+      </div>
     </section>
   );
 }
@@ -200,17 +201,17 @@ function LinhaMotorista({ l, mpv, jaTem, mudar }: { l: Linha; mpv: boolean; jaTe
 }
 
 function AGravar({ e }: { e: EscalaEstado }) {
-  const { feitas, total } = e.progresso, contas = e.fase === "contas";
+  const { feitas, total, deUmaVez } = e.progresso, contas = e.fase === "contas";
   return (
     <Janela id="escala-progresso" icone={CalendarCheck} titulo={`Escala de ${nomeDoDia(e.dia)}`} onFechar={e.fechar}>
       <div role="status" className="px-5 pb-6 pt-5">
         <div className="flex items-baseline justify-between">
           <p className="text-base font-bold text-white">{contas ? "A fazer as contas" : "A dar motoristas"}</p>
-          {!contas && <p className="text-[14px] tabular-nums text-texto-2">{feitas} de {total}</p>}
+          {!contas && <p className="text-[14px] tabular-nums text-texto-2">{deUmaVez ? nViagens(total) : `${feitas} de ${total}`}</p>}
         </div>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-hub-black"><div className="h-full rounded-full bg-hub-gold transition-[width]" style={{ width: contas || !total ? "0%" : `${(100 * feitas) / total}%` }} /></div>
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-hub-black"><div className={`h-full rounded-full bg-hub-gold transition-[width] ${deUmaVez && !contas ? "animate-pulse" : ""}`} style={{ width: contas || !total ? "0%" : deUmaVez ? "50%" : `${(100 * feitas) / total}%` }} /></div>
       </div>
-      <footer className={PE}><p className="text-center text-[13px] text-texto-2">Podes fechar esta janela. Continua a gravar.</p></footer>
+      <footer className={PE}><p className="text-center text-[13px] text-texto-2">{contas || deUmaVez ? "Podes fechar esta janela. Continua a gravar." : "Não saias desta página até acabar."}</p></footer>
     </Janela>
   );
 }

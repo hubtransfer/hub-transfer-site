@@ -21,6 +21,7 @@ before(async () => {
 after(async () => { await browser?.close(); site?.kill(); });
 
 const dia = (n) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + n * 86_400_000)).split("-").reverse().join("/");
+const iso = (d) => d.split("/").reverse().join("-");
 const HOJE = dia(0), AMANHA = dia(1), GESTOR = "Gestora Inventada", TEL = "351900000001";
 const ANA = "Ana Inventada", RUI = "Rui Exemplo", CARLOS = "Carlos Faz de Conta", LONGO = "Maximiliano Bartolomeu de Vasconcelos e Albuquerque", PARADO = "Zulmira Parada";
 const LISTA = [ANA, RUI, CARLOS, LONGO, PARADO];
@@ -34,7 +35,8 @@ const viagem = ([id, pickupTime, bandeira, coordsDestino, categoriaNome], x = {}
   pickupTime, bandeira, coordsOrigem: "38.7742,-9.1342", coordsDestino, categoriaNome, language: "PT", pax: "2", bags: "2", driver: "", flight: "XX123", platform: "HUB", sourceLabel: "HUB", status: "SOLICITADO", statusMotorista: "AGUARDANDO", concluida: false, ...x });
 
 function central(x = {}) {
-  const s = { ligado: false, folha: SEIS.map((v) => viagem(v)), pedidos: [], offFalha: "", trocaFalha: new Set(), trocaPerde: new Set(), demora: 0, telsCertos: [TEL], gestorNaLista: true, tel: TEL, semanaLida: true, diaFalha: "", ...x };
+  const s = { ligado: false, folha: SEIS.map((v) => viagem(v)), pedidos: [], offFalha: "", trocaFalha: new Set(), trocaPerde: new Set(), demora: 0, telsCertos: [TEL], gestorNaLista: true, tel: TEL, semanaLida: true, diaFalha: "", novo: false, dias: {}, lento: {}, lote: "", lotes: [], ...x };
+  s.on = (d) => (s.novo ? d === iso(HOJE) || !!s.dias[d] : s.ligado); s.leituras = () => s.pedidos.filter((p) => p.a === "escalaEstado").map((p) => p.dia);
   s.dono = (id) => s.folha.find((v) => v.id === id).driver;
   s.trocas = () => s.pedidos.filter((p) => p.a === "trocarMotorista");
   s.definicoes = () => s.pedidos.filter((p) => p.a === "escalaDefinir");
@@ -42,16 +44,27 @@ function central(x = {}) {
     const q = route.request(), u = new URL(q.url());
     if (!/script\.google(usercontent)?\.com$/.test(u.hostname)) return route.abort();
     const da = (o) => route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(o) }).catch(() => {});
-    if (q.method() === "POST") return da({ ok: true });
+    if (q.method() === "POST") {
+      const c = JSON.parse(q.postData() || "{}"); if (c.action !== "escalaGravar") return da({ ok: true });
+      s.lotes.push(c); if (s.demora) await new Promise((ok) => setTimeout(ok, s.demora));
+      if (s.lote === "desconhecida") return da({ status: "error", action: c.action, message: "Ação desconhecida: escalaGravar" });
+      if (s.lote === "recusa") return da({ ok: false, motivo: "folha ocupada" });
+      const gravadas = [], falhadas = [], gravar = () => { for (const g of c.dar) { const v = s.folha.find((y) => y.id === g.id && y.rowIndex === g.rowIndex); if (!v || s.trocaFalha.has(g.id) || v.driver !== g.de) falhadas.push({ id: g.id, motivo: "já tem outro motorista" }); else { v.driver = g.para; gravadas.push(g.id); } } };
+      if (s.lote === "perde") { setTimeout(gravar, 3000); return route.abort().catch(() => {}); }   // o servidor acaba sozinho, mas a resposta não chega
+      gravar(); return da({ ok: true, gravadas, falhadas });
+    }
     const p = Object.fromEntries(u.searchParams), a = p.action;
     s.pedidos.push({ a, ...p });
     if (a === "viagens" || a === "viagensMotorista") { const d = p.data || HOJE; if (d === s.diaFalha) return route.abort().catch(() => {}); return da(s.folha.filter((v) => v.date === d && (!p.motorista || v.driver === p.motorista))); }
     if (a === "motoristas") return da([...(s.gestorNaLista ? [{ name: GESTOR, phone: `+${s.tel}` }] : []), ...LISTA.map((name, i) => ({ name, phone: `35190000001${i}` }))]);
+    if (a === "escalaEstado") { const r = s.novo ? { ok: true, porDia: true, dia: p.dia, ligado: s.on(p.dia) } : null; if (s.lento[p.dia]) await new Promise((ok) => setTimeout(ok, s.lento[p.dia])); if (r) return da(r); }
     if (a === "escalaEstado") return da({ ok: true, ligado: s.ligado, visivelAte: s.ligado ? "" : HOJE, escondidas: 0, motoristasComRegraPropria: [] });
     if (a === "escalaDefinir") {
       if (!p.cracha || !s.telsCertos.includes(p.admin)) return da({ ok: false, motivo: "sem permissão" });
       if (s.offFalha) return da({ ok: false, motivo: s.offFalha });
-      await new Promise((ok) => setTimeout(ok, 250)); s.ligado = p.ligado === "true";
+      await new Promise((ok) => setTimeout(ok, 250));
+      if (s.novo) { s.dias[p.dia] = p.ligado === "true"; return da({ ok: true, porDia: true, dia: p.dia, ligado: s.dias[p.dia] }); }
+      s.ligado = p.ligado === "true";
       return da({ ok: true, ligado: s.ligado, visivelAte: s.ligado ? "" : HOJE, jaEstava: false });
     }
     if (a === "trocarMotorista") {
@@ -114,15 +127,15 @@ test(`${QUAL}: a escala no painel`, { timeout: 420_000 }, async (t) => {
 
   await caso("ON/OFF: só muda com a resposta; o telemóvel vem da lista pelo nome da sessão", async () => {
     const { ctx, p, s } = await abrir(central());
-    assert.equal(await texto(p, "escala-estado"), "Os motoristas só veem hoje"); assert.equal(await posto(p), "OFF"); await cabe(p, "a linha"); await foto(p, "1-off");
+    assert.equal(await texto(p, "escala-estado"), "Os motoristas não veem"); assert.equal(await posto(p), "OFF"); await cabe(p, "a linha"); await foto(p, "1-off");
     await radio(p, "OFF").click(); assert.equal(s.definicoes().length, 0, "tocar no que já está não pede nada");
     await radio(p, "ON").click(); await p.waitForFunction(() => document.querySelector("[data-testid=escala-estado]").textContent === "A mudar…");
     assert.equal(await posto(p), "OFF", "antes da resposta fica como estava"); assert.ok(await radio(p, "ON").isDisabled());
     assert.equal(await T(p, "escala-interruptor").evaluate((e) => getComputedStyle(e).opacity), "0.6");
-    await p.getByText("Os motoristas veem tudo").waitFor(); assert.equal(await posto(p), "ON");
+    await p.getByText("Os motoristas já veem").waitFor(); assert.equal(await posto(p), "ON");
     assert.deepEqual([s.definicoes()[0].admin, s.definicoes()[0].ligado, !!s.definicoes()[0].cracha], [TEL, "true", true]);
     s.offFalha = "folha ocupada"; await radio(p, "OFF").click(); await p.getByText("Não mudou: folha ocupada").waitFor(); assert.equal(await posto(p), "ON"); await cabe(p, "a falha");
-    s.ligado = false; await voltarAPagina(p); await p.getByText("Os motoristas só veem hoje").waitFor();
+    s.ligado = false; await voltarAPagina(p); await p.getByText("Os motoristas não veem").waitFor();
     await ctx.close();
   });
 
@@ -131,8 +144,8 @@ test(`${QUAL}: a escala no painel`, { timeout: 420_000 }, async (t) => {
     await radio(p, "ON").click(); await T(p, "escala-telemovel").waitFor(); await cabe(p, "o telemóvel"); await foto(p, "2-telemovel");
     assert.equal(await p.evaluate(() => document.activeElement.getAttribute("type")), "tel", "já se pode escrever");
     await T(p, "escala-telemovel").locator("input").fill("+351 900 000 001"); await p.getByRole("button", { name: "Guardar" }).click();
-    await p.getByText("Os motoristas veem tudo").waitFor();
-    await radio(p, "OFF").click(); await p.getByText("Os motoristas só veem hoje").waitFor();
+    await p.getByText("Os motoristas já veem").waitFor();
+    await radio(p, "OFF").click(); await p.getByText("Os motoristas não veem").waitFor();
     assert.deepEqual(s.definicoes().map((d) => d.admin), ["351900000077", TEL, TEL]);
     await ctx.close();
     const s2 = central({ gestorNaLista: false }), b = await abrir(s2);
@@ -212,15 +225,15 @@ test(`${QUAL}: a escala no painel`, { timeout: 420_000 }, async (t) => {
     for (const l of await T(p, "escala-sobram").locator("li").allInnerTexts().catch(() => [])) assert.match(l, /Continua com/);
     await T(p, "escala-fechar").click(); s.folha.push(viagem(["v7", "23:30", "", "38.73,-9.14", "Sedan"])); await p.getByRole("button", { name: "Sincronizar" }).click(); await p.getByText("1 sem motorista", { exact: true }).waitFor();
     assert.equal(await texto(p, "escala-automatico"), "Automático"); await T(p, "escala-automatico").click(); assert.equal(await T(p, "escala-refazer").getAttribute("aria-checked"), "false"); assert.equal(await texto(p, "escala-distribuir"), "Distribuir 1 viagem"); await p.keyboard.press("Escape");
-    s.dono7 = s.folha.at(-1); s.dono7.driver = RUI; s.ligado = true; await voltarAPagina(p); await p.getByText("Os motoristas veem tudo").waitFor(); await p.getByRole("button", { name: "Sincronizar" }).click(); await p.getByText("Todas com motorista").waitFor();
+    s.dono7 = s.folha.at(-1); s.dono7.driver = RUI; s.ligado = true; await voltarAPagina(p); await p.getByText("Os motoristas já veem").waitFor(); await p.getByRole("button", { name: "Sincronizar" }).click(); await p.getByText("Todas com motorista").waitFor();
     assert.equal(await texto(p, "escala-automatico"), "Automático"); assert.ok(await T(p, "escala-automatico").isDisabled(), "em ON fica apagado"); await ctx.close();
   });
 
-  await caso("tudo dado à mão: apagado; sem viagens: apagado; dia passado: só o ON/OFF", async () => {
+  await caso("tudo dado à mão: apagado; sem viagens: apagado; dia passado: a linha não aparece", async () => {
     const s = central(); s.folha.forEach((v) => (v.driver = RUI)); const { ctx, p } = await abrir(s);
     assert.equal(await conta(p), "Todas com motorista 6 viagens amanhã"); assert.equal(await texto(p, "escala-automatico"), "Automático"); assert.ok(await T(p, "escala-automatico").isDisabled());
     const dias = p.getByTestId("filtros"); await dias.getByRole("button", { name: "Amanhã" }).click(); await p.getByText("Sem viagens", { exact: true }).waitFor(); assert.equal(await conta(p), `Sem viagens a ${dia(2).slice(0, 5)}`); assert.ok(await T(p, "escala-automatico").isDisabled());
-    await dias.getByRole("button", { name: "Hoje" }).click(); await dias.getByRole("button", { name: "Ontem" }).click(); await T(p, "escala-conta").waitFor({ state: "detached" }); assert.equal(await T(p, "escala-automatico").count(), 0); assert.equal(await posto(p), "OFF"); await ctx.close();
+    await dias.getByRole("button", { name: "Hoje" }).click(); await dias.getByRole("button", { name: "Ontem" }).click(); await T(p, "escala-barra").waitFor({ state: "detached" }); assert.ok(!s.leituras().includes(iso(dia(-1))), "de um dia passado não se pergunta nada"); await ctx.close();
   });
 
   await caso("escolher à mão enquanto o Automático grava: manda a escolha à mão", async () => {
@@ -276,14 +289,21 @@ test(`${QUAL}: a escala no painel`, { timeout: 420_000 }, async (t) => {
       }
       return mal;
     }, largura), [], `${onde} a ${largura}`);
-    const cartao = await r(p.locator("div.rounded-2xl.border-l-4").first()), filtros = p.getByTestId("filtros").locator("button, input, select"), F = []; for (let i = 0; i < await filtros.count(); i++) F.push(await r(filtros.nth(i)));
+    const cartao = await r(p.locator("div.rounded-2xl.border-l-4").first()), filtros = p.getByTestId("filtros").locator("button, [data-caixa]"), F = []; for (let i = 0; i < await filtros.count(); i++) F.push(await r(filtros.nth(i)));
     assert.equal(F.length, 6); for (const f of F) perto(f.h, 36, "filtro com 36 px"); perto(F[0].e, cartao.e, "o primeiro começa na margem"); perto(F[5].d, cartao.d, "o último acaba na margem");
     if (telemovel) { perto(F[2].d, cartao.d, "Amanhã na margem"); perto(F[4].d, cartao.d, "a lista na margem"); } else for (const f of F) perto(f.c, F[0].c, "tudo numa fila");
+    const DH = p.getByTestId("filtros").locator("[data-caixa] > input, [data-caixa] > select"); perto((await r(DH.nth(0))).h, 34, "a data dentro da caixa"); perto((await r(DH.nth(1))).h, 34, "a lista dentro da caixa"); perto((await r(DH.nth(0))).c, (await r(DH.nth(1))).c - F[4].c + F[3].c, "à mesma altura");
+    if (telemovel) { const abas = p.locator("nav").last(), nomes = (await abas.innerText()).replace(/\s+/g, " ").trim(); assert.equal(nomes, "Hoje Chegadas Recolhas Passadas Canceladas Restaur."); const b = abas.locator("button"); for (let i = 0; i < 6; i++) { const x = await b.nth(i).locator("span").last().evaluate((e) => { const c = e.getBoundingClientRect(); return [c.left, c.right, e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === "inline"]; }); assert.ok(x[0] >= 0 && x[1] <= largura && x[2], `o nome ${i + 1} da barra cabe: ${x}`); } }
     if (!telemovel) { const a = await r(p.locator("[aria-label='Equipa a trabalhar']")), b = await r(p.locator("[aria-label='Procurar por referência']")); perto(a.h, b.h, "Equipa e Procurar"); perto(a.c, b.c, "Equipa e Procurar"); }
     const pecas = async () => [await r(T(p, "escala-barra")), await r(T(p, "escala-interruptor")), await r(T(p, "escala-automatico")), await r(radio(p, "ON")), await r(p.locator("div.rounded-2xl.border-l-4").first())];
     const off = await pecas(); perto(off[0].e, cartao.e, "a linha na margem"); perto(off[0].d, cartao.d, "a linha na margem"); perto(off[1].w, off[2].w, "comutador e botão"); perto(off[1].h, 40, "altura do comutador"); perto(off[2].h, 40, "altura do botão"); if (telemovel) perto(off[1].d, off[2].d, "margem direita"); else perto(off[1].c, off[2].c, "mesma fila");
     if (CAPTURAS) { await T(p, "escala-barra").evaluate((e, m) => (m ? e.scrollIntoView({ block: "center" }) : scrollTo(0, 0)), telemovel); await p.mouse.move(2, 2); await p.waitForTimeout(300); await p.screenshot({ path: `${CAPTURAS}/${QUAL}-${largura}-pagina.png` }); }
-    await limpo("a página"); await radio(p, "ON").click(); await p.getByText("A mudar…").waitFor(); assert.deepEqual(await pecas(), off, "a mudar, nada mexe"); await p.getByText("Os motoristas veem tudo").waitFor(); assert.deepEqual(await pecas(), off, "de OFF a ON nada mexe");
+    await limpo("a página"); await radio(p, "ON").click(); await p.getByText("A mudar…").waitFor(); assert.deepEqual(await pecas(), off, "a mudar, nada mexe"); await p.getByText("Os motoristas já veem").waitFor(); assert.deepEqual(await pecas(), off, "de OFF a ON nada mexe");
+    const caixas = async () => [await r(T(p, "escala-barra")), await r(T(p, "escala-interruptor")), await r(T(p, "escala-automatico")), await r(T(p, "escala-titulo")).then((x) => [x.e, x.c, x.h]), await r(T(p, "escala-estado")).then((x) => [x.e, x.c, x.h])], amanha = await caixas();
+    // as mesmas viagens nos dois dias: as pastilhas por cima mudam com as viagens de cada dia, e aqui mede-se a escala
+    s.folha.push(...SEIS.map(([id, ...x]) => viagem([`v5${id.slice(1)}`, ...x], { date: HOJE }))); await p.getByTestId("filtros").getByRole("button", { name: "Hoje" }).click(); await p.getByText("Os motoristas veem sempre").waitFor(); await cartaoV(p, "v51").waitFor(); assert.deepEqual(await caixas(), amanha, "de amanhã para hoje nada mexe"); await limpo("hoje");
+    if (CAPTURAS) { await T(p, "escala-barra").evaluate((e, m) => (m ? e.scrollIntoView({ block: "center" }) : scrollTo(0, 0)), telemovel); await p.waitForTimeout(300); await p.screenshot({ path: `${CAPTURAS}/${QUAL}-${largura}-hoje.png` }); }
+    await p.getByTestId("filtros").getByRole("button", { name: "Amanhã" }).click(); await p.getByText("Os motoristas já veem").waitFor(); await p.getByText("6 sem motorista").waitFor();
     await escolher(p, [[ANA, true], [RUI], [LONGO]]); await linha(p, RUI).getByTestId("escala-com-horas").click(); await linha(p, ANA).getByTestId("escala-estrela").click(); await p.mouse.move(2, 2); await limpo("a janela");
     const procura = await r(T(p, "escala-procura").locator("..")), dourado = await r(T(p, "escala-distribuir")), O = [];
     for (const nome of [ANA, RUI, LONGO]) { const b = linha(p, nome).getByTestId("escala-opcoes").locator("button"); O.push([await r(b.nth(0)), await r(b.nth(1)), await r(b.nth(2))]); }
@@ -296,6 +316,55 @@ test(`${QUAL}: a escala no painel`, { timeout: 420_000 }, async (t) => {
     s.trocaFalha.add("v3"); s.folha.push(viagem(["v8", "11:00", "", "38.73,-9.14", "Business"])); await distribuir(p); await limpo("o resultado"); if (CAPTURAS) await p.screenshot({ path: `${CAPTURAS}/${QUAL}-${largura}-resultado.png` });
     await p.keyboard.press("Escape");
     await ctx.close();
+  });
+
+  const irPara = async (p, d) => { await p.locator("[data-caixa] input[type=date]").fill(iso(d)); };
+  const titulo = (p) => texto(p, "escala-titulo"), estado = (p, t) => p.waitForFunction((x) => document.querySelector("[data-testid=escala-estado]")?.textContent === x, t);
+  const D2 = dia(2), D3 = dia(3);
+  await caso("hoje: ON fixo e sem se carregar; amanhã continua em OFF", async () => {
+    const { ctx, p, s } = await abrir(central({ novo: true })); assert.equal(await titulo(p), "Escala de amanhã"); assert.equal(await posto(p), "OFF"); assert.equal(await texto(p, "escala-estado"), "Os motoristas não veem");
+    await irPara(p, HOJE); await estado(p, "Os motoristas veem sempre"); assert.equal(await titulo(p), "Escala de hoje"); assert.equal(await texto(p, "escala-interruptor"), "ON"); assert.equal(await T(p, "escala-interruptor").locator("button, [role=radio]").count(), 0); await T(p, "escala-interruptor").click(); await foto(p, "10-hoje");
+    await irPara(p, AMANHA); await estado(p, "Os motoristas não veem"); assert.equal(await posto(p), "OFF"); assert.equal(s.definicoes().length, 0); await ctx.close();
+  });
+
+  await caso("cada dia com o seu; mudar um não mexe nem pergunta pelo outro", async () => {
+    const { ctx, p, s } = await abrir(central({ novo: true, dias: { [iso(AMANHA)]: true } })); assert.equal(await posto(p), "ON"); assert.equal(await texto(p, "escala-estado"), "Os motoristas já veem");
+    await irPara(p, D2); await estado(p, "Os motoristas não veem"); assert.equal(await titulo(p), `Escala de ${D2.slice(0, 5)}`); assert.equal(await posto(p), "OFF"); const n = s.pedidos.length;
+    await radio(p, "ON").click(); await estado(p, "Os motoristas já veem"); await radio(p, "OFF").click(); await estado(p, "Os motoristas não veem"); assert.deepEqual(s.definicoes().map((x) => [x.dia, x.ligado]), [[iso(D2), "true"], [iso(D2), "false"]]);
+    assert.ok(!s.pedidos.slice(n).some((x) => /^escala/.test(x.a) && x.dia !== iso(D2)), "nada sobre o outro dia");
+    await irPara(p, AMANHA); await estado(p, "Os motoristas já veem"); assert.equal(await posto(p), "ON"); await ctx.close();
+  });
+
+  await caso("três mudanças de dia com respostas lentas e trocadas: cada dia mostra só o seu", async () => {
+    const s = central({ novo: true, dias: { [iso(D2)]: true } }), { ctx, p } = await abrir(s); s.lento = { [iso(D2)]: 1500, [iso(D3)]: 700, [iso(AMANHA)]: 200 };
+    await irPara(p, D2); await irPara(p, D3); await irPara(p, D2); await irPara(p, D3); assert.equal(await titulo(p), `Escala de ${D3.slice(0, 5)}`); assert.equal(await texto(p, "escala-estado"), "A ler…"); assert.equal(await T(p, "escala-interruptor").locator("[aria-checked=true]").count(), 0, "não mostra o do outro dia");
+    await estado(p, "Os motoristas não veem"); await p.waitForTimeout(1700); assert.equal(await texto(p, "escala-estado"), "Os motoristas não veem", "a do D2 chegou depois e não aparece aqui");
+    await irPara(p, D2); await estado(p, "Os motoristas já veem"); await irPara(p, AMANHA); await estado(p, "Os motoristas não veem"); await p.waitForTimeout(1600); assert.equal(await posto(p), "OFF"); await ctx.close();
+    // o servidor antigo, com um só estado: muda-se num dia e muda em todos a seguir a hoje
+    const v = central(), b = await abrir(v); await radio(b.p, "ON").click(); await estado(b.p, "Os motoristas já veem"); await irPara(b.p, D2); await estado(b.p, "Os motoristas já veem"); await radio(b.p, "OFF").click(); await estado(b.p, "Os motoristas não veem"); await irPara(b.p, AMANHA); await estado(b.p, "Os motoristas não veem"); await b.ctx.close();
+  });
+
+  const DEZ = () => [...SEIS, ["v7", "07:00", "🇪🇸 MAD → 🇵🇹 LIS", "38.7318,-9.1516", "Sedan"], ["v8", "11:30", "🇪🇸 MAD → 🇵🇹 LIS", "38.7318,-9.1516", "Sedan"], ["v9", "12:30", "🇪🇸 MAD → 🇵🇹 LIS", "38.7318,-9.1516", "Sedan"], ["v10", "19:00", "🇪🇸 MAD → 🇵🇹 LIS", "38.7318,-9.1516", "Sedan"]].map((x) => viagem(x));
+  await caso("escalaGravar: dez viagens, um só pedido; OFF só nesse dia; a falhada aparece e tenta-se outra vez", async () => {
+    const s = central({ novo: true, folha: DEZ(), demora: 900, trocaFalha: new Set(["v8"]), dias: { [iso(AMANHA)]: true, [iso(D2)]: true } }), { ctx, p } = await abrir(s); await escolher(p); await T(p, "escala-distribuir").click();
+    await p.waitForFunction(() => /10 viagens Podes fechar/.test((document.querySelector("[data-testid=escala-progresso]")?.innerText || "").replace(/\s+/g, " "))); await cabe(p, "o progresso de uma vez"); await foto(p, "11-de-uma-vez");
+    await T(p, "escala-fim").waitFor({ timeout: 30_000 }); assert.equal(s.lotes.length, 1); assert.equal(s.trocas().length, 0); const c = s.lotes[0]; assert.equal(c.dar.length, 10); assert.equal(c.dia, iso(AMANHA)); assert.ok(c.cracha); assert.ok(c.dar.every((g) => g.id && g.rowIndex && g.de === "" && g.para));
+    assert.deepEqual([s.dias[iso(AMANHA)], s.dias[iso(D2)], s.definicoes().length], [false, true, 1], "OFF só no dia que distribui");
+    assert.match(await texto(p, "escala-fim"), /9 viagens dadas.*1 não ficou gravada/); assert.match(await texto(p, "escala-falharam"), /^11:30 Era para /); await p.waitForFunction(() => /^1 sem motorista/.test(document.querySelector("[data-testid=escala-conta]").textContent));
+    s.trocaFalha.clear(); await T(p, "escala-repetir").click(); await T(p, "escala-falharam").waitFor({ state: "detached" }); await T(p, "escala-fim").waitFor(); assert.match(await texto(p, "escala-fim"), /10 viagens dadas/); assert.equal(s.lotes.length, 2); assert.equal(s.lotes[1].dar.length, 1); assert.ok(s.folha.every((v) => v.driver)); await ctx.close();
+  });
+
+  await caso("escalaGravar: ação desconhecida → uma a uma; recusa → nada gravado; resposta perdida → a folha é que diz; servidor antigo → nem se pede", async () => {
+    const s = central({ novo: true, lote: "desconhecida", demora: 400 }), { ctx, p } = await abrir(s); await escolher(p); await T(p, "escala-distribuir").click(); await p.waitForFunction(() => /[1-5] de 6[\s\S]*Não saias desta página até acabar\./.test(document.querySelector("[data-testid=escala-progresso]")?.innerText || "")); await cabe(p, "o aviso"); await foto(p, "12-uma-a-uma");
+    await T(p, "escala-fim").waitFor({ timeout: 30_000 }); assert.deepEqual(daFolha(s), CERTO); assert.equal(s.lotes.length, 1); assert.equal(s.trocas().length, 6); await ctx.close();
+    const r = central({ novo: true, lote: "recusa" }), b = await abrir(r); await escolher(b.p); await distribuir(b.p); assert.equal(r.trocas().length, 0); assert.match(await texto(b.p, "escala-fim"), /^.*6 não ficaram gravadas/); await b.ctx.close();
+    const l = central({ novo: true, lote: "perde" }), f = await abrir(l); await escolher(f.p); await distribuir(f.p); assert.equal(l.trocas().length, 0); assert.deepEqual(daFolha(l), CERTO); assert.match(await texto(f.p, "escala-fim"), /6 viagens dadas/); assert.equal(await T(f.p, "escala-falharam").count(), 0); await f.ctx.close();
+    const a = central(), g = await abrir(a); await escolher(g.p); await distribuir(g.p); assert.equal(a.lotes.length, 0); assert.equal(a.trocas().length, 6); await g.ctx.close();
+  });
+
+  await caso("escalaGravar: escolher à mão enquanto grava: manda a escolha à mão", async () => {
+    const s = central({ novo: true, demora: 1500 }), { ctx, p } = await abrir(s), sel = await listaDoCartao(p, "v6"); await escolher(p); await T(p, "escala-distribuir").click(); await T(p, "escala-progresso").getByRole("button", { name: "Fechar" }).click(); await sel.selectOption(LONGO); await T(p, "escala-fim").waitFor({ timeout: 30_000 });
+    assert.deepEqual(daFolha(s), { ...CERTO, v6: LONGO }); await ctx.close();
   });
 
   await caso("o motorista e a assistente não veem nada disto", async () => {

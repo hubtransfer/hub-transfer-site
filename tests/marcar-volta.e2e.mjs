@@ -189,7 +189,7 @@ caso("6. o servidor recusa: diz porquê, nada fica marcado e corrige-se; sessão
 
 caso("7. nas «Passadas» também há botão; o motorista não vê botão nenhum, nem com uma volta por confirmar no aparelho", async () => {
   const { ctx, p } = await abrirPainel();
-  await p.locator("button").filter({ hasText: QUAL === "iphone" ? /^\s*Past\s*$/ : /Passadas/ }).last().click();
+  await p.locator("button").filter({ hasText: QUAL === "iphone" ? /^\s*Passadas\s*$/ : /Passadas/ }).last().click();
   await p.getByText("Rui Exemplo").first().waitFor(); await foto(p, "9-botao-nas-passadas");
   await p.getByTestId("marcar-volta").first().click(); await fase(p, "formulario"); assert.equal(await campo(p, "origem").inputValue(), "Rua de Mentira 5, Lisboa");
   await ctx.close();
