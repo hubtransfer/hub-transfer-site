@@ -2,28 +2,33 @@
 
 // 28/12: a escala do dia no painel do gestor — o interruptor ON/OFF e o «Automático». Só /admin/trips (papel admin) importa isto.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HUB_CENTRAL_URL, DRIVERS_FALLBACK, chaveMotorista, todayStr, type Driver, type HubViagem } from "@/lib/trips";
+import { HUB_CENTRAL_URL, DRIVERS_FALLBACK, chaveMotorista, dateToISO, todayStr, type Driver, type HubViagem } from "@/lib/trips";
 import { crachaParam } from "@/lib/cracha";
 import { avisarSeRecusada } from "@/lib/motoristaSessao";
 import { estadoDaViagem, motoristaDaViagem } from "@/lib/contagem";
 import { distribuir, type Escala, type QuemTrabalha } from "@/lib/escalaAutomatica";
 import {
-  dadasPeloAutomatico, guardarLinhas, guardarRecentes, guardarTelemovel, horaLisboa, horaMarcada, idDoCartao, lerDadas, linhasDoDia,
-  marcarDada, porDar, prepararViagens, quemTrabalha, telemovelDaLista, telemovelGuardado, type Linha, type Momento,
+  dadasPeloAutomatico, diasAntes, eMpv, guardarLinhas, guardarTelemovel, horaLisboa, horaMarcada, idDoCartao, juntarDia, lerDadas, lerSemana, linhasDoDia,
+  marcarDada, porDar, prepararViagens, quemFez, quemTrabalha, razaoCurta, semMotorista as estaSemMotorista, telemovelDaLista, telemovelGuardado, tipoEscala,
+  type Linha, type Momento, type Semana,
 } from "@/lib/escalaPreparar";
 import type { RespostaTroca } from "@/hooks/useTripsStore";
 
 type Store = {
-  drivers: Driver[]; diaList: HubViagem[]; selectedDate: string;
+  drivers: Driver[]; diaList: HubViagem[]; selectedDate: string; hubViagensSyncStatus: string;
   darMotorista: (v: HubViagem, nome: string) => Promise<RespostaTroca>;
   lerDiaAgora: (dia: string) => Promise<HubViagem[] | null>;
+  espreitarDia: (dia: string) => Promise<HubViagem[] | null>;
+  diaGuardado: (dia: string) => HubViagem[];
+  loadDate: (dia: string) => void;
   viagemAgora: (cardId: string) => HubViagem | undefined;
   diaSetDriver: (cardId: string, driver: string) => void;
 };
 type Resposta = { ok: boolean; ligado: boolean; motivo: string };
 type Gravacao = { v: HubViagem; motorista: string };
-export type PorDar = { id: string; hora: string; cliente: string; porque: string };
-export type Resumo = { resumo: Escala["resumo"]; sobram: PorDar[]; falharam: PorDar[]; dadas: number };
+/** «16:55» e a razão, ou para quem era */
+export type PorDar = { id: string; hora: string; texto: string };
+export type Resumo = { resumo: Escala["resumo"]; sobram: PorDar[]; falharam: PorDar[]; falharamCom: boolean; dadas: number };
 /** escolher → a janela dos vistos · contas → a preparar · a_gravar → «7 de 20» · fim → o resumo */
 export type FaseEscala = "fechada" | "escolher" | "contas" | "a_gravar" | "fim";
 
@@ -65,7 +70,7 @@ export function useEscala(store: Store, nomeSessao: string) {
     const minha = ++vez.current, r = await pedir("action=escalaEstado");
     if (minha === vez.current && vivo.current) {
       if (r.ok) { setLigado(r.ligado); setErro(""); }
-      else setErro(`Não consegui ler o estado da escala. ${r.motivo}`);
+      else setErro(`Não li o ON/OFF: ${r.motivo}`);
     }
     return r;
   }, []);
@@ -105,14 +110,45 @@ export function useEscala(store: Store, nomeSessao: string) {
       return r.ligado === querer ? "" : "O servidor não confirmou a mudança.";
     } finally { aMudarRef.current = false; setAMudar(false); }
   };
-  const alternar = async () => {
-    if (ligado === null || ocupado.current) return;
-    const querer = !ligado, motivo = await definir(querer);
-    if (motivo) setErro(`A escala não mudou para ${querer ? "ON" : "OFF"}. ${motivo}`);
+  const mudarPara = async (querer: boolean) => {
+    if (ligado === null || ligado === querer || ocupado.current) return;
+    const motivo = await definir(querer);
+    if (motivo) setErro(`Não mudou: ${motivo}`);
   };
+
+  // ── Quem trabalhou nos últimos 7 dias: um dia de cada vez, por trás, uma vez por dia neste aparelho ──
+  const [semana, setSemana] = useState<Semana>({ dia: "", lidos: [], nomes: [], mpv: [] });
+  const [semanaFalhou, setSemanaFalhou] = useState(false);
+  const [paginaAberta, setPaginaAberta] = useState(false);
+  useEffect(() => { if (store.hubViagensSyncStatus === "online") setPaginaAberta(true); }, [store.hubViagensSyncStatus]);
+  useEffect(() => {
+    if (!nomeSessao || !paginaAberta) return;
+    let parar = false;
+    const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+    void (async () => {
+      const hoje = todayStr();
+      let s = lerSemana(hoje);
+      setSemana(s);
+      const faltam = diasAntes(hoje, 7).filter((d) => !s.lidos.includes(d));
+      if (faltam.length) await espera(3000);   // primeiro a página
+      for (const d of faltam) {
+        while (!parar && (ocupado.current || document.hidden)) await espera(1000);
+        if (parar) return;
+        const lista = await storeRef.current.espreitarDia(d);
+        if (parar) return;
+        if (!lista) { setSemanaFalhou(true); return; }
+        s = juntarDia(s, d, lista);
+        setSemana(s);
+      }
+    })();
+    return () => { parar = true; };
+  }, [nomeSessao, paginaAberta]);
 
   // ── Automático ──
   const [fase, setFase] = useState<FaseEscala>("fechada");
+  const [janela, setJanela] = useState(false);   // fechar a janela a meio não pára a gravação
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const [doDiaHoje, setDoDiaHoje] = useState<{ nomes: string[]; mpv: string[] }>({ nomes: [], mpv: [] });
   const [dia, setDia] = useState("");
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [refazer, setRefazer] = useState(false);
@@ -123,26 +159,53 @@ export function useEscala(store: Store, nomeSessao: string) {
 
   const momento = (d: string): Momento => ({ dia: d, hoje: todayStr(), agora: horaLisboa() });
   const diaNoEcra = store.selectedDate || todayStr();
-  const semMotorista = porDar(store.diaList, momento(diaNoEcra)).length;
-  const doAutomatico = fase === "escolher" && ligado === false ? dadasPeloAutomatico(store.diaList, lerDadas(dia), momento(dia)) : [];
+  const noEcra = momento(diaNoEcra), passado = dateToISO(diaNoEcra) < dateToISO(noEcra.hoje);
+  const livres = porDar(store.diaList, noEcra), semMotorista = livres.length;
+  const doDia = store.diaList.filter((v) => estadoDaViagem(v) !== "cancelada");
+  const doAutomatico = ligado === false && !passado ? dadasPeloAutomatico(store.diaList, lerDadas(diaNoEcra), noEcra) : [];
   const comRefazer = refazer && doAutomatico.length > 0;
-  const aDistribuir = semMotorista + (comRefazer ? doAutomatico.length : 0);
+  const aDistribuir = comRefazer ? [...livres, ...doAutomatico] : livres;
+  const mpvADistribuir = aDistribuir.filter((v) => eMpv(v) && tipoEscala(v) !== "PASSEIO").length;
   const listaFalhou = store.drivers === DRIVERS_FALLBACK;
   const idsRefazer = new Set(comRefazer ? doAutomatico.map(idDoCartao) : []);
   const jaTem: Record<string, number> = {};
-  for (const v of store.diaList) if (estadoDaViagem(v) !== "cancelada" && !idsRefazer.has(idDoCartao(v))) jaTem[motoristaDaViagem(v)] = (jaTem[motoristaDaViagem(v)] ?? 0) + 1;
+  for (const v of doDia) if (!idsRefazer.has(idDoCartao(v))) jaTem[motoristaDaViagem(v)] = (jaTem[motoristaDaViagem(v)] ?? 0) + 1;
+
+  // Quem aparece: com viagens nos últimos 7 dias, hoje ou no dia do ecrã. Se a leitura falhou, todos.
+  const trabalhou = (k: string) => semana.nomes.includes(k) || doDiaHoje.nomes.includes(k);
+  const todos = semanaFalhou || (semana.lidos.length >= 7 && !linhas.some((l) => trabalhou(chaveMotorista(l.nome))));
+  const fazMpv = (l: Linha) => l.mpv ?? (semana.mpv.includes(chaveMotorista(l.nome)) || doDiaHoje.mpv.includes(chaveMotorista(l.nome)));
+  /** Por ordem alfabética; os que chegaram com a janela já aberta ficam no fim. Procurar junta outros, cada um no seu lugar. */
+  const aVista = (procura: string): Linha[] => {
+    const q = chaveMotorista(procura), tarde: Linha[] = [], cedo: Linha[] = [];
+    for (const l of linhas) {
+      const k = chaveMotorista(l.nome), aberto = abertos.has(k), chegou = !aberto && (todos || trabalhou(k));
+      if (q ? !(l.visto || k.includes(q)) : !(aberto || chegou || l.visto)) continue;
+      (chegou ? tarde : cedo).push(l);
+    }
+    return [...cedo, ...tarde];
+  };
 
   const abrir = () => {
     if (ocupado.current) return;
-    setDia(diaNoEcra); setLinhas(linhasDoDia(listaFalhou ? [] : store.drivers, diaNoEcra)); setRefazer(false); setRecusa(""); setFase("escolher");
+    const novas = linhasDoDia(listaFalhou ? [] : store.drivers, diaNoEcra), a = quemFez(store.diaList), b = quemFez(store.diaGuardado(noEcra.hoje));
+    const fez = { nomes: [...a.nomes, ...b.nomes], mpv: [...a.mpv, ...b.mpv] };
+    const recente = (k: string) => semana.nomes.includes(k) || fez.nomes.includes(k), nenhum = !novas.some((l) => recente(chaveMotorista(l.nome)));
+    setAbertos(new Set(novas.filter((l) => l.visto || semanaFalhou || (nenhum && semana.lidos.length >= 7) || recente(chaveMotorista(l.nome))).map((l) => chaveMotorista(l.nome))));
+    setDoDiaHoje(fez); setDia(diaNoEcra); setLinhas(novas); setRefazer(!semMotorista && doAutomatico.length > 0); setRecusa(""); setFase("escolher"); setJanela(true);
   };
-  const fechar = () => { if (!ocupado.current) setFase("fechada"); };
+  const fechar = () => { setJanela(false); if (!ocupado.current) setFase("fechada"); };
+  const verEscala = () => { fechar(); if (dia !== diaNoEcra) store.loadDate(dia); };
   const mudarLinha = (nome: string, x: Partial<Linha>) => {
-    const novas = linhas.map((l) => (l.nome === nome ? { ...l, ...x } : l));
+    const novas = linhas.map((l) => (l.nome === nome ? { ...l, ...x } : l)), k = chaveMotorista(nome);
+    // encontrado na procura: fica à vista, no lugar onde estava
+    if (!abertos.has(k) && !todos && !trabalhou(k)) setAbertos(new Set([...abertos, k]));
     setLinhas(novas); guardarLinhas(novas, dia, todayStr());
   };
 
-  const comoLinha = (v: HubViagem, porque: string): PorDar => ({ id: idDoCartao(v), hora: horaMarcada(v) || "sem hora", cliente: String(v.client || ""), porque });
+  /** Ao refazer, uma viagem que não muda fica com quem já a tinha */
+  const comoLinha = (v: HubViagem, texto: string): PorDar =>
+    ({ id: idDoCartao(v), hora: horaMarcada(v) || "--:--", texto: estaSemMotorista(v) ? texto : `${texto}. Continua com ${v.driver}` });
   /** De amanhã em diante, com a escala ON, os motoristas viam tudo a meio: primeiro OFF, e confirmado */
   const garantirOff = async (d: string): Promise<string> => {
     if (d === todayStr()) return "";
@@ -157,7 +220,7 @@ export function useEscala(store: Store, nomeSessao: string) {
   const gravarTodas = async (d: string, lista: Gravacao[]) => {
     const p = plano.current!, hoje = todayStr();
     p.falharam = [];
-    const motivos = new Map<string, string>(), porSaber = new Map<string, string>(), ficou = new Map<string, string>();   // cartão → o motorista com que ficou mesmo
+    const porSaber = new Map<string, string>(), ficou = new Map<string, string>();   // cartão → o motorista com que ficou mesmo
     setProgresso({ feitas: 0, total: lista.length }); setFase("a_gravar");
     for (let i = 0; i < lista.length && vivo.current; i++) {
       const { v, motorista } = lista[i], id = idDoCartao(v), agora = storeRef.current.viagemAgora(id);
@@ -172,7 +235,7 @@ export function useEscala(store: Store, nomeSessao: string) {
         if (r.semResposta) await new Promise((ok) => setTimeout(ok, 300));
         if (!vivo.current) return;
         if (r.ok) { p.dadas++; ficou.set(id, motorista); }
-        else { if (r.semResposta) porSaber.set(id, antes); else marcarDada(d, id, antes, hoje); p.falharam.push(lista[i]); motivos.set(id, r.motivo); }
+        else { if (r.semResposta) porSaber.set(id, antes); else marcarDada(d, id, antes, hoje); p.falharam.push(lista[i]); }
         // escolheu-se outro neste cartão enquanto se gravava: essa escolha grava-se por último
         const mao = aMao.current[id];
         if (mao) { delete aMao.current[id]; marcarDada(d, id, "", hoje); p.falharam = p.falharam.filter((x) => x.v !== v); ficou.set(id, mao); await storeRef.current.darMotorista(v, mao); }
@@ -197,9 +260,9 @@ export function useEscala(store: Store, nomeSessao: string) {
     const nomes = storeRef.current.drivers.map((x) => x.name);
     setFim({
       resumo: distribuir(prepararViagens(p.lista, new Set(), nomes, momento(d)), p.quem).resumo,
-      sobram: p.sobram, falharam: p.falharam.map((g) => comoLinha(g.v, motivos.get(idDoCartao(g.v)) || "não ficou gravada")), dadas: p.dadas,
+      sobram: p.sobram, falharam: p.falharam.map((g) => comoLinha(g.v, `Era para ${g.motorista}`)), falharamCom: p.falharam.some((g) => !estaSemMotorista(g.v)), dadas: p.dadas,
     });
-    setFase("fim");
+    setFase("fim"); setJanela(true);
   };
 
   const correr = async (fazer: () => Promise<string>, seFalhar: FaseEscala) => {
@@ -207,16 +270,16 @@ export function useEscala(store: Store, nomeSessao: string) {
     ocupado.current = true; aMao.current = {}; setRecusa(""); setFase("contas");
     try {
       const motivo = await fazer();
-      if (motivo) { setRecusa(motivo); setFase(seFalhar); }
+      if (motivo) { setRecusa(motivo); setFase(seFalhar); setJanela(true); }
     } catch (e) {
       console.error("escala automática:", e);
-      setRecusa("Alguma coisa falhou. Tenta outra vez."); setFase(seFalhar);
+      setRecusa("Alguma coisa falhou. Tenta outra vez."); setFase(seFalhar); setJanela(true);
     } finally { if (vivo.current) ocupado.current = false; }
   };
 
   const distribuirDia = () => correr(async () => {
-    const quem = quemTrabalha(linhas), d = dia;
-    guardarRecentes(quem.map((q) => q.nome));
+    const lugar = (nome: string) => storeRef.current.drivers.findIndex((x) => x.name === nome);
+    const quem = quemTrabalha(linhas, fazMpv).sort((a, b) => lugar(a.nome) - lugar(b.nome)), d = dia;   // às contas vai a ordem da lista, como sempre
     const off = await garantirOff(d);
     if (off) return `Não distribuí nada. ${off}`;
     const lista = await storeRef.current.lerDiaAgora(d);
@@ -226,10 +289,9 @@ export function useEscala(store: Store, nomeSessao: string) {
     await new Promise((ok) => setTimeout(ok, 60));   // deixa o ecrã mostrar «A fazer as contas»
     const ids = new Set(livres.map(idDoCartao)), porId = new Map(livres.map((v) => [idDoCartao(v), v]));
     const r = distribuir(prepararViagens(lista, ids, storeRef.current.drivers.map((x) => x.name), m), quem);
-    const ficaCom = (v: HubViagem, porque: string) => comoLinha(v, v.driver && motoristaDaViagem(v) !== "(sem)" ? `${porque}. Continua com ${v.driver}` : porque);
     const sobram = [
-      ...r.sobram.map((s) => ficaCom(porId.get(s.id)!, s.porque)),
-      ...livres.filter((v) => !horaMarcada(v)).map((v) => ficaCom(v, "não tem hora")),
+      ...r.sobram.map((s) => comoLinha(porId.get(s.id)!, razaoCurta(s.porque))),
+      ...livres.filter((v) => !horaMarcada(v)).map((v) => comoLinha(v, "Não tem hora")),
     ].sort((a, b) => a.hora.localeCompare(b.hora));
     plano.current = { quem, lista, sobram, falharam: [], dadas: 0 };
     const dar = r.dar.map((x) => ({ v: porId.get(x.id)!, motorista: x.motorista })).sort((a, b) => horaMarcada(a.v).localeCompare(horaMarcada(b.v)));
@@ -255,8 +317,10 @@ export function useEscala(store: Store, nomeSessao: string) {
   };
 
   return {
-    ligado, aMudar, erro, lerEstado, alternar, pedeTel, responderTel,
-    fase, dia, linhas, mudarLinha, abrir, fechar, semMotorista, aDistribuir, jaTem, listaFalhou, recusa, progresso, fim,
+    ligado, aMudar, erro, lerEstado, mudarPara, pedeTel, responderTel,
+    diaNoEcra, passado, total: doDia.length, porLer: !doDia.length && store.hubViagensSyncStatus !== "online",
+    semMotorista, algumaSem: doDia.some(estaSemMotorista), podeRefazer: !semMotorista && doAutomatico.length > 0,
+    fase, janela, dia, linhas, aVista, mudarLinha, fazMpv, abrir, fechar, verEscala, aDistribuir: aDistribuir.length, mpvADistribuir, jaTem, listaFalhou, recusa, progresso, fim,
     doAutomatico: doAutomatico.length, refazer: comRefazer, setRefazer, distribuirDia, tentarOutraVez, escolherAMao,
     aTrabalhar: fase === "contas" || fase === "a_gravar",
   };

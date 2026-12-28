@@ -112,7 +112,7 @@ export default function ProcurarReferencia() {
   }
 
   return (
-    <section aria-label="Procurar por referência" className="rounded-2xl border border-white/10 bg-[#141414] p-3">
+    <section aria-label="Procurar por referência" className="flex flex-col justify-center rounded-2xl border border-white/10 bg-[#141414] p-3">
       <form onSubmit={procurar} className="flex gap-2" role="search">
         <label htmlFor="procurar-ref" className="sr-only">
           Procurar por referência

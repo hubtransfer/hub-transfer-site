@@ -157,6 +157,10 @@ interface TripsStore {
   darMotorista: (viagem: HubViagem, driver: string) => Promise<RespostaTroca>;
   /** Lê já as viagens desse dia (com as trocas acabadas de fazer aqui); null se não se conseguir */
   lerDiaAgora: (dia: string) => Promise<HubViagem[] | null>;
+  /** As viagens de um dia sem mexer no ecrã nem na memória do aparelho; null se falhar */
+  espreitarDia: (dia: string) => Promise<HubViagem[] | null>;
+  /** A última lista guardada desse dia, sem ir ao servidor */
+  diaGuardado: (dia: string) => HubViagem[];
   /** A viagem como está agora no cartão, se a lista dela estiver no ecrã */
   viagemAgora: (cardId: string) => HubViagem | undefined;
   darBaixa: (id: string, rowIndex: string, cardId: string) => Promise<void>;
@@ -718,6 +722,11 @@ export function useTripsStore(): TripsStore {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hubViagensUrl]);
 
+  const espreitarDia = useCallback((dia: string) => pedirDia(hubViagensUrl || HUB_CENTRAL_URL, dia, dia).catch(() => null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hubViagensUrl]);
+  const diaGuardado = useCallback((dia: string) => lerDia<HubViagem[]>(LS_ADMIN_VIAGENS_CACHE, dia, DIA_GUARDADO_MS)?.data ?? [], []);
+
   const darBaixa = useCallback(
     async (id: string, rowIndex: string, cardId: string) => {
       if (!hubViagensUrl) return;
@@ -1111,6 +1120,8 @@ export function useTripsStore(): TripsStore {
     avisoTroca,
     darMotorista,
     lerDiaAgora,
+    espreitarDia,
+    diaGuardado,
     viagemAgora,
     limparAvisoTroca,
     darBaixa,

@@ -99,6 +99,10 @@ function SemAcesso() {
 /*  PAGE                                                               */
 /* ================================================================== */
 
+const BOTAO_DIA = "col-span-2 flex h-9 items-center justify-center gap-1.5 rounded-[6px] px-3 text-xs transition-colors";
+const DIA_ATIVO = "bg-hub-gold/20 font-bold text-hub-gold hover:bg-hub-gold/30";
+const DIA_OUTRO = "bg-zinc-800 text-zinc-300 hover:bg-zinc-700";
+
 export default function TripsPage() {
   const store = useTripsStore();
   const router = useRouter();
@@ -497,7 +501,7 @@ export default function TripsPage() {
         <div className="px-4 sm:px-6 pt-4 pb-2">
           {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do CRM da assistente */}
           {/* Frente A: a equipa a trabalhar + a pesquisa por referência (só o gestor: esta página é só do papel admin) */}
-          <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start">
+          <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-[auto_minmax(0,1fr)]">
             <EquipaBotaoSessao />
             <ProcurarReferencia />
           </div>
@@ -547,61 +551,66 @@ export default function TripsPage() {
               ))}
             </div>
 
-            {/* Date picker bar */}
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Filtros: todos com 36 px. Telemóvel: três, dois e o estado; computador largo (xl): uma só fila (desenho de 28/12) */}
+            <div data-testid="filtros" className="grid grid-cols-6 gap-2 xl:flex xl:items-center">
               <button
+                type="button"
                 onClick={() => shiftDate(-1)}
-                className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-3 py-1.5 rounded text-xs transition-colors flex items-center"
+                className={`${BOTAO_DIA} ${diaTxt === "ontem" ? DIA_ATIVO : DIA_OUTRO}`}
               >
-                <span className="inline-flex items-center gap-1"><Icone de={ChevronLeft} /> Ontem</span>
+                <ChevronLeft size={14} className="shrink-0" aria-hidden="true" /> Ontem
               </button>
               <button
+                type="button"
                 onClick={goToday}
-                className="bg-hub-gold/20 text-hub-gold px-3 py-1.5 rounded text-xs font-bold hover:bg-hub-gold/30 transition-colors flex items-center"
+                className={`${BOTAO_DIA} ${diaTxt === "hoje" ? DIA_ATIVO : DIA_OUTRO}`}
               >
-                <span className="inline-flex items-center gap-1.5"><Icone de={CalendarDays} /> Hoje</span>
+                <CalendarDays size={14} className="shrink-0" aria-hidden="true" /> Hoje
               </button>
               <button
+                type="button"
                 onClick={() => shiftDate(1)}
-                className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-3 py-1.5 rounded text-xs transition-colors flex items-center"
+                className={`${BOTAO_DIA} ${diaTxt === "amanhã" ? DIA_ATIVO : DIA_OUTRO}`}
               >
-                <span className="inline-flex items-center gap-1">Amanhã <Icone de={ChevronRight} /></span>
+                Amanhã <ChevronRight size={14} className="shrink-0" aria-hidden="true" />
               </button>
               <input
                 type="date"
-                value={store.selectedDate ? dateToISO(store.selectedDate) : ""}
+                aria-label="Dia"
+                value={dateToISO(store.selectedDate || todayStr())}
                 onChange={(e) => {
                   if (!e.target.value) return;
                   const [y, m, d] = e.target.value.split("-");
                   store.loadDate(`${d}/${m}/${y}`);
                 }}
-                className="bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-xs text-white focus:border-hub-gold focus:outline-none"
+                className="col-span-3 h-9 min-w-0 rounded-[6px] border border-zinc-700 bg-zinc-900 px-3 text-xs text-white [color-scheme:dark] focus:border-hub-gold focus:outline-none xl:w-[144px]"
               />
               <select
+                aria-label="Motorista"
                 value={store.selectedDriver}
                 onChange={(e) => store.filterDriver(e.target.value)}
-                className="bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-xs text-white focus:border-hub-gold focus:outline-none"
+                className="col-span-3 h-9 min-w-0 rounded-[6px] border border-zinc-700 bg-zinc-900 px-3 text-xs text-white focus:border-hub-gold focus:outline-none xl:w-[208px]"
               >
                 <option value="">Todos motoristas</option>
                 {opcoesMotorista.map((k) => <option key={k} value={k}>{nomeMotorista(k)}</option>)}
                 <option value={SEM_MOTORISTA}>Sem motorista</option>
               </select>
+              <div className="col-span-6 flex min-w-0 items-center justify-between gap-4 xl:ml-auto">
+                <span className="flex min-w-0 items-center gap-2 text-xs text-texto-2">
+                  <span className={`size-2 shrink-0 rounded-full ${syncDot(store.hubViagensSyncStatus)}`} />
+                  <span className="truncate">{store.hubViagensSyncMsg}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => store.syncViagens(true)}
+                  className="flex h-9 shrink-0 items-center rounded-[6px] bg-hub-gold/20 px-3 text-xs text-hub-gold transition-colors hover:bg-hub-gold/30"
+                >
+                  Sincronizar
+                </button>
+              </div>
             </div>
 
             {!store.semAcesso && <EscalaBarra escala={escala} />}
-
-            {/* Sync bar */}
-            <div className="flex items-center gap-3 text-xs text-texto-2">
-              <span>{store.selectedDate || todayStr()}</span>
-              <span className={`w-2 h-2 rounded-full ${syncDot(store.hubViagensSyncStatus)}`} />
-              <span>{store.hubViagensSyncMsg}</span>
-              <button
-                onClick={() => store.syncViagens(true)}
-                className="ml-auto bg-hub-gold/20 text-hub-gold px-3 py-1 rounded text-xs hover:bg-hub-gold/30 transition-colors"
-              >
-                Sincronizar
-              </button>
-            </div>
 
             {/* O que a lista mostra, quando não é o dia inteiro */}
             {!store.semAcesso && (filtrosLigados ? (
