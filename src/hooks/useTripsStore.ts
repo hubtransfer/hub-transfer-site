@@ -36,6 +36,10 @@ const DIA_GUARDADO_MS = 24 * 60 * 60 * 1000;   // a lista guardada de um dia mos
 const LISTA_VELHA_MS = 5 * 60 * 1000;
 const LS_ADMIN_DRIVERS_CACHE = "hub_admin_drivers_cache";
 
+/** O pedido da troca. 14/12: o id da viagem vai junto — o backend procura-a pela coluna A e não escreve na linha errada se ela mudou de sítio */
+const urlTroca = (base: string, rowIndex: string, id: string, driver: string) =>
+  `${base}?action=trocarMotorista&rowIndex=${encodeURIComponent(rowIndex)}${id ? `&id=${encodeURIComponent(id)}` : ""}&motorista=${encodeURIComponent(driver)}&t=${ts()}${crachaPara(base)}`;
+
 // ─── Cache TTL ───
 const CACHE_FRESH = 2 * 60 * 1000;   // <2 min: use cache directly, no fetch
 const CACHE_STALE = 5 * 60 * 1000;   // 2-5 min: show cache + background fetch
@@ -85,6 +89,9 @@ interface TabCounts {
 }
 
 // ─── Store Return Type ───
+/** semResposta: não se sabe se ficou gravada */
+export type RespostaTroca = { ok: boolean; motivo: string; semResposta?: boolean };
+
 interface TripsStore {
   // Core data
   services: ServicesState;
@@ -146,6 +153,12 @@ interface TripsStore {
   /** A mensagem do backend quando recusa uma troca (a troca já foi desfeita no cartão); "" quando não há */
   avisoTroca: string;
   limparAvisoTroca: () => void;
+  /** 28/12, a escala automática: dá o motorista e espera pela resposta; recusada ou sem resposta, o cartão volta ao que estava */
+  darMotorista: (viagem: HubViagem, driver: string) => Promise<RespostaTroca>;
+  /** Lê já as viagens desse dia (com as trocas acabadas de fazer aqui); null se não se conseguir */
+  lerDiaAgora: (dia: string) => Promise<HubViagem[] | null>;
+  /** A viagem como está agora no cartão, se a lista dela estiver no ecrã */
+  viagemAgora: (cardId: string) => HubViagem | undefined;
   darBaixa: (id: string, rowIndex: string, cardId: string) => Promise<void>;
   markNoShow: (cardId: string) => void;
   removeViagem: (id: string) => void;
@@ -217,6 +230,10 @@ export function useTripsStore(): TripsStore {
 
   // ─── Dia driver map (local overrides) ───
   const [diaDriverMap, setDiaDriverMap] = useState<Record<string, string>>({});
+  const diaDriverMapRef = useRef(diaDriverMap);
+  diaDriverMapRef.current = diaDriverMap;
+  const hubViagensRef = useRef(hubViagens);
+  hubViagensRef.current = hubViagens;
   // 23/12: a troca feita aqui só vale até chegar uma lista pedida DEPOIS da resposta do servidor. Dantes ficava para sempre e
   // tapava as trocas seguintes feitas noutro sítio: a viagem continuava a contar para o motorista errado
   const trocaRespondidaRef = useRef<Record<string, number>>({});   // cartão → quando o servidor respondeu
@@ -630,10 +647,7 @@ export function useTripsStore(): TripsStore {
     if (!rowIndex || !driver) { trocaRespondidaRef.current[cardId] = Date.now(); return; }
     const pedida = (trocaPedidaRef.current[cardId] ?? 0) + 1;
     trocaPedidaRef.current[cardId] = pedida;
-    const base = hubViagensUrl || HUB_CENTRAL_URL;
-    // 14/12: o id da viagem vai junto — o backend procura-a pela coluna A e não escreve na linha errada se ela mudou de sítio
-    const id = String(v?.id ?? "");
-    const url = `${base}?action=trocarMotorista&rowIndex=${encodeURIComponent(rowIndex)}${id ? `&id=${encodeURIComponent(id)}` : ""}&motorista=${encodeURIComponent(driver)}&t=${ts()}${crachaPara(base)}`;
+    const url = urlTroca(hubViagensUrl || HUB_CENTRAL_URL, rowIndex, String(v?.id ?? ""), driver);
     const desfazer = (msg: string, atualizar: boolean) => {
       // só desfaz se ninguém escolheu outro motorista entretanto neste cartão
       setDiaDriverMap((prev) => {
@@ -659,6 +673,50 @@ export function useTripsStore(): TripsStore {
       .finally(() => { if (trocaPedidaRef.current[cardId] === pedida) trocaRespondidaRef.current[cardId] = Date.now(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hubViagens, hubViagensUrl, diaDriverMap]);
+
+  // 28/12: a escala automática grava pelo mesmo pedido, uma viagem de cada vez
+  const darMotorista = useCallback(async (v: HubViagem, driver: string): Promise<RespostaTroca> => {
+    const cardId = String(v.id || String(v.client || "x").replace(/\W/g, "")), rowIndex = String(v.rowIndex ?? "");
+    if (!rowIndex || !driver) return { ok: false, motivo: "a viagem não tem linha na folha" };
+    const antes: string | undefined = diaDriverMapRef.current[cardId];
+    const pedida = (trocaPedidaRef.current[cardId] ?? 0) + 1;
+    trocaPedidaRef.current[cardId] = pedida;
+    delete trocaRespondidaRef.current[cardId];
+    setDiaDriverMap((prev) => ({ ...prev, [cardId]: driver }));
+    let resposta: RespostaTroca;
+    try {
+      const res = await fetch(urlTroca(hubViagensUrl || HUB_CENTRAL_URL, rowIndex, String(v.id ?? ""), driver), { redirect: "follow", signal: AbortSignal.timeout(60_000) });
+      const r = (await res.json()) as { success?: boolean; message?: string };
+      resposta = avisarSeRecusada(r) ? { ok: false, motivo: "a sessão terminou" } : { ok: r?.success === true, motivo: r?.success === true ? "" : String(r?.message || "o servidor recusou") };
+    } catch {
+      resposta = { ok: false, motivo: "o servidor não respondeu", semResposta: true };
+    }
+    // alguém escolheu outro motorista neste cartão entretanto: a escolha dessa pessoa é que manda
+    if (trocaPedidaRef.current[cardId] === pedida) {
+      trocaRespondidaRef.current[cardId] = Date.now();
+      if (!resposta.ok) setDiaDriverMap((prev) => {
+        if (prev[cardId] !== driver) return prev;
+        const novo = { ...prev };
+        if (antes === undefined) delete novo[cardId]; else novo[cardId] = antes;
+        return novo;
+      });
+    }
+    return resposta;
+  }, [hubViagensUrl]);
+
+  const viagemAgora = useCallback((cardId: string): HubViagem | undefined => {
+    const v = hubViagensRef.current.find((x) => String(x.id || String(x.client || "x").replace(/\W/g, "")) === cardId);
+    const driver = diaDriverMapRef.current[cardId];
+    return v && driver !== undefined ? { ...v, driver } : v;
+  }, []);
+
+  const lerDiaAgora = useCallback(async (dia: string): Promise<HubViagem[] | null> => {
+    const inicio = Date.now();
+    const lista = await syncViagensImpl(false, undefined, dia, true);
+    // apanhou um pedido que já ia a caminho: esse pode ser de antes da última mudança
+    return lista && (pedidoEmRef.current[dia] ?? 0) < inicio ? syncViagensImpl(false, undefined, dia, true) : lista;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hubViagensUrl]);
 
   const darBaixa = useCallback(
     async (id: string, rowIndex: string, cardId: string) => {
@@ -869,14 +927,14 @@ export function useTripsStore(): TripsStore {
     urlOverride?: string,
     dateOverride?: string,
     silent: boolean = false
-  ) {
+  ): Promise<HubViagem[] | null> {
     const url = urlOverride || hubViagensUrl;
     if (!url) {
       if (!silent) {
         setHubViagensSyncStatus("offline");
         setHubViagensSyncMsg("URL não configurado");
       }
-      return;
+      return null;
     }
 
     if (silent) {
@@ -895,11 +953,16 @@ export function useTripsStore(): TripsStore {
       carregadoEmRef.current[dia] = Date.now();
       setSemAcesso(false);
 
-      // Entretanto escolheu-se outro dia: esta lista fica guardada, não vai para o ecrã
-      if ((selectedDateRef.current || todayStr()) !== dia) return;
-
       const pedidoEm = pedidoEmRef.current[dia] ?? 0;
       const assentes = Object.keys(trocaRespondidaRef.current).filter((id) => trocaRespondidaRef.current[id] < pedidoEm);
+      const porAssentar = Object.fromEntries(Object.entries(diaDriverMapRef.current).filter(([id]) => !assentes.includes(id)));
+      const comTrocas = semRepetidas(viagens).map((v) => {
+        const driver = porAssentar[v.id || (v.client || "x").replace(/\W/g, "")];
+        return driver !== undefined ? { ...v, driver } : v;
+      });
+      // Entretanto escolheu-se outro dia: esta lista fica guardada, não vai para o ecrã
+      if ((selectedDateRef.current || todayStr()) !== dia) return comTrocas;
+
       if (assentes.length) {
         for (const id of assentes) delete trocaRespondidaRef.current[id];
         setDiaDriverMap((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !assentes.includes(id))));
@@ -925,21 +988,23 @@ export function useTripsStore(): TripsStore {
       setHubViagensSyncMsg("Lista atualizada");
       // Hoje no ecrã: o dia seguinte carrega-se por trás (uma vez por dia), para o «Amanhã» abrir logo
       if (dia === todayStr()) preCarregarAmanha(url);
+      return comTrocas;
     } catch (err) {
-      if (err instanceof SessaoRecusadaErro) return; // a página vai para a entrada; a lista guardada não se apaga
+      if (err instanceof SessaoRecusadaErro) return null; // a página vai para a entrada; a lista guardada não se apaga
       if (err instanceof SemAcessoErro) {
         setSemAcesso(true);
         prevViagensKeyRef.current = "";
         setHubViagens([]);
         setHubViagensSyncStatus("offline");
         setHubViagensSyncMsg(TEXTO_SEM_ACESSO);
-        return;
+        return null;
       }
       console.error("syncViagens error:", err);
       if (!silent) {
         setHubViagensSyncStatus("offline");
         setHubViagensSyncMsg("Erro ao carregar viagens");
       }
+      return null;
     } finally {
       if (silent) setBackgroundRefreshing(false);
     }
@@ -1044,6 +1109,9 @@ export function useTripsStore(): TripsStore {
     filterDriver,
     diaSetDriver,
     avisoTroca,
+    darMotorista,
+    lerDiaAgora,
+    viagemAgora,
     limparAvisoTroca,
     darBaixa,
     markNoShow,

@@ -67,6 +67,7 @@ export interface HubViagem {
   atrasoMin?: string;      // delay minutes ("25", "0")
   depTimeProg?: string;    // programmed departure time
   etaChegada?: string;     // estimated arrival time
+  etaCalc?: string;        // hora de chegada calculada pelo backend, só nas viagens de hoje
   etaChegadaFull?: string;  // full ETA string from backend
   depTimeFull?: string;     // full departure time string from backend
   depActual?: string;       // HH:MM — actual departure time
@@ -92,6 +93,7 @@ export interface HubViagem {
   cadeirinha?: import("./cadeirinha").CadeirinhaViagem | null; // 22/12: cadeirinha pedida (gestor e motorista) — ver src/lib/cadeirinha.ts
   categoria?: string;      // NORMAL / MPV / EXECUTIVA / LUXO (HUB-Central v329+)
   categoriaNome?: string;  // nome a mostrar: Sedan / MPV / Business / Luxo — ver src/lib/rotuloViagem.ts
+  pontoAPonto?: string;    // MESA IDA / MESA VOLTA / PASSEIO
   comissao?: string | number;     // valor ao motorista, calculado pelo motor de comissões
   comissaoNivel?: string;         // OPERADORA / ... — nível que originou o valor
   driverPrice?: string | number;  // alias aceite caso o feed passe a usar este nome

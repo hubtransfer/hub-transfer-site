@@ -11,6 +11,8 @@ import HistoricoTrocas from "@/components/admin/HistoricoTrocas";
 import DriverNameplate from "@/components/driver/DriverNameplate";
 import NoShowModal from "@/components/driver/NoShowModal";
 import RestaurantsTab from "@/components/admin/RestaurantsTab";
+import { EscalaBarra, EscalaJanelas } from "@/components/admin/Escala";
+import { useEscala } from "@/hooks/useEscala";
 import MarcarVolta, { BotaoMarcarVolta } from "@/components/admin/MarcarVolta";
 import { useMarcarVolta } from "@/hooks/useMarcarVolta";
 import { diaPt } from "@/lib/marcarVolta";
@@ -230,6 +232,9 @@ export default function TripsPage() {
   // 26/12: «Marcar volta». Gravada, a lista desse dia actualiza-se logo, se for a que está à vista
   const volta = useMarcarVolta((iso) => { if (diaPt(iso) === (store.selectedDate || todayStr())) void store.syncViagensSilent(); });
   const verDiaDaVolta = (iso: string) => { limparFiltros(); store.switchTab("dia"); store.loadDate(diaPt(iso)); };
+
+  // 28/12: a escala do dia — ON/OFF e «Automático» (só esta página, que é só do papel admin)
+  const escala = useEscala(store, authChecked ? adminName : "");
 
   // Local URL input
   const [urlInput, setUrlInput] = useState("");
@@ -492,7 +497,7 @@ export default function TripsPage() {
         <div className="px-4 sm:px-6 pt-4 pb-2">
           {/* Frente A: a equipa a trabalhar (ligada/desligada) — o mesmo botão do CRM da assistente */}
           {/* Frente A: a equipa a trabalhar + a pesquisa por referência (só o gestor: esta página é só do papel admin) */}
-          <div className="mb-3 grid gap-3 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start">
+          <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-start">
             <EquipaBotaoSessao />
             <ProcurarReferencia />
           </div>
@@ -583,6 +588,8 @@ export default function TripsPage() {
               </select>
             </div>
 
+            {!store.semAcesso && <EscalaBarra escala={escala} />}
+
             {/* Sync bar */}
             <div className="flex items-center gap-3 text-xs text-texto-2">
               <span>{store.selectedDate || todayStr()}</span>
@@ -633,7 +640,7 @@ export default function TripsPage() {
                     key={viagem.id || (viagem.client || "x").replace(/\W/g, "")}
                     viagem={viagem}
                     drivers={store.drivers}
-                    onSetDriver={store.diaSetDriver}
+                    onSetDriver={escala.escolherAMao}
                     extraGestor={<><HistoricoTrocas historico={viagem.historico} diaDoCartao={viagem.date || store.selectedDate || ""} />{!isCanceladaViagem(viagem) && <BotaoMarcarVolta onClick={() => volta.abrir(viagem)} />}</>}
                     onDarBaixa={store.darBaixa}
                     onNoShow={store.markNoShow}
@@ -978,6 +985,9 @@ export default function TripsPage() {
           {resetToast}
         </div>
       )}
+
+      {/* ─── ESCALA: ESCOLHER, PROGRESSO E RESUMO (28/12) ─── */}
+      <EscalaJanelas escala={escala} />
 
       {/* ─── MARCAR VOLTA (26/12) ─── */}
       <MarcarVolta volta={volta} onVerDia={verDiaDaVolta} />
